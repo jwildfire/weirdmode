@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deferred loading</title>
+<link rel="icon" href="data:,">
+<!-- The small head part: sets the saved mode before the first paint. See README, "Loading it late". -->
+<script>try{if(localStorage.getItem("weirdmode.mode")==="weird")document.documentElement.setAttribute("data-weirdmode","weird")}catch(e){}</script>
+<script src="../weirdmode.js" defer data-panel="main"></script>
+<style>
+  body { margin: 0; background: #fbfaf7; color: #1d1a2f; font: 17px/1.6 Georgia, serif; }
+  main { max-width: 40rem; margin: 2rem auto; padding: 1.5rem; }
+  /* The site's own Weird styles apply from the first paint, before weirdmode.js arrives. */
+  html[data-weirdmode="weird"] h1 { letter-spacing: .04em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Deferred loading</h1>
+  <p>This page loads weirdmode.js with <code>defer</code>. One line in the head reads the saved choice, so a reader who chose Weird does not see Normal first.</p>
+  <p><button type="button" data-weirdmode-toggle>Weird</button></p>
+</main>
+</body>
+</html>

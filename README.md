@@ -278,6 +278,17 @@ The panel's color is read from the page itself (the background of `body`, else `
 
 The panel rule is one injected `<style id="weirdmode-panel">` with zero specificity (`:where()`), so any rule of your own wins. The one exception is `--weirdmode-panel-padding`: when you set it, it is applied with the weight of `html[data-weirdmode="weird"]`, so it replaces the element's own padding. It exists only in Weird with the `behind` layer and is removed in Normal. `--weirdmode-panel-padding` is read when the panel is set up (entering Weird, a theme change, or `weirdmode.panel()`), so set it in your stylesheet rather than later from script.
 
+## Loading it late
+
+The script is about 160 KB (46 KB gzipped). Put in the `<head>` as shown above, it is ready before the first paint. If you load it with `defer` instead, a reader who chose Weird sees the Normal page for a moment on each visit, until the script arrives. One line in the head, before your stylesheets, closes most of that gap:
+
+```html
+<script>try{if(localStorage.getItem("weirdmode.mode")==="weird")document.documentElement.setAttribute("data-weirdmode","weird")}catch(e){}</script>
+<script src="weirdmode.js" defer></script>
+```
+
+Your own `html[data-weirdmode="weird"]` styles then apply from the first paint; the animated background appears when the script has loaded. Until then weirdmode's own styles (the reading panel, titles) are not there yet, so the page shows its own Weird styles over its usual background for that moment. Do not recolor `html` or `body` in those styles: weirdmode reads their background to pick the reading panel's color and to judge light or dark. Leave the line out if you use `data-remember="off"` or `data-start`. `test/deferred.html` is an example.
+
 ## Light and dark pages
 
 weirdmode judges whether the page is dark: the first mostly opaque background under the middle of the screen, then `body`, then `html`; if none is opaque, light body text means dark. That verdict picks the `over` layer's blend, and the look of the floating switch and the ticker (dark pill on a dark page). It follows the page, not the system setting: a light page on a computer set to dark mode keeps a light switch.
