@@ -1,0 +1,407 @@
+/*! weirdmode-sticker.css | optional companion to weirdmode.js
+ *
+ * A "sticker" look for Weird mode: cream cards with thick dark outlines and hard offset
+ * shadows, rounded pill buttons and navigation, round badges, a light-blue highlight and a
+ * slowly moving rainbow edge. It changes nothing in Normal: every rule sits under
+ * html[data-weirdmode="weird"], the attribute weirdmode.js sets on <html>.
+ *
+ * Add it with one line:
+ *   <link rel="stylesheet" href="weirdmode-sticker.css">
+ *
+ * Two ways to use it (use either, or both):
+ *   1. Classes on any markup:
+ *        .wm-card .wm-button .wm-pill .wm-badge .wm-chip .wm-highlight
+ *        .wm-rainbow (rainbow left edge)  .wm-rainbow-border (animated rainbow border)
+ *        .wm-tilt (slight tilt)
+ *   2. A switch: <html data-weirdmode-style="sticker"> (or the same attribute on any
+ *      container) restyles the plain elements inside it: article, section, aside, details,
+ *      nav a, button, input, select, textarea, a.button, table, mark, hr, blockquote,
+ *      code, pre and headings. These rules use :where(), so any rule of your own wins.
+ *
+ * Text colors: cards, fields and buttons bring their own background and text color, so they
+ * stay readable whether the site is light or dark. Text that sits straight on the animated
+ * background (outside any card) is not changed: put it in a card or a heading.
+ *
+ * Variables (set them on html, or on html[data-weirdmode="weird"], to retheme):
+ *   --wm-ink            text and outline color
+ *   --wm-paper          card and field background
+ *   --wm-highlight      accent for buttons, table heads and marks
+ *   --wm-wash           pale version of the accent, for highlighted blocks
+ *   --wm-pop            badge color
+ *   --wm-link           link color inside cards
+ *   --wm-outline-width  outline thickness
+ *   --wm-outline        the whole outline (width style color)
+ *   --wm-shadow         card shadow;  --wm-shadow-small  button and pill shadow
+ *   --wm-radius         card corners;  --wm-radius-field  field corners
+ *   --wm-radius-pill    pill corners
+ *   --wm-pad            card padding
+ *   --wm-edge           width of the rainbow edge
+ *   --wm-rainbow-stops  the color list for the rainbow (no yellow by default)
+ *   --wm-rainbow-speed  seconds for one trip of the rainbow
+ *   --wm-tilt           angle of .wm-tilt
+ *   --wm-font-display   headings;  --wm-font-body  buttons and badges
+ *
+ * With prefers-reduced-motion: reduce, nothing is animated; the rainbows stay still.
+ */
+
+html[data-weirdmode="weird"] {
+  --wm-ink: #1d1a2f;
+  --wm-paper: #fffdf6;
+  --wm-highlight: #7bafd4;
+  --wm-wash: #dcebf6;
+  --wm-pop: #ff6b4a;
+  --wm-link: #14507d;
+  --wm-soft: #5b5670;
+  --wm-outline-width: 3px;
+  --wm-outline: var(--wm-outline-width) solid var(--wm-ink);
+  --wm-shadow: 5px 5px 0 var(--wm-ink);
+  --wm-shadow-small: 3px 3px 0 var(--wm-ink);
+  --wm-radius: 16px;
+  --wm-radius-field: 14px;
+  --wm-radius-pill: 999px;
+  --wm-pad: 14px 18px;
+  --wm-edge: 12px;
+  --wm-rainbow-width: 4px;
+  --wm-rainbow-stops: #ff5a36, #ff3d8b, #8b5cf6, #3b82f6, #14c8e0, #2fd673, #14c8e0, #3b82f6, #8b5cf6, #ff3d8b, #ff5a36;
+  --wm-rainbow-speed: 8s;
+  --wm-tilt: -1.2deg;
+  --wm-focus-ring: 0 0 0 2px var(--wm-paper);
+  --wm-font-display: "Arial Rounded MT Bold", "Hiragino Maru Gothic ProN", "Avenir Next Rounded", "Nunito", "Segoe UI", system-ui, sans-serif;
+  --wm-font-body: "Avenir Next", "Nunito", "Segoe UI", system-ui, sans-serif;
+}
+
+/* ---------- cards ---------- */
+html[data-weirdmode="weird"] .wm-card,
+html[data-weirdmode="weird"] :where([data-weirdmode-style="sticker"] article, [data-weirdmode-style="sticker"] section, [data-weirdmode-style="sticker"] aside, [data-weirdmode-style="sticker"] details, [data-weirdmode-style="sticker"] blockquote) {
+  box-sizing: border-box;
+  max-width: 100%;
+  background: var(--wm-paper);
+  color: var(--wm-ink);
+  color-scheme: light;
+  border: var(--wm-outline);
+  border-radius: var(--wm-radius);
+  box-shadow: var(--wm-shadow);
+  padding: var(--wm-pad);
+  margin-block: 14px;
+  overflow-wrap: anywhere;
+}
+/* a card inside a card stays flat */
+html[data-weirdmode="weird"] :where(.wm-card, [data-weirdmode-style="sticker"] :is(article, section, aside, details, blockquote)) :where(.wm-card, [data-weirdmode-style="sticker"] :is(article, section, aside, details, blockquote)) {
+  box-shadow: none;
+  border-width: 2px;
+  background: var(--wm-paper);
+}
+html[data-weirdmode="weird"] :where(.wm-card, [data-weirdmode-style="sticker"] :is(article, section, aside, details, blockquote)) :where(a:not(.wm-button, .wm-pill, .button)) {
+  color: var(--wm-link);
+}
+html[data-weirdmode="weird"] :where([data-weirdmode-style="sticker"] blockquote) {
+  background: var(--wm-wash);
+  border-left-width: var(--wm-edge);
+  border-left-color: var(--wm-highlight);
+  margin-inline: 0;
+}
+html[data-weirdmode="weird"] :where([data-weirdmode-style="sticker"] details > summary) {
+  cursor: pointer;
+  font-weight: 800;
+  font-family: var(--wm-font-body);
+}
+
+/* ---------- highlight, tilt ---------- */
+html[data-weirdmode="weird"] .wm-highlight {
+  background: var(--wm-wash);
+  color: var(--wm-ink);
+  border-radius: 8px;
+  padding: 2px 8px;
+}
+html[data-weirdmode="weird"] .wm-card.wm-highlight {
+  background: var(--wm-wash);
+  border-radius: var(--wm-radius);
+  padding: var(--wm-pad);
+}
+html[data-weirdmode="weird"] :where([data-weirdmode-style="sticker"] mark) {
+  background: var(--wm-highlight);
+  color: var(--wm-ink);
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+html[data-weirdmode="weird"] .wm-tilt {
+  transform: rotate(var(--wm-tilt));
+}
+
+/* ---------- buttons and pills ---------- */
+html[data-weirdmode="weird"] .wm-button,
+html[data-weirdmode="weird"] :where([data-weirdmode-style="sticker"] button, [data-weirdmode-style="sticker"] a.button, [data-weirdmode-style="sticker"] input:is([type="submit"], [type="button"], [type="reset"])) {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4em;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 8px 20px;
+  background: var(--wm-highlight);
+  color: var(--wm-ink);
+  color-scheme: light;
+  border: var(--wm-outline);
+  border-radius: var(--wm-radius-pill);
+  box-shadow: var(--wm-shadow-small);
+  font: 800 1rem/1.2 var(--wm-font-body);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+html[data-weirdmode="weird"] .wm-pill,
+html[data-weirdmode="weird"] :where([data-weirdmode-style="sticker"] nav a) {
+  box-sizing: border-box;
+  display: inline-block;
+  max-width: 100%;
+  padding: 7px 16px;
+  background: var(--wm-paper);
+  color: var(--wm-ink);
+  border: var(--wm-outline);
+  border-radius: var(--wm-radius-pill);
+  box-shadow: var(--wm-shadow-small);
+  font: 800 0.95rem/1.3 var(--wm-font-body);
+  text-decoration: none;
+}
+html[data-weirdmode="weird"] :where([data-weirdmode-style="sticker"] nav) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-block: 4px 6px;
+}
+html[data-weirdmode="weird"] .wm-pill[aria-current],
+html[data-weirdmode="weird"] .wm-pill.on,
+html[data-weirdmode="weird"] :where([data-weirdmode-style="sticker"] nav a[aria-current]) {
+  background: var(--wm-ink);
+  color: var(--wm-highlight);
+}
+html[data-weirdmode="weird"] .wm-button:hover,
+html[data-weirdmode="weird"] .wm-pill:hover,
+html[data-weirdmode="weird"] :where([data-weirdmode-style="sticker"] :is(button, a.button, nav a, input:is([type="submit"], [type="button"], [type="reset"]))):hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 var(--wm-ink);
+}
+html[data-weirdmode="weird"] .wm-button:active,
+html[data-weirdmode="weird"] .wm-pill:active,
+html[data-weirdmode="weird"] :where([data-weirdmode-style="sticker"] :is(button, a.button, nav a, input:is([type="submit"], [type="button"], [type="reset"]))):active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--wm-ink);
+}
+html[data-weirdmode="weird"] .wm-button:disabled,
+html[data-weirdmode="weird"] :where([data-weirdmode-style="sticker"] :is(button, input[type="submit"], input[type="button"], input[type="reset"])):disabled {
+  background: #d9d6e3;
+  color: #3f3b57;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+/* ---------- badges and chips ---------- */
+html[data-weirdmode="weird"] .wm-badge {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.3em;
+  height: 2.3em;
+  padding: 0 0.5em;
+  background: var(--wm-pop);
+  color: var(--wm-ink);
+  border: var(--wm-outline);
+  border-radius: var(--wm-radius-pill);
+  font: 800 0.95rem/1 var(--wm-font-body);
+  vertical-align: middle;
+}
+html[data-weirdmode="weird"] .wm-chip {
+  display: inline-block;
+  padding: 3px 12px;
+  background: var(--wm-paper);
+  color: var(--wm-ink);
+  border: 2px solid var(--wm-ink);
+  border-radius: var(--wm-radius-pill);
+  font: 800 0.85rem/1.4 var(--wm-font-body);
+  vertical-align: middle;
+}
+
+/* ---------- form fields ---------- */
+html[data-weirdmode="weird"] :where([data-weirdmode-style="sticker"]) {
+  accent-color: var(--wm-ink);
+}
+html[data-weirdmode="weird"] :where([data-weirdmode-style="sticker"] input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="submit"], [type="button"], [type="reset"], [type="image"], [type="hidden"]), [data-weirdmode-style="sticker"] select, [data-weirdmode-style="sticker"] textarea) {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 9px 14px;
+  background: var(--wm-paper);
+  color: var(--wm-ink);
+  color-scheme: light;
+  border: var(--wm-outline);
+  border-radius: var(--wm-radius-field);
+  font: 600 1rem/1.3 var(--wm-font-body);
+}
+html[data-weirdmode="weird"] :where([data-weirdmode-style="sticker"] ::placeholder) {
+  color: var(--wm-soft);
+  opacity: 1;
+}
+
+/* ---------- tables ---------- */
+html[data-weirdmode="weird"] :where([data-weirdmode-style="sticker"] table) {
+  display: block;
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--wm-paper);
+  color: var(--wm-ink);
+  color-scheme: light;
+  border: var(--wm-outline);
+  border-radius: var(--wm-radius);
+  box-shadow: var(--wm-shadow);
+  margin-block: 14px;
+}
+html[data-weirdmode="weird"] :where([data-weirdmode-style="sticker"] th) {
+  background: var(--wm-highlight);
+  color: var(--wm-ink);
+  font-weight: 800;
+  text-align: left;
+  padding: 8px 14px;
+  border-bottom: var(--wm-outline);
+}
+html[data-weirdmode="weird"] :where([data-weirdmode-style="sticker"] td) {
+  padding: 8px 14px;
+  border-bottom: 2px solid rgba(29, 26, 47, 0.25);
+}
+html[data-weirdmode="weird"] :where([data-weirdmode-style="sticker"] tr:last-child td) {
+  border-bottom: 0;
+}
+
+/* ---------- rules, code, headings ---------- */
+html[data-weirdmode="weird"] :where([data-weirdmode-style="sticker"] hr) {
+  height: 8px;
+  border: 0;
+  border-radius: var(--wm-radius-pill);
+  background: var(--wm-ink);
+  box-shadow: 0 0 0 3px var(--wm-paper);
+  margin-block: 22px;
+}
+html[data-weirdmode="weird"] :where([data-weirdmode-style="sticker"] code) {
+  background: var(--wm-wash);
+  color: var(--wm-ink);
+  border: 2px solid var(--wm-ink);
+  border-radius: 8px;
+  padding: 0 6px;
+  overflow-wrap: anywhere;
+}
+html[data-weirdmode="weird"] :where([data-weirdmode-style="sticker"] pre) {
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow-x: auto;
+  background: var(--wm-ink);
+  color: var(--wm-paper);
+  border: var(--wm-outline);
+  border-radius: var(--wm-radius);
+  box-shadow: var(--wm-shadow);
+  padding: var(--wm-pad);
+}
+html[data-weirdmode="weird"] :where([data-weirdmode-style="sticker"] pre code) {
+  background: none;
+  color: inherit;
+  border: 0;
+  padding: 0;
+  overflow-wrap: normal;
+}
+/* headings are small cream labels, so they read on any background */
+html[data-weirdmode="weird"] :where([data-weirdmode-style="sticker"] :is(h1, h2, h3, h4, h5, h6)) {
+  display: inline-block;
+  box-sizing: border-box;
+  max-width: 100%;
+  background: var(--wm-paper);
+  color: var(--wm-ink);
+  border: var(--wm-outline);
+  border-radius: 14px;
+  box-shadow: var(--wm-shadow-small);
+  padding: 4px 14px;
+  font-family: var(--wm-font-display);
+  font-weight: 400;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+/* inside a card, a heading is plain text again */
+html[data-weirdmode="weird"] :where(.wm-card, [data-weirdmode-style="sticker"] :is(article, section, aside, details, blockquote)) :where([data-weirdmode-style="sticker"] :is(h1, h2, h3, h4, h5, h6)) {
+  display: block;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  border-radius: 0;
+}
+
+/* ---------- rainbow edge and rainbow border ---------- */
+html[data-weirdmode="weird"] .wm-rainbow {
+  position: relative;
+  padding-left: calc(var(--wm-edge) + 14px);
+}
+html[data-weirdmode="weird"] .wm-rainbow::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: var(--wm-edge);
+  border-radius: calc(var(--wm-radius) - var(--wm-outline-width)) 0 0 calc(var(--wm-radius) - var(--wm-outline-width));
+  background: linear-gradient(180deg, var(--wm-rainbow-stops)) 0 0 / 100% 300% repeat-y;
+  border-right: 2px solid var(--wm-ink);
+  animation: wm-edge-drift calc(var(--wm-rainbow-speed) * 1.5) linear infinite;
+}
+html[data-weirdmode="weird"] .wm-rainbow-border {
+  box-sizing: border-box;
+  max-width: 100%;
+  color: var(--wm-ink);
+  border: var(--wm-rainbow-width) solid transparent;
+  border-radius: var(--wm-radius);
+  background:
+    linear-gradient(var(--wm-paper), var(--wm-paper)) padding-box no-repeat,
+    linear-gradient(90deg, var(--wm-rainbow-stops)) border-box 0 0 / 200% 100% repeat-x;
+  box-shadow: var(--wm-shadow);
+  padding: var(--wm-pad);
+  animation: wm-border-drift var(--wm-rainbow-speed) linear infinite;
+}
+@keyframes wm-edge-drift {
+  to { background-position: 0 300%; }
+}
+@keyframes wm-border-drift {
+  from { background-position: 0 0, 0 0; }
+  to { background-position: 0 0, 200% 0; }
+}
+
+/* ---------- focus ---------- */
+html[data-weirdmode="weird"] :is(.wm-card, .wm-button, .wm-pill, .wm-badge, .wm-chip, .wm-rainbow-border, [data-weirdmode-style="sticker"] :is(a, button, input, select, textarea, summary, [tabindex])):focus-visible {
+  outline: 4px solid var(--wm-ink);
+  outline-offset: 2px;
+  box-shadow: var(--wm-focus-ring), var(--wm-shadow-small);
+}
+
+/* ---------- motion ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-weirdmode="weird"] :is(.wm-button, .wm-pill, [data-weirdmode-style="sticker"] :is(button, a.button, nav a)) {
+    transition: transform 0.1s ease-out, box-shadow 0.1s ease-out;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-weirdmode="weird"] *,
+  html[data-weirdmode="weird"] *::before,
+  html[data-weirdmode="weird"] *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ---------- narrow screens ---------- */
+@media (max-width: 480px) {
+  html[data-weirdmode="weird"] {
+    --wm-shadow: 4px 4px 0 var(--wm-ink);
+    --wm-pad: 12px 14px;
+    --wm-edge: 10px;
+  }
+}

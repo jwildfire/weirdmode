@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>weirdmode sticker test</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../weirdmode-sticker.css">
+<style>
+  /* An ordinary page: this is all it looks like in Normal. */
+  html { background: #ffffff; }
+  body { margin: 0; background: #ffffff; color: #222222; font: 16px/1.5 Georgia, "Times New Roman", serif; }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 16px; }
+  h1, h2, h3 { font-family: Arial, Helvetica, sans-serif; line-height: 1.2; }
+  h1 { margin: 8px 0; font-size: 28px; }
+  h2 { margin: 28px 0 8px; font-size: 22px; }
+  nav { margin: 8px 0 16px; }
+  nav a { margin-right: 14px; }
+  a { color: #0645ad; }
+  .box, article, details, blockquote { border: 1px solid #cccccc; border-radius: 6px; padding: 12px 16px; margin: 12px 0; background: #ffffff; }
+  blockquote { border-left: 4px solid #999999; margin-left: 0; }
+  button, .button, .wm-button { font: 15px Arial, sans-serif; padding: 6px 12px; border: 1px solid #888888; border-radius: 4px; background: #eeeeee; color: #222222; text-decoration: none; display: inline-block; cursor: pointer; }
+  input, select, textarea { font: inherit; padding: 5px 8px; border: 1px solid #888888; border-radius: 4px; background: #ffffff; color: #222222; max-width: 100%; box-sizing: border-box; }
+  label { display: block; margin: 8px 0 4px; font: 700 14px Arial, sans-serif; }
+  table { border-collapse: collapse; margin: 12px 0; }
+  th, td { border: 1px solid #cccccc; padding: 4px 10px; text-align: left; }
+  pre { background: #f4f4f4; padding: 10px; overflow-x: auto; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 10px 0; }
+  .badge { background: #dddddd; border-radius: 10px; padding: 0 6px; font: 12px Arial, sans-serif; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="wm-card">
+    <h1 id="title">Sticker style test</h1>
+    <p>An ordinary page. Switch to Weird to see the sticker look; in Normal the stylesheet changes nothing.</p>
+  </header>
+
+  <!-- Half one: classes -->
+  <h2><span class="wm-chip">With classes</span></h2>
+  <div id="classes">
+    <nav class="row" aria-label="Class demo">
+      <a class="wm-pill" href="#classes" aria-current="page">Home</a>
+      <a class="wm-pill" href="#classes">Games</a>
+      <a class="wm-pill" href="#classes">About us</a>
+    </nav>
+
+    <section class="box wm-card" id="card">
+      <h3>A card</h3>
+      <p id="card-text">Cards are cream with a thick outline and a hard shadow. This paragraph is body text on a card, and it must stay easy to read over any moving background. <a href="#classes">A link inside</a>.</p>
+      <div class="row">
+        <button class="wm-button" id="btn" type="button">Play now</button>
+        <button class="wm-button" type="button" disabled>Disabled</button>
+        <span class="wm-badge" id="badge">7</span>
+        <span class="wm-chip" id="chip">new</span>
+        <span class="wm-highlight" id="hl">highlighted words</span>
+      </div>
+    </section>
+
+    <article class="box wm-card wm-rainbow" id="rainbow">
+      <h3>Rainbow edge</h3>
+      <p>A rainbow runs down the left side and drifts slowly. It has no yellow in it.</p>
+    </article>
+
+    <article class="box wm-rainbow-border" id="rborder">
+      <h3>Rainbow border</h3>
+      <p>The border of this box cycles through the rainbow.</p>
+    </article>
+
+    <article class="box wm-card wm-tilt wm-highlight" id="tilt">
+      <h3>Tilted and washed</h3>
+      <p>A slightly tilted card with a pale blue wash.</p>
+    </article>
+  </div>
+
+  <!-- Half two: the whole-page switch on a container -->
+  <h2><span class="wm-chip">With the switch</span></h2>
+  <div id="semantic" data-weirdmode-style="sticker">
+    <h3 id="sem-heading">Plain elements</h3>
+    <nav aria-label="Switch demo">
+      <a href="#semantic" aria-current="page">Home</a>
+      <a href="#semantic">Scores</a>
+      <a href="#semantic">Contact</a>
+    </nav>
+
+    <article id="sem-article">
+      <h3>An article</h3>
+      <p>No classes here: the container carries <code>data-weirdmode-style="sticker"</code> and plain elements are restyled. Text with a <mark>marked phrase</mark> and a <a href="#semantic">link</a>.</p>
+      <form onsubmit="return false">
+        <label for="name">Name</label>
+        <input id="name" type="text" placeholder="Your name">
+        <label for="kind">Kind</label>
+        <select id="kind"><option>Cat</option><option>Dog</option></select>
+        <label for="msg">Message</label>
+        <textarea id="msg" rows="3" placeholder="Say something"></textarea>
+        <div class="row">
+          <button id="sem-btn" type="submit">Send</button>
+          <a class="button" id="sem-link" href="#semantic">Cancel</a>
+        </div>
+      </form>
+    </article>
+
+    <table id="sem-table">
+      <thead><tr><th>Game</th><th>Players</th><th>Score</th></tr></thead>
+      <tbody>
+        <tr><td>Maze</td><td>2</td><td>120</td></tr>
+        <tr><td>Races</td><td>4</td><td>98</td></tr>
+      </tbody>
+    </table>
+
+    <details>
+      <summary>More details</summary>
+      <p>Hidden until opened. Contains a <code>code</code> sample.</p>
+    </details>
+
+    <blockquote id="sem-quote">A short quotation sits here, set apart from the text around it.</blockquote>
+    <hr>
+    <pre><code>weirdmode.set("weird");</code></pre>
+  </div>
+</div>
+<script src="../weirdmode.js"></script>
+</body>
+</html>
