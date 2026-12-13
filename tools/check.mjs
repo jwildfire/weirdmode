@@ -56,6 +56,14 @@ const RAF_COUNTER = () => {
   };
 };
 
+// Count the intervals that are running, to prove there are none in Normal.
+const TIMER_COUNTER = () => {
+  window.__timers = new Set();
+  const si = window.setInterval.bind(window), ci = window.clearInterval.bind(window);
+  window.setInterval = (f, ms, ...a) => { const id = si(f, ms, ...a); window.__timers.add(id); return id; };
+  window.clearInterval = (id) => { window.__timers.delete(id); return ci(id); };
+};
+
 // Pretend the tab is hidden (or visible again): what a browser does when the tab is switched.
 const setHidden = (page, hidden) => page.evaluate((h) => {
   Object.defineProperty(document, "hidden", { configurable: true, get: () => h });
@@ -90,7 +98,8 @@ const blank = (px) => { let lit = 0, mn = 255, mx = 0; for (let i = 0; i < px.le
 
 function watchErrors(page) {
   const errors = [];
-  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  // The features page names one picture that does not exist, on purpose; its 404 is expected.
+  page.on("console", (m) => { if (m.type() === "error" && !/missing-picture/.test((m.location() || {}).url || "")) errors.push(m.text()); });
   page.on("pageerror", (e) => errors.push(String(e)));
   return errors;
 }
@@ -161,6 +170,16 @@ async function textContrast(before, after) {
 }
 
 const browser = await chromium.launch();
+// The title fonts come from Google Fonts. The checks never contact it: the requests are
+// answered here with an empty stylesheet, and the checks only look at whether they were made.
+{
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async (o) => {
+    const c = await newContext(o);
+    await c.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (r) => r.fulfill({ status: 200, contentType: "text/css", body: "" }));
+    return c;
+  };
+}
 try {
   lab = await browser.newPage();
 
@@ -375,15 +394,16 @@ try {
     const panel = () => page.evaluate(() => ({ mode: weirdmode.get(), cur: weirdmode.current(), marked: [...document.querySelectorAll(".tile[aria-current=true]")].map((t) => t.getAttribute("data-id")), status: document.getElementById("status").textContent, name: weirdmode.current() && weirdmode.names[weirdmode.current()] }));
 
     const tileCount = await page.locator(".tile").count();
-    const firstCycle = await page.evaluate(() => [...document.querySelectorAll("#cycle .tile")].map((t) => t.getAttribute("data-id")).join() === weirdmode.picks.join());
-    report(tileCount === 40 && firstCycle, "g. 40 tiles, the 30 that cycle first", tileCount + " tiles");
+    const firstCycle = await page.evaluate(() => [...document.querySelectorAll("#cycle .tile")].map((t) => t.getAttribute("data-id")).join() === weirdmode.picks.join()
+      && [...document.querySelectorAll("#seasonal .tile")].map((t) => t.getAttribute("data-id")).join() === weirdmode.seasonal.join());
+    report(tileCount === 57 && firstCycle, "g. 57 tiles: the 30 that cycle first, the 17 seasonal ones last", tileCount + " tiles");
     let m0 = await marked(), st0 = await status();
     report(m0.length === 0 && /^Weird is off/.test(st0), "g. in Normal no tile is marked and the status says off", m0.length + " marked, \"" + st0 + "\"");
 
     // Previews: bring every tile near the screen, wait for all to be drawn.
     for (let k = 0; k < tileCount; k += 6) { await page.locator(".tile").nth(k).scrollIntoViewIfNeeded(); await sleep(400); }
     await page.locator(".tile").nth(tileCount - 1).scrollIntoViewIfNeeded();
-    await page.waitForFunction(() => document.querySelectorAll(".tile[data-drawn]").length === 40, null, { timeout: 60000 }).catch(() => {});
+    await page.waitForFunction(() => document.querySelectorAll(".tile[data-drawn]").length === 57, null, { timeout: 60000 }).catch(() => {});
     const pics = await page.evaluate(() => [...document.querySelectorAll(".tile")].map((t) => {
       const c = t.querySelector("canvas"), d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
       let opaque = 0, mn = 255, mx = 0; // any color channel varying counts as a picture
@@ -394,7 +414,7 @@ try {
       return { id: t.getAttribute("data-id"), drawn: t.getAttribute("data-drawn"), ok: opaque / (d.length / 4) > 0.9 && mx - mn > 20 };
     }));
     const good = pics.filter((p) => p.ok).length;
-    report(good >= 30, "g. at least 30 tiles show a picture", good + " of 40 drawn and not blank" + (good < 40 ? "; blank: " + pics.filter((p) => !p.ok).map((p) => p.id + "(" + p.drawn + ")").join(" ") : ""));
+    report(good >= 47, "g. at least 47 tiles show a picture", good + " of 57 drawn and not blank" + (good < 57 ? "; blank: " + pics.filter((p) => !p.ok).map((p) => p.id + "(" + p.drawn + ")").join(" ") : ""));
     await page.screenshot({ path: join(shots, "g-tiles.png"), fullPage: true });
     const gOff = await gridOff(page, 1000);
     const q1 = await framesOver(page, 700);
@@ -552,6 +572,256 @@ try {
     report(n === 0 && st[0] === "normal" && st[1] === 0 && st[2] === 0, "i. a plain page in Normal: no canvas, no WebGL, no animation frames", "calls over 1 s " + n + ", canvases " + st[1] + ", WebGL " + st[2]);
     report(errors.length === 0, "i. no console errors", errors.join(" | "));
     await ctx.close();
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // Page features, on test/features.html, which uses every feature attribute. The script tag
+  // is put into the page's head as it is served, with the options each check needs.
+  // ---------------------------------------------------------------------------------------
+  const FEATURES = BASE + "test/features.html";
+  async function featuresPage(ctx, attrs = {}, query = "") {
+    await ctx.route(/\/test\/features\.html/, async (route) => {
+      const res = await route.fetch();
+      const a = Object.entries(Object.assign({ "data-remember": "off" }, attrs)).map(([k, v]) => " " + k + '="' + v + '"').join("");
+      const body = (await res.text()).replace("</title>", '</title>\n<script src="../weirdmode.js"' + a + "></script>");
+      await route.fulfill({ response: res, body, headers: Object.assign({}, res.headers(), { "content-type": "text/html" }) });
+    });
+    await ctx.addInitScript(TIMER_COUNTER);
+    const page = await ctx.newPage();
+    const errors = watchErrors(page);
+    const fonts = [];
+    page.on("request", (r) => { if (/^https:\/\/fonts\.googleapis\.com\//.test(r.url())) fonts.push(r.url()); });
+    await page.goto(FEATURES + query, { waitUntil: "load" });
+    await sleep(200);
+    return { page, errors, fonts };
+  }
+  const featureState = (page) => page.evaluate(() => {
+    const img = document.getElementById("img-list"), img2 = document.getElementById("img-source");
+    return {
+      mode: weirdmode.get(),
+      title: document.getElementById("t-rotate").getAttribute("data-weirdmode-style"),
+      pinned: document.getElementById("t-pinned").getAttribute("data-weirdmode-style"),
+      font: getComputedStyle(document.getElementById("t-pinned")).fontFamily,
+      accent: getComputedStyle(document.querySelector("[data-weirdmode-title-accent]")).color,
+      titleColor: getComputedStyle(document.getElementById("t-rotate")).color,
+      tag: document.getElementById("tag").textContent,
+      src: img.getAttribute("src"), src2: img2.getAttribute("src"),
+      tab: img.getAttribute("tabindex"), role: img.getAttribute("role"), label: img.getAttribute("aria-label"),
+      onlyWeird: getComputedStyle(document.getElementById("only-weird")).display,
+      onlyNormal: getComputedStyle(document.getElementById("only-normal")).display,
+      strip: document.querySelectorAll("#weirdmode-ticker").length,
+      copies: document.querySelectorAll("#weirdmode-ticker .wm-track > *").length,
+      hiddenCopy: document.querySelectorAll('#weirdmode-ticker .wm-track > [aria-hidden="true"]').length,
+      featureStyle: document.querySelectorAll("#weirdmode-features").length,
+      fontLink: document.querySelectorAll("#weirdmode-fonts").length,
+      rotating: weirdmode.rotating,
+      timers: window.__timers.size,
+      scrollX: document.documentElement.scrollWidth - innerWidth
+    };
+  });
+
+  // j: every feature, Weird and back.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+    const { page, errors, fonts } = await featuresPage(ctx, { "data-rotate": "1" });
+    const html0 = await page.evaluate(() => document.body.innerHTML);
+    const n0 = await featureState(page);
+    report(n0.mode === "normal" && !n0.title && !n0.featureStyle && !n0.fontLink && !n0.strip && !n0.rotating && n0.timers === 0 && fonts.length === 0,
+      "j. Normal at load: no title style, no injected style, no fonts, no ticker strip, no timer", JSON.stringify({ style: n0.featureStyle, fonts: fonts.length, timers: n0.timers }));
+    report(n0.onlyWeird === "none" && n0.onlyNormal !== "none", "j. Normal: weird-only content hidden, normal-only shown");
+
+    await page.evaluate(() => weirdmode.set("weird"));
+    await sleep(300);
+    const w = await featureState(page);
+    report(/^\d+$/.test(w.title) && +w.title >= 1 && +w.title <= 19 && w.pinned === "7" && /Shrikhand/.test(w.font), "j. titles: a style 1-19 on the rotating title, style 7 pinned", "rotating " + w.title + ", pinned " + w.pinned + ", font " + w.font.split(",")[0]);
+    report(w.accent !== w.titleColor, "j. titles: the accent part takes its own color", w.titleColor + " / " + w.accent);
+    report(["First line", "Second line", "Third line"].indexOf(w.tag) >= 0, "j. taglines: the text is one of the list", w.tag);
+    report(/cat-(wink|love)\.svg$/.test(w.src) && w.tab === "0" && w.role === "button" && /next picture/.test(w.label || ""), "j. images: a picture from the list, focusable as a button with a label", w.src + ", tabindex " + w.tab + ", " + w.label);
+    report(w.onlyWeird !== "none" && w.onlyNormal === "none", "j. mode-only: weird-only shown, normal-only hidden");
+    report(w.strip === 1 && w.copies === 2 && w.hiddenCopy === 1, "j. ticker: one strip, the list plus one aria-hidden copy", w.copies + " in the track");
+    report(w.featureStyle === 1 && w.fontLink === 1 && w.rotating && w.timers === 1, "j. Weird: one injected style, one fonts link, one timer", "timers " + w.timers);
+    report(fonts.length >= 1, "j. fonts: a request to fonts.googleapis.com once Weird is on with a title", fonts.length + " request(s)");
+
+    // The shared tick, every second: title, tagline and pictures change together.
+    await page.evaluate(() => {
+      window.__ticks = [];
+      document.addEventListener("weirdmode:rotate", () => setTimeout(() => window.__ticks.push([document.getElementById("t-rotate").getAttribute("data-weirdmode-style"), document.getElementById("tag").textContent, document.getElementById("img-list").getAttribute("src")]), 300));
+    });
+    await sleep(3600);
+    const ticks = await page.evaluate(() => window.__ticks);
+    let together = ticks.length >= 2;
+    for (let k = 1; k < ticks.length; k++) if (ticks[k][0] === ticks[k - 1][0] || ticks[k][1] === ticks[k - 1][1] || ticks[k][2] === ticks[k - 1][2]) together = false;
+    report(together, "j. shared tick (data-rotate=1): title, tagline and picture change together on each tick", ticks.length + " ticks in 3.6 s");
+    report(ticks.every((t) => !/missing/.test(t[2])), "j. images: a picture that fails to load is skipped", ticks.map((t) => t[2].split("/").pop()).join(" "));
+    await setHidden(page, true);
+    await page.evaluate(() => { window.__ticks = []; });
+    await sleep(2500);
+    const hiddenTicks = await page.evaluate(() => window.__ticks.length);
+    await setHidden(page, false);
+    report(hiddenTicks === 0, "j. no ticks while the tab is hidden", hiddenTicks + " ticks in 2.5 s");
+    await page.evaluate(() => { window.__ticks = []; weirdmode.rotate(); });
+    await sleep(400);
+    report(await page.evaluate(() => window.__ticks.length === 1), "j. weirdmode.rotate() forces one tick");
+
+    // A source registered after load, and taglines() from script.
+    await page.evaluate(() => weirdmode.images.source("later", (i) => {
+      const c = document.createElement("canvas"); c.width = c.height = 40;
+      const g = c.getContext("2d"); g.fillStyle = "hsl(" + (i * 90) + ",80%,60%)"; g.fillRect(0, 0, 40, 40);
+      return i % 2 ? Promise.resolve(c) : c;
+    }));
+    await sleep(400);
+    const s3 = await page.evaluate(() => document.getElementById("img-source").getAttribute("src"));
+    report(/^data:image\/png/.test(s3), "j. images: a source registered after load is used from then on", s3.slice(0, 22));
+    await page.evaluate(() => weirdmode.taglines(document.getElementById("tag-api"), ["From script one", "From script two"]));
+    const ta = await page.evaluate(() => document.getElementById("tag-api").textContent);
+    report(/^From script/.test(ta), "j. weirdmode.taglines(el, list) works from script", ta);
+
+    // Ticker: room for the switch, and it pauses on hover.
+    const room = await page.evaluate(() => {
+      const t = document.getElementById("weirdmode-ticker").getBoundingClientRect(), s = document.getElementById("weirdmode-switch").getBoundingClientRect();
+      return { overlap: !(t.right <= s.left || t.left >= s.right || t.bottom <= s.top || t.top >= s.bottom), t: [t.left, t.right, t.top, t.bottom].map(Math.round), s: [s.left, s.right, s.top, s.bottom].map(Math.round) };
+    });
+    report(!room.overlap, "j. ticker never covers the switch at 1000 px", "strip " + room.t + ", switch " + room.s);
+    await page.locator("#weirdmode-ticker").hover();
+    await sleep(100);
+    const paused = await page.evaluate(() => getComputedStyle(document.querySelector("#weirdmode-ticker .wm-track")).animationPlayState);
+    await page.mouse.move(5, 5);
+    await page.locator("#weirdmode-ticker a").first().focus();
+    const pausedFocus = await page.evaluate(() => getComputedStyle(document.querySelector("#weirdmode-ticker .wm-track")).animationPlayState);
+    report(paused === "paused" && pausedFocus === "paused", "j. ticker pauses on hover and on keyboard focus", paused + ", " + pausedFocus);
+    const lastText = await page.evaluate(() => { window.scrollTo(0, 1e6); const p = [...document.querySelectorAll("main > p")].pop().getBoundingClientRect(); return p.bottom <= document.getElementById("weirdmode-ticker").getBoundingClientRect().top; });
+    report(lastText, "j. the page's last line scrolls clear of the ticker");
+    await page.screenshot({ path: join(shots, "j-features-weird.png") });
+
+    // Back to Normal: the page is exactly as it was loaded.
+    await page.evaluate(() => weirdmode.set("normal"));
+    await sleep(300);
+    const html1 = await page.evaluate(() => document.body.innerHTML);
+    const n1 = await featureState(page);
+    let at = 0; while (at < html0.length && html0[at] === html1[at]) at++;
+    report(html0 === html1, "j. Normal again: document.body.innerHTML identical to load", html0 === html1 ? html0.length + " characters" : "first difference at " + at + ": " + JSON.stringify(html1.slice(Math.max(0, at - 40), at + 60)));
+    report(!n1.featureStyle && !n1.fontLink && !n1.strip && !n1.rotating && n1.timers === 0 && !n1.title, "j. Normal again: no injected style, no fonts link, no strip, zero timers", JSON.stringify({ style: n1.featureStyle, fonts: n1.fontLink, timers: n1.timers }));
+    report(await page.evaluate(() => [...document.querySelectorAll("canvas")].length === 0), "j. Normal again: no canvas on the page");
+    const store = await page.evaluate(() => Object.keys(localStorage).filter((k) => ["weirdmode.mode", "weirdmode.bg", "weirdmode.hold"].indexOf(k) < 0));
+    report(store.length === 0, "j. no storage keys beyond the existing three", store.join(","));
+    report(errors.length === 0, "j. no console errors", errors.join(" | "));
+    await ctx.close();
+  }
+
+  // k: reduced motion: one pick each, no timer, a still ticker.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" });
+    const { page, errors } = await featuresPage(ctx, { "data-rotate": "1", "data-start": "weird" });
+    await page.evaluate(() => { window.__ticks = 0; document.addEventListener("weirdmode:rotate", () => window.__ticks++); });
+    const a = await featureState(page);
+    await sleep(2500);
+    const b = await featureState(page);
+    const n = await page.evaluate(() => [window.__ticks, document.getElementById("weirdmode-ticker").className, getComputedStyle(document.querySelector("#weirdmode-ticker .wm-track")).animationName]);
+    report(a.mode === "weird" && !!a.title && a.title === b.title && a.tag === b.tag && a.src === b.src && n[0] === 0, "k. reduced motion: title, tagline and picture show one pick and stay", "ticks " + n[0]);
+    report(!b.rotating && b.timers === 0, "k. reduced motion: the shared timer is never started", "timers " + b.timers);
+    report(b.copies === 1 && n[1] === "wm-still" && n[2] === "none", "k. reduced motion: the ticker is a still, scrollable row with no copy", b.copies + " in track, " + n[1] + ", animation " + n[2]);
+    // Without a timer in the way, a click or Enter on the picture is the only thing that moves it.
+    const s0 = await page.evaluate(() => document.getElementById("img-list").getAttribute("src"));
+    await page.locator("#img-list").click();
+    await sleep(300);
+    const s1 = await page.evaluate(() => document.getElementById("img-list").getAttribute("src"));
+    await page.locator("#img-list").focus();
+    await page.keyboard.press("Enter");
+    await sleep(300);
+    const s2 = await page.evaluate(() => document.getElementById("img-list").getAttribute("src"));
+    report(s1 !== s0 && s2 !== s1, "k. images: click and Enter each show the next picture", [s0, s1, s2].map((s) => s.split("/").pop()).join(" -> "));
+    report(errors.length === 0, "k. no console errors", errors.join(" | "));
+    await ctx.close();
+  }
+
+  // l: the fonts request happens only in Weird with a title, and never with data-fonts="off".
+  {
+    const ctx = await browser.newContext({ viewport: { width: 900, height: 600 } });
+    const { page, fonts } = await featuresPage(ctx, { "data-fonts": "off" });
+    await page.evaluate(() => weirdmode.set("weird"));
+    await sleep(500);
+    const st = await featureState(page);
+    report(fonts.length === 0 && st.fontLink === 0 && !!st.title, "l. data-fonts=\"off\": titles styled, no fonts request", fonts.length + " request(s)");
+    await ctx.close();
+    const ctx2 = await browser.newContext({ viewport: { width: 900, height: 600 } });
+    const p2 = await ctx2.newPage();
+    const f2 = [];
+    p2.on("request", (r) => { if (/^https:\/\/fonts\.googleapis\.com\//.test(r.url())) f2.push(r.url()); });
+    await p2.goto(PLAIN, { waitUntil: "load" });
+    await p2.evaluate((src) => new Promise((ok) => { const s = document.createElement("script"); s.src = src; s.setAttribute("data-remember", "off"); s.setAttribute("data-start", "weird"); s.onload = ok; s.onerror = ok; document.head.appendChild(s); }), BASE + "weirdmode.js");
+    await sleep(500);
+    report(f2.length === 0 && (await p2.evaluate(() => weirdmode.get())) === "weird", "l. Weird on a page with no title: no fonts request", f2.length + " request(s)");
+    await ctx2.close();
+  }
+
+  // m: phone width: no sideways scroll, the ticker lifts above the switch.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 375, height: 700 }, isMobile: true, hasTouch: true });
+    const { page, errors } = await featuresPage(ctx, { "data-start": "weird" });
+    await sleep(300);
+    const st = await featureState(page);
+    const room = await page.evaluate(() => {
+      const t = document.getElementById("weirdmode-ticker").getBoundingClientRect(), s = document.getElementById("weirdmode-switch").getBoundingClientRect();
+      return { above: t.bottom <= s.top, t: Math.round(t.bottom), s: Math.round(s.top) };
+    });
+    report(st.scrollX <= 0, "m. 375 px, features in Weird: no horizontal scroll", st.scrollX + " px extra");
+    report(room.above, "m. 375 px: the ticker sits above the switch", "strip bottom " + room.t + ", switch top " + room.s);
+    await page.screenshot({ path: join(shots, "m-features-375.png") });
+    const demo = await ctx.newPage();
+    await demo.goto(DEMO + "?weirdmode=weird", { waitUntil: "load" });
+    await sleep(500);
+    const dx = await demo.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    report(dx <= 0, "m. 375 px, demo in Weird: no horizontal scroll", dx + " px extra");
+    report(errors.length === 0, "m. no console errors", errors.join(" | "));
+    await ctx.close();
+  }
+
+  // n: loading the script three times on the features page makes one of everything.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 900, height: 600 } });
+    const { page, errors } = await featuresPage(ctx, { "data-start": "weird" });
+    for (const q of ["again=1", "again=2"]) await page.evaluate((src) => new Promise((ok) => { const s = document.createElement("script"); s.src = src; s.setAttribute("data-start", "weird"); s.onload = ok; s.onerror = ok; document.head.appendChild(s); }), BASE + "weirdmode.js?" + q);
+    await sleep(300);
+    const st = await featureState(page);
+    const extra = await page.evaluate(() => [document.querySelectorAll("#weirdmode-switch").length, document.querySelectorAll("#weirdmode-canvas").length]);
+    report(st.featureStyle === 1 && st.fontLink === 1 && st.strip === 1 && st.copies === 2 && st.timers <= 1 && extra[0] === 1 && extra[1] === 1, "n. three loads: one style, one fonts link, one ticker, one timer, one switch, one canvas", JSON.stringify({ style: st.featureStyle, fonts: st.fontLink, strip: st.strip, timers: st.timers, sw: extra[0], canvas: extra[1] }));
+    report(errors.length === 0, "n. no console errors", errors.join(" | "));
+    await ctx.close();
+  }
+
+  // o: seasonal backgrounds take turns with the cycle.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 900, height: 600 } });
+    const page = await ctx.newPage();
+    const errors = watchErrors(page);
+    await page.addInitScript(() => { window.__bg = []; document.addEventListener("weirdmode:background", (e) => window.__bg.push([e.detail.id, !!e.detail.seasonal])); });
+    await page.goto(DEMO + "?weirdmode=weird&weirdmode-season=11&weirdmode-seasonal=leaf-storm&weirdmode-seasonal-interval=1.5&weirdmode-interval=1.5", { waitUntil: "load" });
+    await sleep(300);
+    const s0 = await page.evaluate(() => ({ cur: weirdmode.current(), season: weirdmode.season, info: weirdmode.info("leaf-storm"), n: weirdmode.seasonal.length, all: weirdmode.backgrounds.length }));
+    report(s0.cur === "leaf-storm" && s0.season.length === 6 && s0.info.seasonal && s0.info.months.join() === "11" && s0.n === 17 && s0.all === 57, "o. seasonal: the November set, starting on the one asked for; listed and flagged", JSON.stringify({ cur: s0.cur, set: s0.season.length, seasonal: s0.n, all: s0.all }));
+    await page.waitForFunction(() => window.__bg.length >= 4, null, { timeout: 12000 }).catch(() => {});
+    const seq = await page.evaluate(() => window.__bg.slice(0, 4));
+    const alternates = seq.length === 4 && seq.every((x, k) => x[1] === (k % 2 === 0));
+    report(alternates, "o. seasonal turns alternate with the main cycle", seq.map((x) => x[0] + (x[1] ? "*" : "")).join(" -> "));
+    const saved = await page.evaluate(() => localStorage.getItem("weirdmode.bg"));
+    const notSaved = await page.evaluate(() => weirdmode.seasonal.indexOf(localStorage.getItem("weirdmode.bg")) < 0);
+    report(notSaved, "o. a seasonal turn is not saved as the chosen background", saved);
+    await page.goto(PLAIN, { waitUntil: "load" });
+    await page.evaluate((src) => new Promise((ok) => { const s = document.createElement("script"); s.src = src; s.setAttribute("data-remember", "off"); s.onload = ok; s.onerror = ok; document.head.appendChild(s); }), BASE + "weirdmode.js");
+    report(await page.evaluate(() => weirdmode.season.length === 0), "o. without data-seasonal there are no seasonal turns");
+    report(errors.length === 0, "o. no console errors", errors.join(" | "));
+    await ctx.close();
+    const ctx2 = await browser.newContext({ viewport: { width: 900, height: 600 }, reducedMotion: "reduce" });
+    await ctx2.addInitScript(RAF_COUNTER);
+    const p2 = await ctx2.newPage();
+    await p2.goto(DEMO + "?weirdmode=weird&weirdmode-seasonal=quilt-cabin", { waitUntil: "load" });
+    await sleep(600);
+    const st = await p2.evaluate(() => [weirdmode.current(), weirdmode.state]);
+    const q = await sampleCanvas(p2);
+    await sleep(800);
+    const q2 = await sampleCanvas(p2);
+    report(st[0] === "quilt-cabin" && st[1] === "still" && !!q && changed(q, q2) === 0, "o. reduced motion: a seasonal background is one still frame", st.join(", "));
+    await ctx2.close();
   }
 } catch (e) {
   report(false, "check script crashed", e && e.stack ? e.stack.split("\n").slice(0, 3).join(" / ") : String(e));

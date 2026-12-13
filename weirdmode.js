@@ -1,6 +1,7 @@
-/*! weirdmode 0.3.0 | https://github.com/jwildfire/weirdmode */
+/*! weirdmode 0.4.0 | https://github.com/jwildfire/weirdmode */
 /* Weird mode for any web page: a Normal | Weird switch, and in Weird a set of animated
- * backgrounds (forty in all, thirty in the cycle). One file, no dependencies, no build step.
+ * backgrounds (forty in all, thirty in the cycle, plus seventeen seasonal ones), and page
+ * features you opt into by attribute. One file, no dependencies, no build step.
  *
  *   <script src="weirdmode.js"></script>
  *
@@ -12,6 +13,9 @@
  *   data-pause="<css selector>"        hold the animation while this selector matches
  *   data-remember="off"                do not save the choice
  *   data-interval="<seconds>"          change background every N seconds (default 30 to 45)
+ *   data-rotate="<seconds>"            titles, taglines and pictures change every N seconds (default 12)
+ *   data-fonts="off"                   no Google Fonts request; titles use system fonts
+ *   data-seasonal="on"                 seasonal backgrounds take turns in their months (default off)
  *
  * API: window.weirdmode.get() set("normal"|"weird") toggle() next() prev() shuffle() show(id)
  *      hold(true|false) preview(canvas, id) current()
@@ -20,14 +24,24 @@
  *        screen draw, about 12 fps each, a few per frame, through the one shared WebGL context;
  *        nothing runs when the tab is hidden; stills under reduced motion or on slow devices.
  *      .backgrounds (ids) .picks (ids that cycle) .names .holding .version .state .frames
+ *      .seasonal (ids) .season (the set taking turns now) info(id) -> {id, name, kind, seasonal, months}
+ *      rotate() taglines(el, [lines]) images.source(name, fn) images.next(img) .rotating
  *      next, prev, shuffle and show turn Weird on when it is off.
  * Events on document: "weirdmode:change" (detail.mode), "weirdmode:background" (detail.id, .name),
- *      "weirdmode:hold" (detail.holding).
+ *      "weirdmode:hold" (detail.holding), "weirdmode:rotate" (detail.count, .title).
  * Attribute: <html data-weirdmode="normal|weird">.
+ * Page features, active in Weird only, put back exactly in Normal:
+ *   [data-weirdmode-title="" | "1".."19"]  a title style (empty rotates); child [data-weirdmode-title-accent]
+ *   [data-weirdmode-taglines="a | b | c"]  rotating text
+ *   img[data-weirdmode-images="a.png, source:name"]  rotating pictures; [data-weirdmode-tilt] frames it
+ *   [data-weirdmode-ticker]                 a scrolling strip at the bottom of the window
+ *   [data-weirdmode-only="weird|normal"]    shown in that mode only
  * Page buttons: [data-weirdmode-set="normal|weird"] [data-weirdmode-toggle] [data-weirdmode-next]
  *               [data-weirdmode-prev] [data-weirdmode-shuffle]; checkbox [data-weirdmode-hold].
  * Saved: localStorage "weirdmode.mode", "weirdmode.bg" and "weirdmode.hold".
- * URL: ?weirdmode=weird|normal, ?weirdmode-bg=<id>, ?weirdmode-interval=<seconds>.
+ * URL: ?weirdmode=weird|normal, ?weirdmode-bg=<id>, ?weirdmode-interval=<seconds>,
+ *      ?weirdmode-rotate=<seconds>, ?weirdmode-season=<month 1-12>, ?weirdmode-seasonal=<id>,
+ *      ?weirdmode-seasonal-interval=<seconds>, ?weirdmode-seasonal-only=1.
  *
  * Comfort rules every background follows: colors change smoothly, no pixel swings between
  * bright and dark faster than about twice a second, and nothing flashes. Under
@@ -1147,6 +1161,535 @@
     "nested-squares", "bounce-shapes", "vhs-dream", "sprinkles", "two-tone-goo", "reaction-diffusion",
     "gyro-rings", "ascii-wave"];
 
+
+  // ---------------------------------------------------------------------------------------
+  // Seasonal backgrounds (data-seasonal="on"). Canvas 2D only. They take turns with the main
+  // cycle in the months listed in SETS; outside those months they show only when picked.
+  // ---------------------------------------------------------------------------------------
+  var SEASONAL = (function () {
+    var PI = Math.PI;
+    function hsl(h, s, l, a) { return "hsla(" + ((((h % 360) + 360) % 360) | 0) + "," + s + "%," + l + "%," + (a == null ? 1 : a) + ")"; }
+    function byZ(a, b) { return a.z - b.z; }
+
+    function leafStorm() {
+      var c, w, h, m, L;
+      return {
+        init: function (C, W, H) {
+          c = C; w = W; h = H; m = Math.min(w, h); L = [];
+          var n = Math.round(Math.min(110, Math.max(45, w * h / 9000)));
+          for (var i = 0; i < n; i++) {
+            var z = rnd(0.4, 1);
+            L.push({ x: rnd(0, w), y: rnd(0, h), z: z, s: m * 0.05 * z, v: m * rnd(0.08, 0.16) * z, a: rnd(0, TAU), sp: rnd(-1.2, 1.2), ph: rnd(0, TAU), hu: rnd(-12, 40), odd: Math.random() < 0.17 });
+          }
+          L.sort(byZ);
+          c.fillStyle = "#1c0b26"; c.fillRect(0, 0, w, h);
+        },
+        frame: function (t, dt) {
+          c.fillStyle = "rgba(28,11,38," + perFrame(0.16, dt).toFixed(3) + ")"; c.fillRect(0, 0, w, h);
+          var wind = Math.sin(t * 0.25) * 0.7;
+          for (var i = 0; i < L.length; i++) {
+            var l = L[i];
+            l.x += (wind + 0.5 * Math.sin(t * 0.6 + l.ph)) * l.v * dt * 1.4;
+            l.y += l.v * dt * (0.7 + 0.3 * Math.sin(t * 0.9 + l.ph));
+            l.a += l.sp * dt;
+            if (l.y > h + l.s * 2) { l.y = -l.s * 2; l.x = rnd(0, w); }
+            if (l.x < -l.s * 2) l.x = w + l.s * 2; else if (l.x > w + l.s * 2) l.x = -l.s * 2;
+            c.save();
+            c.translate(l.x, l.y); c.rotate(l.a);
+            c.scale(l.s * (0.3 + 0.7 * Math.abs(Math.cos(t * l.sp * 1.3 + l.ph))), l.s);
+            c.fillStyle = l.odd ? hsl(285 + 40 * Math.sin(t * 0.5 + l.ph), 90, 58) : hsl(22 + l.hu + 18 * Math.sin(t * 0.6 + l.ph), 95, 44 + 12 * l.z);
+            c.beginPath(); c.moveTo(0, -1); c.bezierCurveTo(0.95, -0.55, 0.75, 0.55, 0, 1); c.bezierCurveTo(-0.75, 0.55, -0.95, -0.55, 0, -1); c.fill();
+            c.strokeStyle = "rgba(40,10,10,.55)"; c.lineWidth = 0.08;
+            c.beginPath(); c.moveTo(0, -0.9); c.lineTo(0, 1.4); c.stroke();
+            c.restore();
+          }
+        }
+      };
+    }
+
+    function turkeyDisco() {
+      var c, w, h, m;
+      return {
+        init: function (C, W, H) { c = C; w = W; h = H; m = Math.min(w, h); },
+        frame: function (t) {
+          var cx = w / 2, cy = h * 0.62, R = Math.sqrt(w * w + h * h), i;
+          c.fillStyle = "#150a22"; c.fillRect(0, 0, w, h);
+          var n = 24;
+          for (i = 0; i < n; i++) {
+            var a = i / n * TAU + t * 0.07;
+            c.fillStyle = hsl(18 + i * 15 + t * 10, 75, i % 2 ? 24 : 17);
+            c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
+            c.lineTo(cx + Math.cos(a + TAU / n) * R, cy + Math.sin(a + TAU / n) * R); c.fill();
+          }
+          for (var layer = 2; layer >= 0; layer--) {
+            var N = 11 + layer * 2, len = m * (0.27 + layer * 0.08) * (1 + 0.05 * Math.sin(t * 1.3 + layer)), spread = 1.7 + 0.1 * Math.sin(t * 0.7 + layer);
+            for (i = 0; i < N; i++) {
+              var f = i / (N - 1), hue = f * 300 + t * 45 + layer * 70;
+              c.save();
+              c.translate(cx, cy); c.rotate((f - 0.5) * 2 * spread + 0.06 * Math.sin(t * 0.9 + layer));
+              c.fillStyle = hsl(hue, 95, 52); c.strokeStyle = "rgba(20,8,30,.8)"; c.lineWidth = Math.max(1.5, m * 0.004);
+              c.beginPath(); c.ellipse(0, -len * 0.55, len * 0.12, len * 0.5, 0, 0, TAU); c.fill(); c.stroke();
+              c.fillStyle = hsl(hue + 160, 95, 62);
+              c.beginPath(); c.arc(0, -len * 0.86, len * 0.07, 0, TAU); c.fill();
+              c.fillStyle = "#1d1a2f";
+              c.beginPath(); c.arc(0, -len * 0.86, len * 0.03, 0, TAU); c.fill();
+              c.restore();
+            }
+          }
+          var bob = Math.sin(t * 2) * m * 0.008, u = m * 0.01;
+          c.strokeStyle = "#ff9f1c"; c.lineWidth = u * 0.7; c.lineCap = "round";
+          for (i = -1; i <= 1; i += 2) {
+            c.beginPath(); c.moveTo(cx + i * u * 4, cy + u * 13); c.lineTo(cx + i * u * 4, cy + u * 19);
+            c.moveTo(cx + i * u * 4 - u * 2.4, cy + u * 20.5); c.lineTo(cx + i * u * 4, cy + u * 19); c.lineTo(cx + i * u * 4 + u * 2.4, cy + u * 20.5); c.stroke();
+          }
+          c.fillStyle = "#7a4a21"; c.beginPath(); c.ellipse(cx, cy + u * 4 + bob, u * 11, u * 12.5, 0, 0, TAU); c.fill();
+          c.fillStyle = "#5e3716"; c.beginPath(); c.ellipse(cx, cy + u * 7 + bob, u * 7, u * 8, 0, 0, TAU); c.fill();
+          var hy = cy - u * 11 + bob * 2;
+          c.fillStyle = "#8b5a2b"; c.beginPath(); c.arc(cx, hy, u * 6, 0, TAU); c.fill();
+          c.fillStyle = "#e4002b"; c.beginPath(); c.ellipse(cx + u * 1.6 + Math.sin(t * 2.2) * u * 0.5, hy + u * 4.8, u * 1.3, u * 3, 0.15 * Math.sin(t * 2.2), 0, TAU); c.fill();
+          c.fillStyle = "#ffd23f"; c.beginPath(); c.moveTo(cx - u * 1.8, hy + u * 1.3); c.lineTo(cx + u * 1.8, hy + u * 1.3); c.lineTo(cx, hy + u * 4.6); c.fill();
+          var ex = Math.cos(t * 0.8) * u * 0.7, ey = Math.sin(t * 1.1) * u * 0.6;
+          for (i = -1; i <= 1; i += 2) {
+            c.fillStyle = "#fffdf6"; c.beginPath(); c.arc(cx + i * u * 2.3, hy - u * 1, u * 1.9, 0, TAU); c.fill();
+            c.fillStyle = "#1d1a2f"; c.beginPath(); c.arc(cx + i * u * 2.3 + ex, hy - u * 1 + ey, u * 0.85, 0, TAU); c.fill();
+          }
+        }
+      };
+    }
+
+    function pieHypnosis() {
+      var c, w, h, m;
+      return {
+        init: function (C, W, H) { c = C; w = W; h = H; m = Math.min(w, h); },
+        frame: function (t) {
+          var cx = w / 2, cy = h / 2, R = Math.sqrt(w * w + h * h) / 2, step = m * 0.12, zoom = t * 0.1, base = Math.floor(zoom), ph = zoom - base;
+          var K = Math.ceil(R / step) + 1, n = 8;
+          c.fillStyle = "#2a1206"; c.fillRect(0, 0, w, h);
+          for (var k = K; k >= 0; k--) {
+            var id = k - base, odd = ((id % 2) + 2) % 2, r = (k + ph) * step, rot = (odd ? 1 : -1) * t * 0.22 + id * 0.6;
+            for (var j = 0; j < n; j++) {
+              var a0 = rot + j / n * TAU;
+              c.fillStyle = j % 2 ? hsl(27 + 9 * Math.sin(t * 0.3 + id), 92, 50 - (((id + j) % 3) + 3) % 3 * 4) : (odd ? "#f6e3b4" : hsl(16 + 6 * Math.sin(t * 0.2 + id), 72, 32));
+              c.beginPath(); c.moveTo(cx, cy); c.arc(cx, cy, r, a0, a0 + TAU / n); c.closePath(); c.fill();
+            }
+            c.strokeStyle = "#c98b3a"; c.lineWidth = step * 0.12;
+            c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.stroke();
+          }
+          var d = step * (0.42 + 0.05 * Math.sin(t * 1.5));
+          c.fillStyle = "#fffdf6"; c.beginPath();
+          for (var q = 0; q <= 40; q++) { var qa = q / 40 * TAU, qr = d * (1 + 0.12 * Math.sin(qa * 6 + t * 0.8)); c.lineTo(cx + Math.cos(qa) * qr, cy + Math.sin(qa) * qr); }
+          c.fill();
+        }
+      };
+    }
+
+    function plaidMelt() {
+      var c, w, h, m;
+      return {
+        init: function (C, W, H) { c = C; w = W; h = H; m = Math.min(w, h); },
+        frame: function (t) {
+          var A = m * 0.035, S = m * 0.24, off = (t * 9) % S, dh = 14 * Math.sin(t * 0.15), x, y, i;
+          function wy(x, y) { return Math.sin(x * 0.006 + t * 0.6) * A + Math.sin(y * 0.004 - t * 0.4 + x * 0.002) * A * 0.6; }
+          function wx(y, x) { return Math.sin(y * 0.007 - t * 0.5) * A + Math.sin(x * 0.005 + t * 0.35 + y * 0.003) * A * 0.6; }
+          function hband(y0, th, col) {
+            c.fillStyle = col; c.beginPath();
+            for (x = -30; x <= w + 30; x += 28) c.lineTo(x, y0 + wy(x, y0));
+            for (x = w + 30; x >= -30; x -= 28) c.lineTo(x, y0 + th + wy(x, y0 + th));
+            c.fill();
+          }
+          function vband(x0, th, col) {
+            c.fillStyle = col; c.beginPath();
+            for (y = -30; y <= h + 30; y += 28) c.lineTo(x0 + wx(y, x0), y);
+            for (y = h + 30; y >= -30; y -= 28) c.lineTo(x0 + th + wx(y, x0 + th), y);
+            c.fill();
+          }
+          c.fillStyle = hsl(6 + dh, 72, 34); c.fillRect(0, 0, w, h);
+          var BANDS = [[0, 0.34, hsl(150 + dh, 60, 16, 0.55)], [0.11, 0.12, "rgba(10,6,14,.4)"], [0.5, 0.05, hsl(44 + dh, 95, 55, 0.8)], [0.62, 0.025, "rgba(255,248,231,.7)"], [0.8, 0.07, hsl(285 + dh, 70, 45, 0.5)]];
+          for (i = 0; i < BANDS.length; i++) for (y = -S + off; y < h + S; y += S) hband(y + BANDS[i][0] * S, BANDS[i][1] * S, BANDS[i][2]);
+          for (i = 0; i < BANDS.length; i++) for (x = -S - off; x < w + S; x += S) vband(x + BANDS[i][0] * S, BANDS[i][1] * S, BANDS[i][2]);
+        }
+      };
+    }
+
+    function gourdWarp() {
+      var c, w, h, m, P;
+      function reset(p, far) { p.x = rnd(-1, 1); p.y = rnd(-1, 1); p.z = far ? 1 : rnd(0.08, 1); p.hu = rnd(-10, 14); p.sp = rnd(-0.8, 0.8); p.odd = Math.random() < 0.15; }
+      return {
+        init: function (C, W, H) { c = C; w = W; h = H; m = Math.min(w, h); P = []; for (var i = 0; i < 64; i++) { var p = {}; reset(p, false); P.push(p); } },
+        frame: function (t, dt) {
+          var cx = w / 2, cy = h / 2, R = Math.sqrt(w * w + h * h) / 2, i;
+          c.fillStyle = "#160a1e"; c.fillRect(0, 0, w, h);
+          for (i = 0; i < 10; i++) {
+            var f = (i / 10 + t * 0.05) % 1, r = Math.pow(f, 1.7) * R;
+            c.strokeStyle = hsl(25 + i * 9 + t * 8, 85, 40, 0.55 * f); c.lineWidth = 2 + 10 * f;
+            c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.stroke();
+          }
+          P.sort(function (a, b) { return b.z - a.z; });
+          for (i = 0; i < P.length; i++) {
+            var p = P[i];
+            p.z -= dt * 0.2;
+            var sx = cx + p.x / p.z * m * 0.5, sy = cy + p.y / p.z * m * 0.5, s = m * 0.03 / p.z;
+            if (p.z < 0.05 || sx < -s * 2 || sx > w + s * 2 || sy < -s * 2 || sy > h + s * 2) { reset(p, true); continue; }
+            c.save();
+            c.globalAlpha = Math.min(1, (1 - p.z) * 3);
+            c.translate(sx, sy); c.rotate(p.sp * t);
+            var hue = (p.odd ? 285 : 24) + p.hu + 6 * Math.sin(t * 0.4 + p.hu);
+            c.fillStyle = "#3d7a2a"; c.fillRect(-s * 0.12, -s * 1.05, s * 0.24, s * 0.4);
+            c.fillStyle = hsl(hue, 95, 42); c.beginPath(); c.ellipse(-s * 0.48, 0, s * 0.5, s * 0.72, 0, 0, TAU); c.ellipse(s * 0.48, 0, s * 0.5, s * 0.72, 0, 0, TAU); c.fill();
+            c.fillStyle = hsl(hue + 4, 95, 52); c.beginPath(); c.ellipse(0, 0, s * 0.52, s * 0.8, 0, 0, TAU); c.fill();
+            c.restore();
+          }
+          c.globalAlpha = 1;
+        }
+      };
+    }
+
+    function cranberrySauce() {
+      var c, w, h, m, B;
+      return {
+        init: function (C, W, H) {
+          c = C; w = W; h = H; m = Math.min(w, h); B = [];
+          var HUES = [345, 355, 335, 42, 22, 300, 348, 30, 320, 12, 50];
+          for (var i = 0; i < HUES.length; i++) B.push({ fx: rnd(0.07, 0.19), fy: rnd(0.07, 0.19), px: rnd(0, TAU), py: rnd(0, TAU), r: rnd(0.3, 0.55), hue: HUES[i] });
+        },
+        frame: function (t) {
+          c.globalCompositeOperation = "source-over";
+          c.fillStyle = "#1a0410"; c.fillRect(0, 0, w, h);
+          c.globalCompositeOperation = "lighter";
+          for (var i = 0; i < B.length; i++) {
+            var b = B[i], x = w * (0.5 + 0.48 * Math.sin(t * b.fx + b.px)), y = h * (0.5 + 0.48 * Math.sin(t * b.fy + b.py)), r = m * b.r * (1 + 0.15 * Math.sin(t * 0.5 + b.px));
+            var hue = b.hue + 15 * Math.sin(t * 0.2 + b.py), g = c.createRadialGradient(x, y, 0, x, y, r);
+            g.addColorStop(0, hsl(hue, 92, 46, 0.8)); g.addColorStop(0.55, hsl(hue, 92, 40, 0.32)); g.addColorStop(1, hsl(hue, 92, 30, 0));
+            c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2);
+          }
+          c.globalCompositeOperation = "source-over";
+        }
+      };
+    }
+
+
+    function blizzardWarp() {
+      var c, w, h, m, P;
+      function reset(p, far) { p.x = rnd(-1, 1); p.y = rnd(-1, 1); p.z = far ? 1 : rnd(0.06, 1); p.rot = rnd(0, TAU); p.sp = rnd(-1, 1); p.hu = rnd(-25, 90); }
+      return {
+        init: function (C, W, H) { c = C; w = W; h = H; m = Math.min(w, h); P = []; for (var i = 0; i < 150; i++) { var p = {}; reset(p, false); P.push(p); } c.fillStyle = "#060a22"; c.fillRect(0, 0, w, h); },
+        frame: function (t, dt) {
+          var cx = w / 2 + Math.sin(t * 0.2) * w * 0.08, cy = h / 2 + Math.cos(t * 0.17) * h * 0.06;
+          c.fillStyle = "rgba(6,10,34," + perFrame(0.2, dt).toFixed(3) + ")"; c.fillRect(0, 0, w, h);
+          c.lineCap = "round";
+          for (var i = 0; i < P.length; i++) {
+            var p = P[i];
+            p.z -= dt * 0.28; p.rot += p.sp * dt;
+            var sx = cx + p.x / p.z * m * 0.5, sy = cy + p.y / p.z * m * 0.5, s = Math.min(m * 0.08, m * 0.011 / p.z);
+            if (p.z < 0.04 || sx < -s || sx > w + s || sy < -s || sy > h + s) { reset(p, true); continue; }
+            c.strokeStyle = hsl(190 + p.hu + 40 * Math.sin(t * 0.3), 90, 76, Math.min(1, (1 - p.z) * 2.5));
+            c.lineWidth = Math.max(1, s * 0.13);
+            c.beginPath();
+            for (var k = 0; k < 6; k++) {
+              var a = p.rot + k * PI / 3, ca = Math.cos(a), sa = Math.sin(a);
+              c.moveTo(sx, sy); c.lineTo(sx + ca * s, sy + sa * s);
+              if (s > 9) {
+                var bx = sx + ca * s * 0.6, by = sy + sa * s * 0.6;
+                c.moveTo(bx, by); c.lineTo(bx + Math.cos(a + 0.9) * s * 0.3, by + Math.sin(a + 0.9) * s * 0.3);
+                c.moveTo(bx, by); c.lineTo(bx + Math.cos(a - 0.9) * s * 0.3, by + Math.sin(a - 0.9) * s * 0.3);
+              }
+            }
+            c.stroke();
+          }
+        }
+      };
+    }
+
+    function twinkleWires() {
+      var c, w, h, m, S, stars, bg;
+      return {
+        init: function (C, W, H) {
+          c = C; w = W; h = H; m = Math.min(w, h); S = []; stars = [];
+          for (var i = 0; i < 7; i++) S.push({ y: h * (i + 0.5) / 7, f: rnd(3, 7) / w, ph: rnd(0, TAU), amp: h * rnd(0.035, 0.06), sp: rnd(0.3, 0.7) });
+          for (i = 0; i < 80; i++) stars.push([rnd(0, w), rnd(0, h), rnd(0, TAU)]);
+          bg = c.createLinearGradient(0, 0, 0, h); bg.addColorStop(0, "#071028"); bg.addColorStop(1, "#020510");
+        },
+        frame: function (t) {
+          var PAL = [0, 120, 48, 210, 300, 28], i, x, r = Math.max(4, m * 0.011), gap = Math.max(34, w / 26);
+          c.fillStyle = bg; c.fillRect(0, 0, w, h);
+          c.fillStyle = "#cfe3ff";
+          for (i = 0; i < stars.length; i++) { c.globalAlpha = 0.35 + 0.25 * Math.sin(t * 0.8 + stars[i][2]); c.fillRect(stars[i][0], stars[i][1], 2, 2); }
+          c.globalAlpha = 1;
+          for (i = 0; i < S.length; i++) {
+            var s = S[i];
+            var yy = function (x) { return s.y + Math.sin(x * s.f * TAU + t * s.sp + s.ph) * s.amp + Math.sin(x * s.f * TAU * 2.3 - t * 0.2) * s.amp * 0.3; };
+            c.strokeStyle = "#0e3b22"; c.lineWidth = 3; c.beginPath();
+            for (x = -10; x <= w + 10; x += 16) c.lineTo(x, yy(x));
+            c.stroke();
+            var j = 0;
+            for (x = gap / 2 + (i % 2) * gap / 2; x < w; x += gap, j++) {
+              var y = yy(x) + r * 1.3, hue = PAL[(j + i) % 6] + t * 9, b = 0.55 + 0.45 * Math.sin(t * 1.1 + j * 1.7 + i);
+              c.fillStyle = hsl(hue, 100, 60, 0.11 * b); c.beginPath(); c.arc(x, y, r * 3.4, 0, TAU); c.fill();
+              c.fillStyle = hsl(hue, 100, 60, 0.22 * b); c.beginPath(); c.arc(x, y, r * 1.9, 0, TAU); c.fill();
+              c.fillStyle = hsl(hue, 100, 42 + 28 * b); c.beginPath(); c.ellipse(x, y, r * 0.8, r * 1.15, 0, 0, TAU); c.fill();
+            }
+          }
+        }
+      };
+    }
+
+    function candyCaneSwirl() {
+      var c, w, h;
+      return {
+        init: function (C, W, H) { c = C; w = W; h = H; },
+        frame: function (t) {
+          var cx = w / 2, cy = h / 2, R = Math.sqrt(w * w + h * h) / 2 * 1.05, N = 16, rot = t * 0.17, tw = 1.5 * Math.sin(t * 0.17) + 0.5 * Math.sin(t * 0.31);
+          function ang(i, s) { return rot + i / N * TAU + tw * s + 0.1 * Math.sin(s * 6 - t); }
+          c.fillStyle = "#fffdf6"; c.fillRect(0, 0, w, h);
+          for (var i = 0; i < N; i += 2) {
+            c.fillStyle = (i / 2) % 2 ? hsl(146 + 8 * Math.sin(t * 0.2), 85, 30) : hsl(350 + 8 * Math.sin(t * 0.23), 95, 46);
+            var wd = (i / 2) % 2 ? 0.55 : 1, s, a;
+            c.beginPath();
+            for (s = 0; s <= 1.001; s += 0.04) { a = ang(i, s); c.lineTo(cx + Math.cos(a) * s * R, cy + Math.sin(a) * s * R); }
+            for (s = 1; s >= -0.001; s -= 0.04) { a = ang(i + wd, s); c.lineTo(cx + Math.cos(a) * s * R, cy + Math.sin(a) * s * R); }
+            c.fill();
+          }
+        }
+      };
+    }
+
+    function kaleidoflake() {
+      var c, w, h, m, pens;
+      return {
+        init: function (C, W, H) {
+          c = C; w = W; h = H; m = Math.min(w, h);
+          pens = [{ fr: 0.37, fa: 0.53, p: 0 }, { fr: 0.23, fa: 0.41, p: 2 }, { fr: 0.61, fa: 0.29, p: 4 }];
+          c.fillStyle = "#050818"; c.fillRect(0, 0, w, h);
+        },
+        frame: function (t, dt) {
+          var cx = w / 2, cy = h / 2, R = Math.max(w, h) * 0.5;
+          c.fillStyle = "rgba(5,8,24," + perFrame(0.004, dt).toFixed(4) + ")"; c.fillRect(0, 0, w, h);
+          c.lineCap = "round";
+          for (var i = 0; i < pens.length; i++) {
+            var pen = pens[i], r = R * (0.06 + 0.94 * (0.5 + 0.5 * Math.sin(t * pen.fr + pen.p))), a = (PI / 6) * (0.5 + 0.5 * Math.sin(t * pen.fa + pen.p * 1.3));
+            var x = r * Math.cos(a), y = r * Math.sin(a);
+            if (pen.x != null) {
+              c.strokeStyle = hsl(195 + 70 * Math.sin(t * 0.11 + pen.p) + pen.p * 18, 95, 70, 0.9);
+              c.lineWidth = 1.5 + 2.5 * r / R;
+              for (var k = 0; k < 6; k++) for (var mir = -1; mir <= 1; mir += 2) {
+                c.save(); c.translate(cx, cy); c.rotate(k * PI / 3 + t * 0.03); c.scale(1, mir);
+                c.beginPath(); c.moveTo(pen.x, pen.y); c.lineTo(x, y); c.stroke();
+                c.restore();
+              }
+            }
+            pen.x = x; pen.y = y;
+          }
+        }
+      };
+    }
+
+    function auroraPines() {
+      var c, w, h, m, trees, stars, snow, sky;
+      return {
+        init: function (C, W, H) {
+          c = C; w = W; h = H; m = Math.min(w, h); trees = []; stars = []; snow = [];
+          for (var x = -20; x < w + 30; x += rnd(16, 38)) trees.push({ x: x, hg: h * rnd(0.07, 0.2), wd: m * rnd(0.03, 0.055) });
+          for (var i = 0; i < 90; i++) stars.push([rnd(0, w), rnd(0, h * 0.7), rnd(0, TAU)]);
+          for (i = 0; i < 110; i++) snow.push({ x: rnd(0, w), y: rnd(0, h), v: h * rnd(0.03, 0.08), ph: rnd(0, TAU), r: rnd(1, 2.6) });
+          sky = c.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, "#030615"); sky.addColorStop(1, "#0b1840");
+        },
+        frame: function (t, dt) {
+          var i, x, HUES = [140, 165, 290, 190];
+          c.globalCompositeOperation = "source-over";
+          c.fillStyle = sky; c.fillRect(0, 0, w, h);
+          c.fillStyle = "#e8f0ff";
+          for (i = 0; i < stars.length; i++) { c.globalAlpha = 0.45 + 0.3 * Math.sin(t * 0.8 + stars[i][2]); c.fillRect(stars[i][0], stars[i][1], 2, 2); }
+          c.globalAlpha = 1;
+          c.globalCompositeOperation = "lighter";
+          for (var k = 0; k < 4; k++) {
+            var hue = HUES[k] + 25 * Math.sin(t * 0.1 + k), top = [], g = c.createLinearGradient(0, h * 0.05, 0, h * 0.7);
+            g.addColorStop(0, hsl(hue, 90, 62, 0)); g.addColorStop(0.25, hsl(hue, 90, 58, 0.5)); g.addColorStop(1, hsl(hue + 40, 90, 45, 0));
+            c.fillStyle = g; c.beginPath();
+            for (x = -20; x <= w + 20; x += 14) {
+              var y = h * (0.1 + 0.08 * k) + h * 0.07 * Math.sin(x * 0.005 * (1 + k * 0.3) + t * (0.25 + 0.06 * k) + k * 2) + h * 0.03 * Math.sin(x * 0.013 - t * 0.4 + k);
+              top.push(y); c.lineTo(x, y);
+            }
+            for (x = w + 20, i = top.length - 1; i >= 0; x -= 14, i--) c.lineTo(x, top[i] + h * 0.3 * (0.7 + 0.3 * Math.sin(x * 0.01 + t * 0.3 + k)));
+            c.fill();
+          }
+          c.globalCompositeOperation = "source-over";
+          c.fillStyle = "#f4f8ff";
+          for (i = 0; i < snow.length; i++) {
+            var s = snow[i];
+            s.y += s.v * dt; s.x += Math.sin(t * 0.6 + s.ph) * 12 * dt;
+            if (s.y > h) { s.y = -4; s.x = rnd(0, w); }
+            c.globalAlpha = 0.75; c.beginPath(); c.arc(s.x, s.y, s.r, 0, TAU); c.fill();
+          }
+          c.globalAlpha = 1;
+          c.fillStyle = "#04080f";
+          c.beginPath(); c.moveTo(0, h);
+          for (x = 0; x <= w + 20; x += 20) c.lineTo(x, h * 0.93 + Math.sin(x * 0.004) * h * 0.02);
+          c.lineTo(w, h); c.fill();
+          for (i = 0; i < trees.length; i++) {
+            var tr = trees[i], by = h * 0.94;
+            for (var q = 0; q < 3; q++) {
+              var ty = by - tr.hg * (0.25 + q * 0.25), wd = tr.wd * (1 - q * 0.25);
+              c.beginPath(); c.moveTo(tr.x - wd, ty); c.lineTo(tr.x + wd, ty); c.lineTo(tr.x, ty - tr.hg * 0.5); c.fill();
+            }
+            c.fillRect(tr.x - tr.wd * 0.12, by - tr.hg * 0.3, tr.wd * 0.24, tr.hg * 0.3);
+          }
+        }
+      };
+    }
+
+    function ornamentDrift() {
+      var c, w, h, m, O, bg;
+      return {
+        init: function (C, W, H) {
+          c = C; w = W; h = H; m = Math.min(w, h); O = [];
+          var n = Math.round(Math.min(26, Math.max(12, w * h / 60000)));
+          for (var i = 0; i < n; i++) { var z = rnd(0.5, 1); O.push({ x: rnd(0, w), y: rnd(0, h), z: z, r: m * 0.065 * z, vy: m * rnd(0.012, 0.03) * z, ph: rnd(0, TAU), hue: pick([0, 120, 48, 200, 300, 28]), pat: (Math.random() * 3) | 0 }); }
+          O.sort(byZ);
+          bg = c.createLinearGradient(0, 0, w * 0.3, h); bg.addColorStop(0, "#07301f"); bg.addColorStop(1, "#03130d");
+        },
+        frame: function (t, dt) {
+          c.fillStyle = bg; c.fillRect(0, 0, w, h);
+          c.strokeStyle = "rgba(120,220,150,.06)"; c.lineWidth = m * 0.03;
+          var gap = m * 0.14, off = (t * 10) % gap, x;
+          c.beginPath();
+          for (x = -h + off; x < w; x += gap) { c.moveTo(x, 0); c.lineTo(x + h, h); }
+          c.stroke();
+          for (var i = 0; i < O.length; i++) {
+            var o = O[i], r = o.r;
+            o.y -= o.vy * dt;
+            if (o.y < -r * 4) { o.y = h + r * 4; o.x = rnd(0, w); }
+            var hue = o.hue + t * 14;
+            c.save();
+            c.translate(o.x + Math.sin(t * 0.5 + o.ph) * m * 0.03, o.y); c.rotate(0.22 * Math.sin(t * 1.2 + o.ph));
+            c.strokeStyle = "rgba(255,210,63,.6)"; c.lineWidth = Math.max(1, r * 0.05);
+            c.beginPath(); c.moveTo(0, -r * 1.2); c.lineTo(0, -r * 3); c.stroke();
+            c.fillStyle = "#e0b73a"; c.fillRect(-r * 0.22, -r * 1.22, r * 0.44, r * 0.3);
+            var g = c.createRadialGradient(-r * 0.35, -r * 0.35, r * 0.05, 0, 0, r);
+            g.addColorStop(0, hsl(hue, 95, 82)); g.addColorStop(0.45, hsl(hue, 92, 50)); g.addColorStop(1, hsl(hue + 25, 90, 24));
+            c.fillStyle = g; c.beginPath(); c.arc(0, 0, r, 0, TAU); c.fill();
+            c.strokeStyle = "rgba(255,253,246,.6)"; c.fillStyle = "rgba(255,253,246,.75)"; c.lineWidth = r * 0.09;
+            if (o.pat === 1) { c.beginPath(); c.ellipse(0, r * 0.05, r * 0.97, r * 0.28, 0, 0, PI); c.stroke(); }
+            else if (o.pat === 2) { for (var d = 0; d < 5; d++) { c.beginPath(); c.arc(Math.cos(d / 5 * TAU + t * 0.3) * r * 0.55, Math.sin(d / 5 * TAU + t * 0.3) * r * 0.55, r * 0.09, 0, TAU); c.fill(); } }
+            c.restore();
+          }
+        }
+      };
+    }
+
+    function quilt(kind) {
+      var c, w, h, m;
+      var F = [[352, 85, 42], [145, 70, 28], [42, 80, 90], [44, 92, 55], [160, 60, 14], [215, 60, 22]];
+      function fab(n, wv, dl) { var f = F[((n % F.length) + F.length) % F.length]; return hsl(f[0] + (wv || 0), f[1], f[2] + (dl || 0)); }
+      function tri(a, b, d, e, f, g) { c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.lineTo(f, g); c.fill(); }
+      function dot(x, y, r) { c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill(); }
+      var BLOCK = {
+        stars: function (i, j, t, wv) {
+          var p = (i + j) & 1, k;
+          c.fillStyle = fab(2, wv * 0.3); c.fillRect(-0.5, -0.5, 1, 1);
+          c.fillStyle = fab(p ? 0 : 1, wv);
+          for (k = 0; k < 4; k++) { c.rotate(PI / 2); tri(-0.25, -0.5, -0.25, -0.25, 0, -0.25); tri(0.25, -0.5, 0.25, -0.25, 0, -0.25); }
+          c.fillRect(-0.25, -0.25, 0.5, 0.5);
+          c.fillStyle = fab(p ? 1 : 0, wv); for (k = 0; k < 4; k++) { c.rotate(PI / 2); c.fillRect(-0.5, -0.5, 0.25, 0.25); }
+          c.rotate((p ? 1 : -1) * t * 0.4); c.fillStyle = fab(3, wv); c.fillRect(-0.13, -0.13, 0.26, 0.26);
+        },
+        cabin: function (i, j, t, wv) {
+          c.rotate((((i + 2 * j) % 4) + 4) % 4 * PI / 2);
+          for (var k = 4; k >= 1; k--) {
+            var hh = 0.1 + k * 0.1, roll = 30 * Math.sin(t * 0.8 - k * 0.9 + i + j);
+            c.fillStyle = fab((k + i + j) % 2 ? 0 : 1, wv + roll, -k * 2); tri(-hh, -hh, hh, -hh, -hh, hh);
+            c.fillStyle = fab(k % 2 ? 2 : 3, wv + roll * 0.4); tri(hh, hh, hh, -hh, -hh, hh);
+          }
+          c.fillStyle = fab(3, wv); c.fillRect(-0.1, -0.1, 0.2, 0.2);
+        },
+        pinwheels: function (i, j, t, wv) {
+          c.fillStyle = fab(2, wv * 0.3); c.fillRect(-0.5, -0.5, 1, 1);
+          c.rotate(((i + j) & 1 ? 1 : -1) * t * 0.35); c.scale(0.7, 0.7);
+          for (var k = 0; k < 4; k++) {
+            c.rotate(PI / 2);
+            c.fillStyle = fab((k + i) % 2 ? 0 : 1, wv); tri(0, 0, 0, -0.5, 0.5, -0.5);
+            c.fillStyle = fab(3, wv, (k % 2) * 8); tri(0, 0, 0.5, -0.5, 0.5, 0);
+          }
+          c.fillStyle = fab(2); dot(0, 0, 0.07);
+        },
+        geese: function (i, j, t, wv) {
+          c.fillStyle = fab(2, wv * 0.3); c.fillRect(-0.5, -0.5, 1, 1);
+          c.rotate(j & 1 ? PI / 2 : -PI / 2);
+          c.fillStyle = fab((i + j) % 2 ? 0 : 1, wv); tri(-0.5, 0.5, 0.5, 0.5, 0, 0);
+          c.fillStyle = fab((i + j) % 2 ? 3 : 0, wv, 4); tri(-0.5, 0, 0.5, 0, 0, -0.5);
+        },
+        trees: function (i, j, t, wv) {
+          if ((i + j) & 1) {
+            c.fillStyle = fab(5); c.fillRect(-0.5, -0.5, 1, 1);
+            c.fillStyle = "#6b4423"; c.fillRect(-0.06, 0.28, 0.12, 0.14);
+            c.fillStyle = fab(1, wv, 8); tri(0, -0.4, -0.2, -0.15, 0.2, -0.15); tri(0, -0.27, -0.28, 0.08, 0.28, 0.08); tri(0, -0.1, -0.36, 0.3, 0.36, 0.3);
+            var O = [[-0.08, -0.2], [0.1, -0.02], [-0.14, 0.02], [0.02, 0.2], [0.2, 0.22], [-0.22, 0.24]];
+            for (var n = 0; n < O.length; n++) { c.fillStyle = hsl(n * 60 + t * 40 + i * 50 + j * 80, 100, 62, 0.6 + 0.4 * Math.sin(t * 1.3 + n * 1.9 + i)); dot(O[n][0], O[n][1], 0.035); }
+            c.fillStyle = fab(3, 0, 10); dot(0, -0.4, 0.05);
+          } else {
+            var q = (((i - j) / 2) | 0) & 1;
+            c.fillStyle = fab(q ? 0 : 3, wv); c.fillRect(-0.5, -0.5, 1, 1);
+            c.fillStyle = fab(q ? 2 : 1, wv); c.fillRect(-0.08, -0.5, 0.16, 1); c.fillRect(-0.5, -0.08, 1, 0.16);
+            c.fillStyle = fab(q ? 3 : 0, wv, 6); dot(-0.1, 0, 0.1); dot(0.1, 0, 0.1); dot(0, 0, 0.06);
+          }
+        }
+      };
+      return {
+        init: function (C, W, H) { c = C; w = W; h = H; m = Math.min(w, h); },
+        frame: function (t) {
+          var S = m * 0.24, R = Math.sqrt(w * w + h * h) / 2 * 1.05, ox = t * S * 0.07, oy = t * S * 0.045, draw = BLOCK[kind];
+          c.fillStyle = fab(4); c.fillRect(0, 0, w, h);
+          c.save();
+          c.translate(w / 2, h / 2); c.rotate(0.06 * Math.sin(t * 0.21));
+          var z = 1.08 + 0.06 * Math.sin(t * 0.33); c.scale(z, z);
+          for (var j = Math.floor((oy - R) / S); j <= Math.ceil((oy + R) / S); j++) {
+            var rx = ox + (kind === "geese" ? (j & 1 ? 1 : -1) * t * S * 0.12 : 0);
+            for (var i = Math.floor((rx - R) / S); i <= Math.ceil((rx + R) / S); i++) {
+              var puff = 0.93 + 0.035 * Math.sin(t * 1.1 + i * 1.3 + j * 0.8);
+              c.save();
+              c.translate(i * S - rx, j * S - oy); c.scale(S * puff, S * puff);
+              c.save(); draw(i, j, t, 22 * Math.sin(t * 0.5 + i * 0.7 + j * 0.9)); c.restore();
+              c.strokeStyle = "rgba(255,248,231,.75)"; c.lineWidth = 0.012; c.setLineDash([0.04, 0.03]);
+              c.strokeRect(-0.455, -0.455, 0.91, 0.91); c.setLineDash([]);
+              c.restore();
+            }
+          }
+          c.restore();
+        }
+      };
+    }
+
+    function d(id, name, months, res, still, make, warm) {
+      return { id: id, name: name, kind: "2d", seasonal: true, months: months, res: res, still: still, warm: warm, make: make };
+    }
+    function q(kind) { return function () { return quilt(kind); }; }
+    return [
+      d("leaf-storm", "Leaf Storm", [11], 0.75, 8, leafStorm),
+      d("turkey-disco", "Turkey Disco", [11], 0.75, 3, turkeyDisco),
+      d("pie-hypnosis", "Pie Hypnosis", [11], 0.75, 3, pieHypnosis),
+      d("plaid-melt", "Plaid Melt", [11], 0.6, 3, plaidMelt),
+      d("gourd-warp", "Gourd Warp", [11], 0.75, 5, gourdWarp),
+      d("cranberry-sauce", "Cranberry Sauce", [11], 0.5, 3, cranberrySauce),
+      d("blizzard-warp", "Blizzard Warp", [], 0.75, 6, blizzardWarp),
+      d("twinkle-wires", "Twinkle Wires", [], 0.75, 3, twinkleWires),
+      d("candy-cane-swirl", "Candy Cane Swirl", [], 0.75, 3, candyCaneSwirl),
+      d("kaleidoflake", "Kaleidoflake", [], 0.75, 40, kaleidoflake, 30),
+      d("aurora-pines", "Aurora Pines", [], 0.6, 5, auroraPines),
+      d("ornament-drift", "Ornament Drift", [], 0.75, 5, ornamentDrift),
+      d("quilt-stars", "Quilt: Sawtooth Stars", [12], 0.75, 4, q("stars")),
+      d("quilt-cabin", "Quilt: Log Cabin", [12], 0.75, 4, q("cabin")),
+      d("quilt-pinwheels", "Quilt: Pinwheels", [12], 0.75, 4, q("pinwheels")),
+      d("quilt-geese", "Quilt: Flying Geese", [12], 0.75, 4, q("geese")),
+      d("quilt-trees", "Quilt: Tree Farm", [12], 0.75, 4, q("trees"))
+    ];
+  })();
+  SEASONAL.forEach(function (d) { LIST.push(d); });
+
+  // Month (1 to 12) -> the seasonal set that takes turns with the main cycle that month.
+  var SETS = {
+    11: { name: "Fall", ids: ["leaf-storm", "turkey-disco", "pie-hypnosis", "plaid-melt", "gourd-warp", "cranberry-sauce"] },
+    12: { name: "Winter quilts", ids: ["quilt-stars", "quilt-cabin", "quilt-pinwheels", "quilt-geese", "quilt-trees"] }
+  };
+
   var BY_ID = {};
   LIST.forEach(function (d) { BY_ID[d.id] = d; });
 
@@ -1158,7 +1701,7 @@
     if (!def) return null;
     opts = opts || {};
     var t = def.kind === "gl" ? rnd(0, 120) : 0;
-    var self = { id: id, name: def.name, kind: def.kind };
+    var self = { id: id, name: def.name, kind: def.kind, seasonal: !!def.seasonal };
 
     if (def.kind === "gl") {
       var G = sharedGL();
@@ -1204,7 +1747,7 @@
     var buf = doc.createElement("canvas"), bctx = buf.getContext("2d"), inst = null;
     var res = (def.res || 0.6) * (opts.res2d || 1);
     function start(warm) {
-      if (inst) inst.dispose();
+      if (inst && inst.dispose) inst.dispose();
       var k = Math.min(res, 1280 / Math.max(W, H));
       buf.width = Math.max(16, Math.round(W * k));
       buf.height = Math.max(16, Math.round(H * k));
@@ -1214,8 +1757,8 @@
       // Run a few seconds up front, so trails and particles are already on screen.
       for (var i = 0, n = Math.round((warm || 2) * 30); i < n; i++) { t += 1 / 30; inst.frame(t, 1 / 30); }
     }
-    self.resize = function (w, h) { W = w; H = h; start(2); };
-    start(2);
+    self.resize = function (w, h) { W = w; H = h; start(def.warm || 2); };
+    start(def.warm || 2);
     self.paint = function (ctx, dt, alpha) {
       t += dt;
       if (dt > 0) inst.frame(t, dt);
@@ -1225,7 +1768,7 @@
       return true;
     };
     self.still = function (ctx) { start(def.still || 6); return self.paint(ctx, 0, 1); };
-    self.dispose = function () { if (inst) inst.dispose(); inst = null; buf.width = buf.height = 1; };
+    self.dispose = function () { if (inst && inst.dispose) inst.dispose(); inst = null; buf.width = buf.height = 1; };
     return self;
   }
 
@@ -1238,7 +1781,7 @@
   // ---------------------------------------------------------------------------------------
   // Options, from the script tag that loaded this file
   // ---------------------------------------------------------------------------------------
-  var VERSION = "0.3.0";
+  var VERSION = "0.4.0";
   var root = doc.documentElement;
   var me = doc.currentScript;
   if (!me) {
@@ -1280,10 +1823,452 @@
   INTERVAL = INTERVAL >= 1 ? INTERVAL : 0;
   var holding = load(HOLD_KEY) === "1";
 
+  function param(name) {
+    var m = new RegExp("[?&]" + name + "=([^&#]*)").exec(search);
+    if (!m) return null;
+    try { return decodeURIComponent(m[1]); } catch (e) { return null; }
+  }
+
+  // The seasonal layer: off unless the script tag says data-seasonal="on". In a month with a
+  // set, a seasonal background takes a turn after each one from the main cycle.
+  var SEASONAL_ON = opt("data-seasonal") === "on";
+  var SEASON_MONTH = parseInt(param("weirdmode-season"), 10);
+  if (!(SEASON_MONTH >= 1 && SEASON_MONTH <= 12)) SEASON_MONTH = new Date().getMonth() + 1;
+  var SEASON_WANT = param("weirdmode-seasonal");
+  if (!(SEASON_WANT && BY_ID[SEASON_WANT] && BY_ID[SEASON_WANT].seasonal)) SEASON_WANT = null;
+  var SEASON_ONLY = param("weirdmode-seasonal-only") === "1";
+  var SEASON_TURN = parseFloat(param("weirdmode-seasonal-interval") || "");
+  SEASON_TURN = SEASON_TURN >= 1 ? SEASON_TURN : 0;
+  var SEASON_IDS = [];
+  if (SEASONAL_ON || SEASON_WANT) {
+    SEASON_IDS = (SETS[SEASON_MONTH] ? SETS[SEASON_MONTH].ids : []).filter(function (id) { return BY_ID[id]; });
+    for (var sj = SEASON_IDS.length - 1; sj > 0; sj--) { var sk = (Math.random() * (sj + 1)) | 0, st = SEASON_IDS[sj]; SEASON_IDS[sj] = SEASON_IDS[sk]; SEASON_IDS[sk] = st; }
+    if (SEASON_WANT) { SEASON_IDS = SEASON_IDS.filter(function (id) { return id !== SEASON_WANT; }); SEASON_IDS.unshift(SEASON_WANT); }
+  }
+
+  // Titles, taglines and pictures change together every ROTATE seconds (default 12).
+  var ROTATE = parseFloat(param("weirdmode-rotate") || opt("data-rotate") || "");
+  ROTATE = ROTATE >= 0.5 ? ROTATE : 12;
+  var FONTS = opt("data-fonts") !== "off";
+
   function mark() { root.setAttribute("data-weirdmode", mode); }
   mark();
 
   var ready = false;
+
+  // ---------------------------------------------------------------------------------------
+  // Page features, all opt-in by attribute, all active only in Weird:
+  //   [data-weirdmode-title]     drawn in one of nineteen title styles
+  //   [data-weirdmode-taglines]  text rotates through a list
+  //   img[data-weirdmode-images] steps through pictures; click or Enter for the next
+  //   [data-weirdmode-ticker]    becomes a scrolling strip at the bottom of the window
+  //   [data-weirdmode-only]      shown in one mode only
+  // Titles, taglines and pictures change together, on one shared timer. In Normal every
+  // element is put back exactly as it was: no style, no timer, no extra attribute.
+  // ---------------------------------------------------------------------------------------
+  var DISPLAY = 'Impact,"Arial Black","Helvetica Neue",system-ui,sans-serif';
+  var PIXEL = '"Courier New",ui-monospace,monospace';
+  var SCRIPT = '"Brush Script MT","Snell Roundhand","Segoe Script",cursive';
+  var ROUND = '"Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif';
+  // [font, fallback, color, stroke, shadow, accent color, extra]. Sizes are in em, so a
+  // style scales with whatever size the page gives its title.
+  var TITLE_STYLES = [
+    ["Bungee", DISPLAY, "#7bafd4", ".054em #1d1a2f", ".07em .07em 0 #1d1a2f,.14em .14em 0 #ff3ea5", "#ff3ea5"],
+    ["Press Start 2P", PIXEL, "#39ff14", ".036em #000", ".07em .07em 0 #000", "#ff4fd8", "letter-spacing:-.02em;"],
+    ["Creepster", DISPLAY, "#b6ff3b", ".054em #2a0033", "0 .11em 0 #2a0033", "#ff7b00", "letter-spacing:.03em;"],
+    ["Bangers", DISPLAY, "#fff", ".054em #000", ".09em .09em 0 #e4002b", "#7bafd4", "letter-spacing:.04em;"],
+    ["Pacifico", SCRIPT, "#ffe3f1", ".054em #5b1a8a", ".07em .07em 0 #5b1a8a", "#ff5fa2"],
+    ["Monoton", DISPLAY, "#00f0ff", "0 transparent", ".054em .054em 0 #10002b,0 0 .14em #00f0ff", "#ff2bd6"],
+    ["Shrikhand", DISPLAY, "#ff9f1c", ".054em #3d0c02", ".09em .09em 0 #3d0c02", "#2ec4b6"],
+    ["Titan One", ROUND, "#7df9ff", ".054em #002a5c", "0 .09em 0 #002a5c,0 .16em 0 #ff5aa5", "#7bafd4"],
+    ["Fredericka the Great", DISPLAY, "#fff8e7", ".027em #1d1a2f", ".054em .054em 0 #1d1a2f", "#7bafd4"],
+    ["Righteous", ROUND, "#c77dff", ".054em #10002b", ".09em .09em 0 #10002b", "#72efdd"],
+    ["Lobster", SCRIPT, "#ff5d73", ".054em #3a0ca3", ".07em .07em 0 #3a0ca3", "#7bafd4"],
+    ["Rubik Glitch", DISPLAY, "#fff", ".036em #000", "-.07em 0 0 #ff0055,.07em 0 0 #00e5ff", "#00ffd5"],
+    ["Bungee Shade", DISPLAY, "#7bafd4", "0 transparent", ".054em .054em 0 #1d1a2f", "#ff006e"],
+    ["Chewy", ROUND, "#a0ff6e", ".054em #213a00", ".07em .07em 0 #213a00", "#ff8fab"],
+    ["Faster One", DISPLAY, "#ff3c38", ".036em #1d1a2f", ".11em .054em 0 #1d1a2f", "#7bafd4"],
+    ["Rampart One", ROUND, "#fff", "0 transparent", ".07em .07em 0 #240046", "#c77dff"],
+    ["Silkscreen", PIXEL, "#fefae0", ".036em #000", ".07em .07em 0 #3a86ff,.14em .14em 0 #000", "#ff6b4a"],
+    ["Fascinate", DISPLAY, "#f72585", ".054em #1d1a2f", ".09em .09em 0 #4cc9f0", "#4cc9f0"],
+    ["Rubik Moonrocks", DISPLAY, "#e0e1dd", ".036em #0d1b2a", ".09em .09em 0 #0d1b2a", "#ffb703"]
+  ];
+  var NSTYLES = TITLE_STYLES.length;
+  var FONT_URL = "https://fonts.googleapis.com/css2?" + TITLE_STYLES.map(function (s) { return "family=" + s[0].replace(/ /g, "+"); })
+    .concat(["family=Lilita+One", "family=Nunito:wght@600;800"]).join("&") + "&display=swap";
+
+  var W8 = "html[data-weirdmode=weird] ";
+  var FEATURES_CSS = (function () {
+    var T = W8 + "[data-weirdmode-title][data-weirdmode-style", out = [
+      T + "]{paint-order:stroke fill;font-weight:400!important;font-style:normal;overflow-wrap:anywhere;line-height:1.15;" +
+        "-webkit-text-stroke:var(--wm-stroke);text-shadow:var(--wm-shadow)}",
+      T + "] [data-weirdmode-title-accent]{color:var(--wm-accent)!important}",
+      W8 + "[data-weirdmode-only=normal]{display:none!important}",
+      W8 + "img[data-weirdmode-images]{cursor:pointer}",
+      W8 + "img[data-weirdmode-images]:focus-visible{outline:3px solid #3f7dff;outline-offset:3px}",
+      W8 + "img[data-weirdmode-tilt]{box-sizing:border-box;border:3px solid #1d1a2f;border-radius:18px;background:#fffdf6;" +
+        "box-shadow:4px 4px 0 #1d1a2f;transform:rotate(-4deg)}",
+      "@media (prefers-reduced-motion: no-preference){" + W8 + "img[data-weirdmode-tilt]{transition:transform .25s ease}" +
+        W8 + "img[data-weirdmode-tilt]:hover," + W8 + "img[data-weirdmode-tilt]:focus-visible{transform:rotate(3deg) scale(1.04)}}"
+    ];
+    TITLE_STYLES.forEach(function (s, i) {
+      out.push(T + '="' + (i + 1) + '"]{font-family:"' + s[0] + '",' + s[1] + ";color:" + s[2] + ";--wm-stroke:" + s[3] +
+        ";--wm-shadow:" + s[4] + ";--wm-accent:" + s[5] + ";" + (s[6] || "letter-spacing:normal;") + "}");
+    });
+    return out.join("\n");
+  })();
+
+  var TICKER_CSS = [
+    "#weirdmode-ticker{all:initial;position:fixed;z-index:2147483645;left:12px;right:12px;bottom:18px;height:44px;box-sizing:border-box;",
+    " display:flex;align-items:center;overflow:hidden;border:3px solid #1d1a2f;border-radius:999px;background:#fffdf6;color:#1d1a2f;",
+    " box-shadow:3px 3px 0 #1d1a2f;font:800 14px/1.2 Nunito,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}",
+    "#weirdmode-ticker .wm-track{display:flex;flex-wrap:nowrap;width:max-content;animation:weirdmode-tick 40s linear infinite}",
+    "#weirdmode-ticker .wm-track>*{display:flex!important;flex-wrap:nowrap!important;align-items:center;margin:0!important;padding:0 0 0 18px!important;",
+    " list-style:none!important;white-space:nowrap;gap:0;border:0;background:none;position:static!important;width:auto!important;max-width:none!important}",
+    "#weirdmode-ticker .wm-track>*>*{display:inline-flex;align-items:center;gap:6px;margin:0!important;padding:0 28px 0 0!important;list-style:none!important;white-space:nowrap;font:inherit;color:inherit}",
+    "#weirdmode-ticker a{color:inherit;text-decoration:underline}",
+    "#weirdmode-ticker a:focus-visible{outline:2px solid #3f7dff;outline-offset:2px}",
+    "#weirdmode-ticker:hover .wm-track,#weirdmode-ticker:focus-within .wm-track{animation-play-state:paused}",
+    "#weirdmode-ticker.wm-still{overflow-x:auto;overflow-y:hidden}",
+    "#weirdmode-ticker.wm-still .wm-track{animation:none}",
+    "@keyframes weirdmode-tick{to{transform:translateX(-50%)}}",
+    "@media (prefers-reduced-motion: reduce){#weirdmode-ticker .wm-track{animation:none}}"
+  ].join("\n");
+
+  var featureStyle = null, fontLink = null;
+  function addFeatureStyle() {
+    if (featureStyle) return;
+    featureStyle = doc.createElement("style");
+    featureStyle.id = "weirdmode-features";
+    featureStyle.textContent = FEATURES_CSS;
+    (doc.head || root).appendChild(featureStyle);
+  }
+  function removeFeatureStyle() {
+    if (featureStyle && featureStyle.parentNode) featureStyle.parentNode.removeChild(featureStyle);
+    featureStyle = null;
+  }
+  // The title fonts come from Google Fonts: a request to a third party, made only in Weird,
+  // only when the page has a title to draw, and never with data-fonts="off".
+  function addFonts() {
+    if (!FONTS || fontLink || !doc.querySelector("[data-weirdmode-title]")) return;
+    fontLink = doc.createElement("link");
+    fontLink.id = "weirdmode-fonts";
+    fontLink.rel = "stylesheet";
+    fontLink.href = FONT_URL;
+    (doc.head || root).appendChild(fontLink);
+  }
+  function removeFonts() {
+    if (fontLink && fontLink.parentNode) fontLink.parentNode.removeChild(fontLink);
+    fontLink = null;
+  }
+
+  function toArray(list) { var a = []; for (var i = 0; i < list.length; i++) a.push(list[i]); return a; }
+  function qsa(sel) { return doc.querySelectorAll ? toArray(doc.querySelectorAll(sel)) : []; }
+  function inPage(el) { return !!(el && el.isConnected !== false && root.contains(el)); }
+  function setAttr(el, n, v) { if (v === null || v === undefined) el.removeAttribute(n); else el.setAttribute(n, v); }
+  var featuresOn = false, rotTimer = 0, rotCount = 0;
+  var titleStyle = 1 + ((Math.random() * NSTYLES) | 0);
+
+  // Titles.
+  function titleFor(el) {
+    var pin = parseInt(el.getAttribute("data-weirdmode-title"), 10);
+    return pin >= 1 && pin <= NSTYLES ? pin : titleStyle;
+  }
+  function drawTitles() {
+    qsa("[data-weirdmode-title]").forEach(function (el) { el.setAttribute("data-weirdmode-style", String(titleFor(el))); });
+  }
+  function clearTitles() {
+    qsa("[data-weirdmode-style]").forEach(function (el) { el.removeAttribute("data-weirdmode-style"); });
+  }
+
+  // Taglines. The element's own nodes are kept aside and put back unchanged in Normal.
+  var TAGS = [];
+  function tagRec(el) { for (var i = 0; i < TAGS.length; i++) if (TAGS[i].el === el) return TAGS[i]; return null; }
+  function splitTags(s) { return String(s || "").split("|").map(function (x) { return x.replace(/^\s+|\s+$/g, ""); }).filter(Boolean); }
+  function scanTags() {
+    qsa("[data-weirdmode-taglines]").forEach(function (el) {
+      var r = tagRec(el), list = splitTags(el.getAttribute("data-weirdmode-taglines"));
+      if (!r) { r = { el: el, list: list, nodes: null, i: -1, attr: true }; TAGS.push(r); }
+      else if (r.attr) r.list = list;
+    });
+  }
+  function showTag(r, step) {
+    if (!r.list.length || !inPage(r.el)) return;
+    if (r.i < 0) r.i = (Math.random() * r.list.length) | 0; else r.i = (r.i + step) % r.list.length;
+    if (!r.nodes) r.nodes = toArray(r.el.childNodes);
+    r.el.textContent = r.list[r.i];
+  }
+  function restoreTag(r) {
+    if (!r.nodes) return;
+    r.el.textContent = "";
+    for (var i = 0; i < r.nodes.length; i++) r.el.appendChild(r.nodes[i]);
+    r.nodes = null;
+  }
+  function taglines(el, list) {
+    if (!el || el.nodeType !== 1) return null;
+    var r = tagRec(el);
+    list = (list || []).map(function (x) { return String(x); }).filter(Boolean);
+    if (!list.length) {
+      if (r) { restoreTag(r); TAGS.splice(TAGS.indexOf(r), 1); }
+      return null;
+    }
+    if (!r) { r = { el: el, list: list, nodes: null, i: -1, attr: false }; TAGS.push(r); }
+    else { r.list = list; r.attr = false; r.i = Math.min(r.i, list.length - 1); }
+    if (featuresOn) { showTag(r, 0); syncTimer(); }
+    return el;
+  }
+
+  // Pictures. A list of addresses, or "source:name" entries for pictures a script provides.
+  // Each one is loaded before it is shown; one that fails is skipped.
+  var IMGS = [], SOURCES = {};
+  function imgRec(el) { for (var i = 0; i < IMGS.length; i++) if (IMGS[i].el === el) return IMGS[i]; return null; }
+  function parseImgs(s) {
+    var o = { list: [], sources: [], kinds: {} };
+    String(s || "").split(",").forEach(function (x) {
+      x = x.replace(/^\s+|\s+$/g, "");
+      if (!x) return;
+      var m = /^source:\s*(.+)$/.exec(x);
+      if (m) { var parts = m[1].split(":"), nm = parts[0].replace(/\s+$/, ""); o.sources.push(nm); o.kinds[nm] = parts.slice(1).join(":").replace(/^\s+|\s+$/g, ""); }
+      else o.list.push(x);
+    });
+    return o;
+  }
+  function scanImgs() {
+    qsa("img[data-weirdmode-images]").forEach(function (el) {
+      var r = imgRec(el), p = parseImgs(el.getAttribute("data-weirdmode-images"));
+      if (!r) { r = { el: el, list: p.list, sources: p.sources, kinds: p.kinds, i: -1, si: -1, using: null, token: 0, orig: null }; IMGS.push(r); }
+      else { r.list = p.list; r.sources = p.sources; r.kinds = p.kinds; }
+    });
+  }
+  function liveSource(r) {
+    for (var i = 0; i < r.sources.length; i++) if (typeof SOURCES[r.sources[i]] === "function") return r.sources[i];
+    return null;
+  }
+  function asUrl(x) {
+    if (!x) return null;
+    if (typeof x === "string") return x;
+    if (typeof x.toDataURL === "function") { try { return x.toDataURL("image/png"); } catch (e) { return null; } }
+    return null;
+  }
+  function claim(r) {
+    if (r.orig) return;
+    var el = r.el, alt = el.getAttribute("alt");
+    r.orig = { src: el.getAttribute("src"), srcset: el.getAttribute("srcset"), tabindex: el.getAttribute("tabindex"),
+      role: el.getAttribute("role"), label: el.getAttribute("aria-label") };
+    el.removeAttribute("srcset");
+    el.setAttribute("tabindex", "0");
+    el.setAttribute("role", "button");
+    el.setAttribute("aria-label", (alt ? alt + ". " : "") + "Show the next picture");
+  }
+  function releaseImg(r) {
+    r.token++;
+    if (!r.orig) return;
+    var el = r.el, o = r.orig;
+    setAttr(el, "src", o.src); setAttr(el, "srcset", o.srcset); setAttr(el, "tabindex", o.tabindex);
+    setAttr(el, "role", o.role); setAttr(el, "aria-label", o.label);
+    r.orig = null;
+  }
+  // The second argument a source gets: which try, a seed, the wanted kind and the size on screen.
+  function imgRequest(r, name) {
+    var b = r.el.getBoundingClientRect(), dpr = Math.min(win.devicePixelRatio || 1, 2);
+    var size = Math.round(Math.max(b.width, b.height, 32) * dpr);
+    return { index: r.si, seed: (Math.random() * 2147483647) | 0, kind: (r.kinds && r.kinds[name]) || "",
+      size: Math.min(size, 512), element: r.el };
+  }
+  function stepImg(r) {
+    if (!featuresOn || !inPage(r.el)) return;
+    var token = ++r.token, tries = 0;
+    var name = liveSource(r);
+    if (name !== r.using) { r.using = name; r.si = -1; }
+    var count = name ? 6 : r.list.length;
+    if (!count) return;
+    claim(r);
+    function attempt() {
+      if (token !== r.token || !featuresOn) return;
+      if (tries++ >= count) return;
+      var got;
+      if (name) {
+        r.si++;
+        try { got = SOURCES[name](r.si, imgRequest(r, name)); } catch (e) { got = null; }
+      } else {
+        r.i = r.i < 0 ? (Math.random() * r.list.length) | 0 : (r.i + 1) % r.list.length;
+        got = r.list[r.i];
+      }
+      if (got && typeof got.then === "function") got.then(function (v) { show(asUrl(v)); }, function () { show(null); });
+      else show(asUrl(got));
+    }
+    function show(url) {
+      if (token !== r.token || !featuresOn) return;
+      if (!url) { attempt(); return; }
+      if (url === r.el.getAttribute("src") && tries < count) { attempt(); return; }
+      var im = new Image();
+      im.onload = function () { if (token === r.token && featuresOn) r.el.setAttribute("src", url); };
+      im.onerror = function () { attempt(); };
+      im.src = url;
+    }
+    attempt();
+  }
+  var images = {
+    // fn(index, request) returns an address, a canvas, or a promise of either. Pass null to remove.
+    // request is { index, seed, kind, size, element }; "source:name:kind" in the list sets kind.
+    source: function (name, fn) {
+      name = String(name || "");
+      if (!name) return false;
+      if (typeof fn === "function") SOURCES[name] = fn; else delete SOURCES[name];
+      if (featuresOn) {
+        scanImgs();
+        IMGS.forEach(function (r) { if (r.sources.indexOf(name) >= 0) stepImg(r); });
+        syncTimer();
+      }
+      return typeof fn === "function";
+    },
+    next: function (el) { var r = imgRec(el); if (r && featuresOn) { stepImg(r); return true; } return false; },
+    get sources() { return Object.keys(SOURCES); }
+  };
+  function imgTarget(t) {
+    if (!featuresOn || !t || !t.closest) return null;
+    var el = t.closest("img[data-weirdmode-images]");
+    return el ? imgRec(el) : null;
+  }
+  doc.addEventListener("click", function (e) { var r = imgTarget(e.target); if (r && r.orig) stepImg(r); });
+  doc.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter" && e.key !== " " && e.key !== "Spacebar") return;
+    var r = imgTarget(e.target);
+    if (r && r.orig && e.target === r.el) { e.preventDefault(); stepImg(r); }
+  });
+
+  // The ticker: the element moves into a strip fixed to the bottom of the window, followed by a
+  // copy hidden from assistive tech so the loop has no gap. A comment marks its place in the
+  // page; in Normal it goes back there and the strip is removed.
+  var tick = null; // { el, mark, strip, track, copy, style }
+  function mountTicker() {
+    if (tick) return;
+    var el = doc.querySelector("[data-weirdmode-ticker]");
+    if (!el || !el.parentNode || !el.children.length) return;
+    var still = prefersReduced();
+    var mark0 = doc.createComment("weirdmode-ticker");
+    el.parentNode.insertBefore(mark0, el);
+    var strip = doc.createElement("div");
+    strip.id = "weirdmode-ticker";
+    if (still) strip.className = "wm-still";
+    var style = doc.createElement("style");
+    style.textContent = TICKER_CSS;
+    var track = doc.createElement("div");
+    track.className = "wm-track";
+    track.appendChild(el);
+    var copy = null;
+    if (!still) {
+      copy = el.cloneNode(true);
+      copy.removeAttribute("data-weirdmode-ticker");
+      copy.removeAttribute("id");
+      toArray(copy.querySelectorAll("[id]")).forEach(function (n) { n.removeAttribute("id"); });
+      toArray(copy.querySelectorAll("a,button,input,select,textarea,[tabindex]")).forEach(function (n) { n.setAttribute("tabindex", "-1"); });
+      copy.setAttribute("aria-hidden", "true");
+      copy.setAttribute("inert", "");
+      track.appendChild(copy);
+    }
+    strip.appendChild(style);
+    strip.appendChild(track);
+    root.appendChild(strip);
+    // About 50 pixels a second, whatever the length of the lines.
+    if (!still) track.style.animationDuration = Math.max(12, Math.round(track.scrollWidth / 2 / 50)) + "s";
+    tick = { el: el, mark: mark0, strip: strip, track: track, copy: copy, style: style };
+    fitTicker();
+    win.addEventListener("resize", fitTicker);
+  }
+  function unmountTicker() {
+    if (!tick) return;
+    var t = tick;
+    tick = null;
+    win.removeEventListener("resize", fitTicker);
+    if (t.mark.parentNode) { t.mark.parentNode.insertBefore(t.el, t.mark); t.mark.parentNode.removeChild(t.mark); }
+    if (t.strip.parentNode) t.strip.parentNode.removeChild(t.strip);
+  }
+  // Leave room for the floating switch: beside it on wide screens, above it on narrow ones.
+  // The page gets the same room at its foot, so its last lines can scroll clear of the strip.
+  function fitTicker() {
+    if (!tick) return;
+    var s = tick.strip.style, left = 12, right = 12, bottom = 18;
+    var r = sw && sw.host.getBoundingClientRect();
+    if (r && r.width && POSITION.indexOf("bottom") === 0) {
+      if (win.innerWidth < 640) bottom = Math.max(18, Math.round(win.innerHeight - r.top) + 10);
+      else if (POSITION === "bottom-right") right = Math.round(win.innerWidth - r.left) + 10;
+      else left = Math.round(r.right) + 10;
+    }
+    s.left = left + "px"; s.right = right + "px"; s.bottom = bottom + "px";
+    tick.style.textContent = TICKER_CSS + "\nhtml[data-weirdmode=weird]>body::after{content:'';display:block;height:" + (bottom + 54) + "px}";
+  }
+
+  // Shown in one mode only: the hidden attribute, plus a rule in Weird so nothing flashes.
+  function onlyMode() {
+    qsa("[data-weirdmode-only]").forEach(function (el) {
+      var want = el.getAttribute("data-weirdmode-only");
+      if (want !== "weird" && want !== "normal") return;
+      if (want === mode) el.removeAttribute("hidden"); else el.setAttribute("hidden", "");
+    });
+  }
+
+  // The shared timer.
+  function rotating() {
+    if (TAGS.some(function (r) { return r.list.length > 1 && inPage(r.el); })) return true;
+    if (IMGS.some(function (r) { return inPage(r.el) && (r.list.length > 1 || liveSource(r)); })) return true;
+    return qsa("[data-weirdmode-title]").some(function (el) { return titleFor(el) === titleStyle; });
+  }
+  function syncTimer() {
+    var want = featuresOn && !prefersReduced() && rotating();
+    if (want && !rotTimer) rotTimer = setInterval(function () { if (!doc.hidden) rotate(); }, ROTATE * 1000);
+    else if (!want && rotTimer) { clearInterval(rotTimer); rotTimer = 0; }
+  }
+  function rotate() {
+    if (!featuresOn) return false;
+    scanTags(); scanImgs();
+    titleStyle = 1 + (titleStyle % NSTYLES);
+    drawTitles();
+    TAGS.forEach(function (r) { showTag(r, 1); });
+    IMGS.forEach(function (r) { stepImg(r); });
+    rotCount++;
+    fire("weirdmode:rotate", { count: rotCount, title: titleStyle });
+    return true;
+  }
+
+  function enterFeatures() {
+    if (featuresOn) return;
+    featuresOn = true;
+    addFeatureStyle();
+    addFonts();
+    onlyMode();
+    drawTitles();
+    scanTags(); scanImgs();
+    TAGS.forEach(function (r) { showTag(r, 1); });
+    IMGS.forEach(function (r) { stepImg(r); });
+    mountTicker();
+    syncTimer();
+  }
+  function leaveFeatures() {
+    if (rotTimer) { clearInterval(rotTimer); rotTimer = 0; }
+    var was = featuresOn;
+    featuresOn = false;
+    onlyMode();
+    if (!was) return;
+    unmountTicker();
+    IMGS.forEach(releaseImg);
+    TAGS.forEach(restoreTag);
+    clearTitles();
+    removeFonts();
+    removeFeatureStyle();
+    IMGS = IMGS.filter(function (r) { return inPage(r.el); });
+  }
+  function onMotionChange() {
+    if (!featuresOn) return;
+    unmountTicker(); mountTicker();
+    syncTimer();
+  }
+  (function () {
+    var mq = win.matchMedia ? win.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    if (mq) { if (mq.addEventListener) mq.addEventListener("change", onMotionChange); else if (mq.addListener) mq.addListener(onMotionChange); }
+  })();
+  // A page loaded in Weird gets the rules at once, before its body is drawn.
+  if (mode === "weird") addFeatureStyle();
 
   // ---------------------------------------------------------------------------------------
   // The engine: one full-viewport canvas, cycling the picks. It exists only in Weird mode;
@@ -1295,7 +2280,7 @@
     order = PICKS.filter(function (id) { return BY_ID[id]; });
     if (!hasGL()) {
       order = order.filter(function (id) { return BY_ID[id].kind === "2d"; });
-      if (!order.length) order = LIST.filter(function (d) { return d.kind === "2d"; }).map(function (d) { return d.id; });
+      if (!order.length) order = LIST.filter(function (d) { return d.kind === "2d" && !d.seasonal; }).map(function (d) { return d.id; });
     }
     if (wantBg && (BY_ID[wantBg].kind === "2d" || hasGL())) {
       if (order.indexOf(wantBg) < 0) order.unshift(wantBg);
@@ -1342,7 +2327,7 @@
     var phone = (win.matchMedia && win.matchMedia("(pointer: coarse)").matches) || win.innerWidth < 768;
     var minFrame = 1000 / (phone ? 30 : 60);
     var FADE = 2.5, SKIP_FADE = 0.6;
-    function nextDelay() { return INTERVAL || rnd(30, 45); }
+    function nextDelay(p) { return p && p.turn ? (SEASON_TURN || rnd(30, 45)) : (INTERVAL || rnd(30, 45)); }
 
     var style = null;
     var css = "position:fixed!important;top:0!important;left:0!important;right:auto!important;bottom:auto!important;" +
@@ -1366,7 +2351,7 @@
     root.appendChild(canvas);
     var ctx = canvas.getContext("2d", { alpha: false });
 
-    var W = 0, H = 0, cur = null, old = null, fade = 1, fadeLen = FADE, elapsed = 0, nextAt = nextDelay();
+    var W = 0, H = 0, cur = null, old = null, fade = 1, fadeLen = FADE, elapsed = 0, nextAt = 0, sIdx = 0;
     var raf = 0, last = 0, state = "", stillDone = false, paused = false, resizeTimer = 0;
     var lastW = win.innerWidth, lastH = win.innerHeight, observer = null;
 
@@ -1383,10 +2368,18 @@
       }
       return null;
     }
+    // The next seasonal background, for its turn. Turns are not saved as the chosen background.
+    function makeTurn() {
+      for (var n = 0; n < SEASON_IDS.length; n++) {
+        var k = (sIdx + n) % SEASON_IDS.length, p = painter(SEASON_IDS[k], W, H);
+        if (p) { sIdx = k + 1; p.turn = true; return p; }
+      }
+      return null;
+    }
     function label() {
-      if (cur) save(BG_KEY, cur.id);
+      if (cur && !cur.turn) save(BG_KEY, cur.id);
       syncSwitch();
-      if (cur) fire("weirdmode:background", { id: cur.id, name: cur.name });
+      if (cur) fire("weirdmode:background", { id: cur.id, name: cur.name, seasonal: cur.seasonal });
     }
     function draw(dt) {
       E.frames++;
@@ -1401,16 +2394,26 @@
         cur.paint(ctx, dt, 1);
       }
     }
+    function swapTo(nx, len) {
+      if (!nx) return false;
+      if (nx.id === cur.id) { nx.dispose(); return false; }
+      old = cur; cur = nx; fade = 0; fadeLen = len; elapsed = 0; nextAt = nextDelay(cur);
+      label();
+      return true;
+    }
     function advance(len, to) {
       if (!cur) return false;
       // A change asked for mid-crossfade finishes the old one at once.
       if (old) { old.dispose(); old = null; fade = 1; }
-      var nx = make(to == null ? idx + 1 : to);
-      if (!nx) return false;
-      if (nx.id === cur.id) { nx.dispose(); return false; }
-      old = cur; cur = nx; fade = 0; fadeLen = len; elapsed = 0; nextAt = nextDelay();
-      label();
-      return true;
+      return swapTo(make(to == null ? idx + 1 : to), len);
+    }
+    // The automatic change: a seasonal turn after each main one, when the layer is on.
+    function auto() {
+      if (SEASON_IDS.length && (SEASON_ONLY || !cur.turn)) {
+        if (old) { old.dispose(); old = null; fade = 1; }
+        return swapTo(makeTurn(), FADE);
+      }
+      return advance(FADE);
     }
     function tick(now) {
       raf = 0;
@@ -1419,7 +2422,10 @@
       if (last && now - last < minFrame - 1.5) return;
       var dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 60;
       last = now;
-      if (!old && !holding) { elapsed += dt; if (elapsed >= nextAt) advance(FADE); }
+      if (!old && !holding) {
+        elapsed += dt;
+        if (elapsed >= nextAt && !auto()) { elapsed = 0; nextAt = nextDelay(cur); }
+      }
       draw(dt);
     }
     function still() {
@@ -1474,7 +2480,9 @@
     }
 
     size();
-    cur = make(idx);
+    cur = SEASON_WANT && SEASON_IDS.length ? makeTurn() : null;
+    if (!cur) cur = make(idx);
+    nextAt = nextDelay(cur);
     if (cur) cur.paint(ctx, 0, 1);
     win.addEventListener("resize", onResize);
     doc.addEventListener("visibilitychange", update);
@@ -1493,7 +2501,7 @@
       get cur() { return cur; },
       next: next,
       // Restart the wait for the next automatic change.
-      rest: function () { elapsed = 0; nextAt = nextDelay(); },
+      rest: function () { elapsed = 0; nextAt = nextDelay(cur); },
       stop: function () {
         if (raf) win.cancelAnimationFrame(raf);
         raf = 0; state = "stopped";
@@ -1620,6 +2628,7 @@
     mark();
     if (mode === "weird") startEngine(); else stopEngine();
     syncSwitch();
+    if (mode === "weird" && ready) enterFeatures(); else leaveFeatures();
   }
 
   function get() { return mode; }
@@ -1922,12 +2931,23 @@
     backgrounds: LIST.map(function (d) { return d.id; }),
     picks: PICKS.slice(),
     names: (function () { var o = {}; LIST.forEach(function (d) { o[d.id] = d.name; }); return o; })(),
-    hasWebGL: hasGL
+    seasonal: SEASONAL.map(function (d) { return d.id; }),
+    info: function (id) {
+      var d = BY_ID[id];
+      return d ? { id: d.id, name: d.name, kind: d.kind, seasonal: !!d.seasonal, months: (d.months || []).slice() } : null;
+    },
+    hasWebGL: hasGL,
+    rotate: rotate,
+    taglines: taglines,
+    images: images
   };
   Object.defineProperty(api, "state", { get: function () { return eng ? eng.state : mode === "weird" ? "waiting" : "normal"; } });
   Object.defineProperty(api, "frames", { get: function () { return eng ? eng.frames : 0; } });
   Object.defineProperty(api, "layer", { get: function () { return LAYER; } });
   Object.defineProperty(api, "holding", { get: function () { return holding; } });
+  // The seasonal set taking turns right now ([] when data-seasonal is off or the month has none).
+  Object.defineProperty(api, "season", { get: function () { return SEASON_IDS.slice(); } });
+  Object.defineProperty(api, "rotating", { get: function () { return !!rotTimer; } });
   win.weirdmode = api;
 
   // Page buttons and the hold checkbox.
@@ -1951,5 +2971,6 @@
     ready = true;
     apply();
   }
+  fire("weirdmode:ready", { version: VERSION });
   if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", go); else go();
 })(window, document);

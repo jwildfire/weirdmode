@@ -1,6 +1,6 @@
 # weirdmode
 
-A Normal | Weird switch for web pages. In Weird, animated backgrounds run behind (or over) the page: forty of them, thirty in a slow crossfading cycle. One file, no dependencies, no build step, plain ES5-style JavaScript that runs on old tablets.
+A Normal | Weird switch for web pages. In Weird, animated backgrounds run behind (or over) the page: forty of them, thirty in a slow crossfading cycle, plus seasonal ones. Your titles, taglines, pictures and a news ticker can join in. One file, no dependencies, no build step, plain ES5-style JavaScript that runs on old tablets.
 
 Demo: `index.html` in this folder (served at https://jwildfire.github.io/weirdmode/ once published).
 
@@ -40,6 +40,9 @@ All optional, as attributes on the script tag.
 | `data-pause` | A CSS selector. The animation holds while it matches (for example a game overlay that is open). | none |
 | `data-remember` | `off`: do not save anything (mode, background, hold) | saved |
 | `data-interval` | Seconds between automatic changes | 30 to 45, random |
+| `data-rotate` | Seconds between title, tagline and picture changes | 12 |
+| `data-fonts` | `off`: no Google Fonts request; titles use system fonts | on |
+| `data-seasonal` | `on`: seasonal backgrounds take turns in their months | off |
 
 For example, a page that should simply be weird, with the switch only there to turn it off, and nothing saved:
 
@@ -82,12 +85,18 @@ weirdmode.current()         // id now showing, or null in Normal
 weirdmode.backgrounds       // all forty ids
 weirdmode.picks             // the thirty that cycle
 weirdmode.names             // id -> display name
-weirdmode.version           // "0.3.0"
+weirdmode.seasonal          // the seventeen seasonal ids (also in .backgrounds)
+weirdmode.info("leaf-storm") // { id, name, kind, seasonal, months }
+weirdmode.rotate()          // change titles, taglines and pictures now
+weirdmode.taglines(el, ["One", "Two"])
+weirdmode.images.source("name", fn)
+weirdmode.version           // "0.4.0"
 weirdmode.state             // "normal", "running", "still", "hidden" or "paused"
 
 document.addEventListener("weirdmode:change", e => e.detail.mode);
 document.addEventListener("weirdmode:background", e => e.detail.id);
 document.addEventListener("weirdmode:hold", e => e.detail.holding);
+document.addEventListener("weirdmode:rotate", e => e.detail.count);
 ```
 
 CSS can hang off the attribute: `html[data-weirdmode="weird"] .panel { ... }`.
@@ -119,7 +128,113 @@ What it costs, and the limits it keeps:
 - If drawing the tiles takes more than a fifth of the main thread (`budget`, default 0.2) for two stretches of 1.5 s, the rate halves; if it stays slow, the tiles become stills.
 - A tile that fails to draw is tried once more two seconds later; then `onfail` is called. Shader tiles need WebGL.
 
-Storage: `localStorage` keys `weirdmode.mode`, `weirdmode.bg` and `weirdmode.hold` only, both wrapped so private browsing cannot break the page. Loading the file twice is safe: the second copy does nothing.
+## Page features
+
+Opt in by putting an attribute on your own elements. Each feature shows only in Weird; in Normal every element is put back exactly as it was loaded (the checks compare `document.body.innerHTML` before and after), with no injected style, no timer and no extra attribute left behind.
+
+### Titles
+
+```html
+<h1 data-weirdmode-title><span data-weirdmode-title-accent>My</span> Site</h1>
+<h2 data-weirdmode-title="7">Always style 7</h2>
+```
+
+In Weird the element is drawn in one of nineteen title styles: a display font, a color, an outline and a hard shadow. An empty value rotates through the styles on the shared timer; a number from 1 to 19 pins one. A child marked `data-weirdmode-title-accent` takes the style's contrasting color. Sizes scale with the element's own `font-size`, and long words wrap rather than push the page sideways.
+
+The styles are injected as one scoped `<style id="weirdmode-features">` while Weird is on and removed in Normal.
+
+Fonts: the title fonts come from Google Fonts.
+- That is a request to a third party (fonts.googleapis.com, then fonts.gstatic.com for the font files), which can see the visitor's address and the page that asked.
+- It is made only when Weird is first turned on and the page has a `data-weirdmode-title` element; never in Normal, and never on a page without a title.
+- `data-fonts="off"` on the script tag turns it off; titles then use system display fonts (Impact, Arial Black, Courier, Brush Script and similar).
+
+### Taglines
+
+```html
+<p data-weirdmode-taglines="Now with extra wobble | Serious on weekdays only | Fully caffeinated">Our usual slogan.</p>
+```
+
+```js
+weirdmode.taglines(document.querySelector(".slogan"), ["One", "Two", "Three"]); // from script; [] stops it
+```
+
+In Weird the text becomes one of the lines, starting at a random one and moving to the next on each tick. In Normal the element's original content, child elements included, is put back unchanged.
+
+### Pictures
+
+```html
+<img src="logo.png" alt="Our logo" data-weirdmode-images="logo-1.png, logo-2.png, logo-3.png" data-weirdmode-tilt>
+```
+
+In Weird the picture steps through the list on each tick, and a click, Enter or Space shows the next one. While Weird is on it is focusable, with `role="button"` and a label built from its `alt`. In Normal its `src`, `srcset`, `tabindex`, `role` and `aria-label` go back to what they were. Each picture is loaded before it is shown, so there is no flash; one that fails to load is skipped quietly. `data-weirdmode-tilt` gives it a frame, a hard shadow and a slight tilt.
+
+Pictures from script:
+
+```js
+weirdmode.images.source("doodles", function (i) {
+  return "doodles/" + (i % 8) + ".png";   // an address, a canvas, or a promise of either
+});
+```
+
+```html
+<img src="doodle.png" alt="A doodle" data-weirdmode-images="source:doodles, doodle-1.png, doodle-2.png">
+```
+
+The function is called as `fn(index, request)`, where `request` is `{ index, seed, kind, size, element }`: `kind` is whatever follows a second colon (`source:doodles:round` gives `"round"`), and `size` is the picture's longest side on screen in device pixels. It returns an address, a canvas, or a promise of either. A script that loads before weirdmode can wait for the `weirdmode:ready` event on `document` and register then.
+
+A `source:name` entry wins once that source is registered, even if it is registered after the page has loaded; until then the plain addresses in the list are used.
+
+### One shared timer
+
+Titles, taglines and pictures all change on the same tick, every 12 seconds by default.
+
+```html
+<script src="weirdmode.js" data-rotate="8"></script>
+```
+
+- `data-rotate="<seconds>"` on the script tag, or `?weirdmode-rotate=<seconds>` in the URL, sets the interval.
+- There is one timer, only in Weird, only when something on the page rotates. None in Normal.
+- Ticks are skipped while the tab is hidden.
+- Under `prefers-reduced-motion: reduce` the timer never starts: each element shows one pick and stays.
+- `weirdmode.rotate()` forces a tick; each tick fires `weirdmode:rotate`.
+
+### Ticker
+
+```html
+<ul data-weirdmode-ticker aria-label="News">
+  <li>New flavors on Tuesday</li>
+  <li>Closed for the holiday on Friday</li>
+  <li><a href="/news">All the news</a></li>
+</ul>
+```
+
+In Normal the list stays where it is, untouched. In Weird it moves into a rounded strip fixed to the bottom of the window and scrolls left in a seamless loop. The second copy that makes the loop is `aria-hidden` and cannot be focused. It pauses on hover and while anything in it has keyboard focus. The strip leaves room for the floating switch, and on screens narrower than 640 px it sits above it. The page gets the same room at its foot, so its last lines can scroll clear. Under reduced motion it is a still row that scrolls sideways by hand. In Normal the list goes back to its place.
+
+### Content for one mode
+
+```html
+<p data-weirdmode-only="weird" hidden>You found Weird.</p>
+<p data-weirdmode-only="normal">Switch to Weird for a surprise.</p>
+```
+
+The element is hidden in the other mode, with the `hidden` attribute and a style rule. Write `hidden` on weird-only elements yourself, so nothing flashes before the script runs. A page loaded in Weird gets the rule at once, so normal-only content never flashes either.
+
+### Seasonal backgrounds
+
+```html
+<script src="weirdmode.js" data-seasonal="on"></script>
+```
+
+Off by default. When it is on, in a month that has a seasonal set, a seasonal background takes a turn after each one from the main cycle: November has six autumn ones, December five quilts. Six winter ones are listed for picking but are in no month's set. Under reduced motion a seasonal background is one still frame, like the others. Turns are not saved as the chosen background.
+
+- `weirdmode.seasonal`: the seventeen seasonal ids. They are also in `weirdmode.backgrounds`, so `thumbnails()` and `show()` work with them.
+- `weirdmode.info(id)`: `{ id, name, kind, seasonal, months }`.
+- `weirdmode.season`: the set taking turns now (empty when off or out of season).
+- For testing: `?weirdmode-season=<month 1-12>`, `?weirdmode-seasonal=<id>` (start on that one), `?weirdmode-seasonal-interval=<seconds>`, `?weirdmode-seasonal-only=1` (never go back to the main cycle).
+
+## Storage
+
+`localStorage` keys `weirdmode.mode`, `weirdmode.bg` and `weirdmode.hold` only, both wrapped so private browsing cannot break the page. Loading the file twice is safe: the second copy does nothing.
 
 ## Comfort and performance
 
@@ -145,7 +260,7 @@ python3 -m http.server 4897 --bind 127.0.0.1
 node tools/check.mjs http://127.0.0.1:4897/
 ```
 
-If Playwright is installed somewhere else, set `WEIRDMODE_PLAYWRIGHT` to that `node_modules` folder. Screenshots go to `shots/`. `test/plain-site.html` is an ordinary page with no weirdmode on it; the checks add the script to it with `data-layer="over"`.
+If Playwright is installed somewhere else, set `WEIRDMODE_PLAYWRIGHT` to that `node_modules` folder. Screenshots go to `shots/`. `test/plain-site.html` is an ordinary page with no weirdmode on it; the checks add the script to it with `data-layer="over"`. `test/features.html` uses every page-feature attribute. The checks never contact Google Fonts: they answer those requests themselves with an empty stylesheet and only check whether a request was made.
 
 ## Moving GameOn to weirdmode
 
@@ -168,7 +283,7 @@ What GameOn's pages would change, old name to new:
 | `.gob-canvas`, `.gob-ctl` corner control (name, next, shuffle) | `#weirdmode-canvas`; next and shuffle via `data-weirdmode-next` / `data-weirdmode-shuffle` buttons, or the floating switch's Next button |
 | `<html data-bg>`, `data-bg-state` | `weirdmode.current()`, `weirdmode.state`, event `weirdmode:background` |
 
-GameOn-only pieces stay in GameOn: the Normal-mode walls, taglines, wordmark styles and its CSS variables.
+GameOn's wordmark and taglines could use `data-weirdmode-title` and `data-weirdmode-taglines`; its Normal-mode walls and CSS variables stay in GameOn.
 
 ## License
 

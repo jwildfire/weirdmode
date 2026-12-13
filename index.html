@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>weirdmode</title>
-<script src="weirdmode.js?v=0.3.0" id="weirdmode-script"></script>
+<script src="weirdmode.js?v=0.4.0" id="weirdmode-script" data-seasonal="on"></script>
 <style>
   :root { --bg: #f4f1ea; --card: rgba(255, 253, 246, .96); --ink: #1d1a2f; --soft: #57536b; --line: #d9d3c4; --accent: #3a5bd9; --code: #efeae0; --tile: #ebe6da;
     --rainbow: linear-gradient(90deg, #ff5f6d, #ffc371, #7dff6b, #3fd8ff, #b48cff); }
@@ -55,14 +55,43 @@
   .tile[aria-current="true"] .badge { display: block; }
   @media (prefers-color-scheme: dark) { .tile .badge { color: #15131f; } }
   .more-note { margin: -4px 0 8px; font-size: 14px; }
+  /* Header */
+  .head { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; align-items: center; }
+  .head .pic { grid-row: span 2; width: 88px; height: 88px; display: block; border-radius: 18px; }
+  .head h1 { font-size: 40px; margin: 0; }
+  .head .tagline { margin: 0; font-weight: 700; font-size: 17px; }
+  .head .intro { grid-column: 1 / -1; margin: 10px 0 0; }
+  .found { grid-column: 1 / -1; margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--code); font-weight: 600; }
+  html[data-weirdmode="weird"] .head h1 { font-size: 46px; }
+  @media (max-width: 480px) {
+    .head { gap: 4px 14px; }
+    .head .pic { width: 68px; height: 68px; }
+    .head h1 { font-size: 32px; }
+    html[data-weirdmode="weird"] .head h1 { font-size: 34px; }
+    .head .tagline { font-size: 15px; }
+  }
+
+  /* What else it does */
+  .feats { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+  .feats li { min-width: 0; }
+  .feats code { font: 13.5px/1.45 ui-monospace, Menlo, Consolas, monospace; background: var(--code); padding: 1px 5px; border-radius: 6px; overflow-wrap: anywhere; }
+  .feats .ex { display: block; margin-top: 4px; }
+  .facts { margin: 8px 0 0; padding-left: 20px; }
   #reload { margin: 18px 0 0; padding: 10px 12px; border: 2px solid var(--ink); border-radius: 10px; font-weight: 700; }
 </style>
 </head>
 <body>
 <main>
-  <header class="card">
-    <h1>weirdmode</h1>
-    <p class="soft">A Normal | Weird switch for your web pages. Turn Weird on and animated backgrounds run behind the page: pick one below, or let them change by themselves.</p>
+  <header class="card head">
+    <!-- The picture steps through the cat faces in demo/. If a page ever registers a picture
+         source named "ohm" (weirdmode.images.source("ohm", fn)), the picture uses that source
+         instead, from the moment it is registered. This page registers nothing. -->
+    <img class="pic" src="demo/cat-happy.svg" width="88" height="88" alt="Orange the cat" data-weirdmode-tilt
+      data-weirdmode-images="source:orange:hex, source:ohm, demo/cat-happy.svg, demo/cat-wink.svg, demo/cat-surprised.svg, demo/cat-sleepy.svg, demo/cat-love.svg, demo/cat-grumpy.svg, demo/cat-silly.svg">
+    <h1 data-weirdmode-title=""><span data-weirdmode-title-accent>weird</span>mode</h1>
+    <p class="tagline" data-weirdmode-taglines="Your website has been far too serious. We can help. | Now with one hundred percent more wobble. | The buttons still work. They just look happier. | Business in the front, party in the background. | Every page deserves a dance break. | Approved by nobody, enjoyed by everybody.">A Normal | Weird switch for your web pages.</p>
+    <p class="soft intro">Turn Weird on and animated backgrounds run behind the page: pick one below, or let them change by themselves. Titles, taglines and pictures join in, and Normal puts everything back.</p>
+    <p class="found" data-weirdmode-only="weird" hidden>You found Weird. This line is only here in Weird mode.</p>
   </header>
 
   <section class="card" aria-labelledby="try">
@@ -90,7 +119,31 @@
       <h3 id="more-h">More</h3>
       <p class="soft more-note">Not in the automatic cycle. Pick one to show it.</p>
       <ul class="grid" id="more" aria-labelledby="more-h"></ul>
+      <h3 id="seasonal-h">Seasonal</h3>
+      <p class="soft more-note">With <code>data-seasonal="on"</code>, these take turns with the cycle in their months.</p>
+      <ul class="grid" id="seasonal" aria-labelledby="seasonal-h"></ul>
     </div>
+  </section>
+
+  <section class="card" aria-labelledby="else">
+    <h2 id="else">What else it does</h2>
+    <p class="soft">Each of these is opt-in, shows only in Weird, and is put back exactly in Normal.</p>
+    <ul class="feats">
+      <li>A title drawn in one of nineteen styles, changing every few seconds. A number pins one style.
+        <code class="ex">&lt;h1 data-weirdmode-title&gt;My site&lt;/h1&gt;</code></li>
+      <li>A second color for part of a title.
+        <code class="ex">&lt;span data-weirdmode-title-accent&gt;My&lt;/span&gt;</code></li>
+      <li>A line of text that rotates through your own taglines.
+        <code class="ex">&lt;p data-weirdmode-taglines="One | Two | Three"&gt;</code></li>
+      <li>A picture that steps through a list. Click it for the next one.
+        <code class="ex">&lt;img data-weirdmode-images="a.png, b.png" data-weirdmode-tilt&gt;</code></li>
+      <li>A list that becomes a scrolling strip at the foot of the window.
+        <code class="ex">&lt;ul data-weirdmode-ticker&gt;…&lt;/ul&gt;</code></li>
+      <li>Content for one mode only.
+        <code class="ex">&lt;p data-weirdmode-only="weird" hidden&gt;</code></li>
+      <li>Seasonal backgrounds, and how often things change, on the script tag.
+        <code class="ex">data-seasonal="on" data-rotate="8"</code></li>
+    </ul>
   </section>
 
   <section class="card" aria-labelledby="own">
@@ -102,7 +155,14 @@
   </section>
 
   <footer class="card soft">
-    <p>One file, no dependencies. Respects reduced motion with a still picture, pauses when the tab is hidden, and never flashes. <a href="https://github.com/jwildfire/weirdmode">Source</a>.</p>
+    <p>One file, no dependencies. <a href="https://github.com/jwildfire/weirdmode">Source</a>.</p>
+    <ul class="facts" data-weirdmode-ticker aria-label="About weirdmode">
+      <li>One file, no dependencies, no build step</li>
+      <li>Normal puts every page back exactly as it was</li>
+      <li>Reduced motion gets a still picture</li>
+      <li>Nothing runs while the tab is hidden</li>
+      <li>Forty backgrounds, plus seventeen for the seasons</li>
+    </ul>
   </footer>
 </main>
 <script>
@@ -138,7 +198,8 @@
 
   // Tiles: the cycle first, then the rest.
   var tiles = {};
-  var rest = wm.backgrounds.filter(function (id) { return wm.picks.indexOf(id) < 0; });
+  var seasonal = wm.seasonal || [];
+  var rest = wm.backgrounds.filter(function (id) { return wm.picks.indexOf(id) < 0 && seasonal.indexOf(id) < 0; });
   function addTile(list, id, n) {
     var li = document.createElement("li");
     var b = document.createElement("button");
@@ -162,6 +223,7 @@
   var n = 0;
   wm.picks.forEach(function (id) { addTile(document.getElementById("cycle"), id, n++); });
   rest.forEach(function (id) { addTile(document.getElementById("more"), id, n++); });
+  seasonal.forEach(function (id) { addTile(document.getElementById("seasonal"), id, n++); });
 
   // Every tile on screen shows its background running. The library draws only tiles in
   // view, a few per frame, and shows stills under reduced motion.
