@@ -1,0 +1,148 @@
+# weirdmode
+
+A Normal | Weird switch for web pages. In Weird, animated backgrounds run behind (or over) the page: forty of them, thirty in a slow crossfading cycle. One file, no dependencies, no build step, plain ES5-style JavaScript that runs on old tablets.
+
+Demo: `index.html` in this folder (served at https://jwildfire.github.io/weirdmode/ once published).
+
+## Use
+
+Whoever runs the site adds one line:
+
+```html
+<script src="https://jwildfire.github.io/weirdmode/weirdmode.js"></script>
+```
+
+Put it in `<head>` (no `defer`) so `<html data-weirdmode="...">` is set before the page paints. A small floating Normal | Weird switch appears in the bottom-right corner, the choice is remembered, and in Weird the backgrounds run behind the page.
+
+## Behind or over
+
+Most sites paint opaque backgrounds on `html`, `body` and big containers, so a canvas placed behind them is invisible. weirdmode has two layers:
+
+| Layer | What it does | Best for |
+|---|---|---|
+| `behind` | A full-viewport canvas under the page. In Weird, a stylesheet makes `html` and `body` backgrounds transparent; it is removed in Normal. Your cards and panels keep their own backgrounds, so text stays on them. | Sites that adopt weirdmode and can give their content a card or panel. |
+| `over` | A full-viewport canvas above the page with `pointer-events: none`, so every link, button and field still works. On a light page it blends with `multiply`: dark text stays dark and light areas take the colors; the canvas is first lifted into a light, saturated range so nothing gets darker than about 60% gray. On a dark page (judged from the background under the middle of the screen) it uses `screen` at 40%: light text stays light and dark areas glow. | Pages whose backgrounds you cannot easily make transparent. |
+
+The default is `behind`: the effect is strongest there (full colors, no tint over text), and a site that adds the line can give its content a card or panel. Choose `over` for pages where that is hard; on a plain white page the checks measure body text contrast above 6:1 across all forty backgrounds (4.5:1 is the usual bar).
+
+Turning Weird off removes the canvas and the stylesheet and stops every animation frame and timer, so the page looks exactly as it did.
+
+## Options
+
+All optional, as attributes on the script tag.
+
+| Attribute | Values | Default |
+|---|---|---|
+| `data-switch` | `on`, `off` (no floating switch; use your own buttons, below), `weird-only` (switch shown only while Weird) | `on` |
+| `data-switch-position` | `bottom-right`, `bottom-left`, `top-right`, `top-left` | `bottom-right` |
+| `data-layer` | `behind`, `over` | `behind` |
+| `data-start` | `weird`: a first visit starts in Weird | Normal |
+| `data-pause` | A CSS selector. The animation holds while it matches (for example a game overlay that is open). | none |
+| `data-remember` | `off`: do not save anything (mode, background, hold) | saved |
+| `data-interval` | Seconds between automatic changes | 30 to 45, random |
+
+For example, a page that should simply be weird, with the switch only there to turn it off, and nothing saved:
+
+```html
+<script src="weirdmode.js" data-layer="over" data-start="weird" data-remember="off" data-switch="weird-only"></script>
+```
+
+Your own buttons, anywhere on the page:
+
+```html
+<button data-weirdmode-set="normal">Normal</button>
+<button data-weirdmode-set="weird">Weird</button>
+<button data-weirdmode-toggle>Toggle</button>
+<button data-weirdmode-prev>Previous background</button>
+<button data-weirdmode-next>Next background</button>
+<button data-weirdmode-shuffle>Shuffle</button>
+<label><input type="checkbox" data-weirdmode-hold> Stay on this one</label>
+```
+
+`[data-weirdmode-set]` buttons get `aria-pressed` kept in step, and `[data-weirdmode-hold]` checkboxes get `checked`. Previous, Next and Shuffle turn Weird on first when it is off.
+
+URL: `?weirdmode=weird` or `?weirdmode=normal` sets and saves the mode; `?weirdmode-bg=<id>` starts on one background; `?weirdmode-interval=<seconds>` changes the automatic interval (handy for testing).
+
+## API
+
+```js
+weirdmode.get()             // "normal" or "weird"
+weirdmode.set("weird")      // saves it, fires the event
+weirdmode.toggle()
+weirdmode.next()            // next background in the cycle
+weirdmode.prev()            // previous one
+weirdmode.shuffle()         // a random different one
+weirdmode.show("lava-lamp") // a particular one
+                            // (these four turn Weird on first when it is off)
+weirdmode.hold(true)        // stay on this background: no automatic change (saved)
+weirdmode.holding           // true or false
+weirdmode.preview(canvas, "lava-lamp") // draw one still frame into your own canvas; true if drawn
+weirdmode.current()         // id now showing, or null in Normal
+weirdmode.backgrounds       // all forty ids
+weirdmode.picks             // the thirty that cycle
+weirdmode.names             // id -> display name
+weirdmode.version           // "0.2.0"
+weirdmode.state             // "normal", "running", "still", "hidden" or "paused"
+
+document.addEventListener("weirdmode:change", e => e.detail.mode);
+document.addEventListener("weirdmode:background", e => e.detail.id);
+document.addEventListener("weirdmode:hold", e => e.detail.holding);
+```
+
+CSS can hang off the attribute: `html[data-weirdmode="weird"] .panel { ... }`.
+
+`preview` sizes the picture to the canvas's `width` and `height`, leaves no animation running, and hands the shared WebGL context back to the browser shortly after the last preview (unless Weird is running). Without WebGL it returns `false` for the shader backgrounds; the demo then shows a plain colored tile.
+
+Storage: `localStorage` keys `weirdmode.mode`, `weirdmode.bg` and `weirdmode.hold` only, both wrapped so private browsing cannot break the page. Loading the file twice is safe: the second copy does nothing.
+
+## Comfort and performance
+
+- No flashing: colors change smoothly, and no pixel swings between bright and dark faster than about twice a second.
+- `prefers-reduced-motion: reduce` shows a still picture instead of animation.
+- Pauses while the tab is hidden; renders at reduced resolution; phones are capped at 30 fps.
+- Without WebGL, only the canvas 2D backgrounds are used.
+- Crossfades to the next background every 30 to 45 seconds, unless held.
+
+## Limits
+
+- It runs only on pages whose owner adds the script line. Sites with a strict Content Security Policy must allow the script's address.
+- Reduced motion gives a still picture, by design.
+- `over` tints images and videos too, and on pages with both very light and very dark areas the blend is chosen for the middle of the screen.
+
+## Checks
+
+Serve this folder and run the browser checks (needs Playwright with Chromium):
+
+```sh
+python3 -m http.server 4897 --bind 127.0.0.1
+node tools/check.mjs http://127.0.0.1:4897/
+```
+
+If Playwright is installed somewhere else, set `WEIRDMODE_PLAYWRIGHT` to that `node_modules` folder. Screenshots go to `shots/`. `test/plain-site.html` is an ordinary page with no weirdmode on it; the checks add the script to it with `data-layer="over"`.
+
+## Moving GameOn to weirdmode
+
+What GameOn's pages would change, old name to new:
+
+| GameOn today | weirdmode |
+|---|---|
+| `assets/mode.js` and `assets/backgrounds.js` (two tags) | one `weirdmode.js` tag in `<head>`, with `data-switch="off" data-pause="#player:not([hidden])"` (GameOn keeps its own switch) |
+| `window.gameonMode.get()` / `.set()` | `window.weirdmode.get()` / `.set()` |
+| `gameonMode.shuffle()` in Weird | `weirdmode.shuffle()` (the Normal-mode wall shuffle stays in GameOn's own code) |
+| event `gameon:mode` | event `weirdmode:change` |
+| `<html data-mode="normal\|weird">`, CSS `html[data-mode="weird"]` | `<html data-weirdmode="...">`, CSS `html[data-weirdmode="weird"]` |
+| `[data-mode-set]` buttons | `[data-weirdmode-set]` |
+| `[data-shuffle]` button | `[data-weirdmode-shuffle]` |
+| `?mode=weird` | `?weirdmode=weird` |
+| `?bg=<id>` | `?weirdmode-bg=<id>` |
+| `?bgInterval=<seconds>` | `?weirdmode-interval=<seconds>` or `data-interval` |
+| localStorage `gameon.arcade.mode` | `weirdmode.mode` (a one-time copy keeps players' choice) |
+| `window.GameOnBackgrounds` (`list`, `picks`, `runner`, `preview`) | `weirdmode.backgrounds`, `.picks`, `.names`, `.current()`, `.preview(canvas, id)` (one still frame, not a live preview) |
+| `.gob-canvas`, `.gob-ctl` corner control (name, next, shuffle) | `#weirdmode-canvas`; next and shuffle via `data-weirdmode-next` / `data-weirdmode-shuffle` buttons, or the floating switch's Next button |
+| `<html data-bg>`, `data-bg-state` | `weirdmode.current()`, `weirdmode.state`, event `weirdmode:background` |
+
+GameOn-only pieces stay in GameOn: the Normal-mode walls, taglines, wordmark styles and its CSS variables.
+
+## License
+
+No license has been chosen yet.

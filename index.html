@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>weirdmode</title>
+<script src="weirdmode.js"></script>
+<style>
+  :root { --bg: #f4f1ea; --card: rgba(255, 253, 246, .96); --ink: #1d1a2f; --soft: #57536b; --line: #d9d3c4; --accent: #3a5bd9; --code: #efeae0; --tile: #ebe6da;
+    --rainbow: linear-gradient(90deg, #ff5f6d, #ffc371, #7dff6b, #3fd8ff, #b48cff); }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #15131f; --card: rgba(29, 26, 47, .96); --ink: #f3efe6; --soft: #b6b0c8; --line: #3a3550; --accent: #8ea6ff; --code: #26223a; --tile: #26223a; }
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--bg); color: var(--ink); }
+  body { margin: 0; background: var(--bg); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 96px; display: grid; gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; min-width: 0; }
+  h1 { margin: 0 0 4px; font-size: 32px; line-height: 1.1; }
+  h2 { margin: 0 0 12px; font-size: 19px; }
+  h3 { margin: 18px 0 8px; font-size: 15px; }
+  p { margin: 0 0 10px; }
+  p:last-child { margin-bottom: 0; }
+  .soft { color: var(--soft); }
+  a { color: var(--accent); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+  button { font: inherit; color: var(--ink); background: transparent; border: 1.5px solid var(--ink); border-radius: 999px; padding: 6px 14px; cursor: pointer; min-height: 40px; }
+  button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  pre { margin: 8px 0; padding: 10px 12px; background: var(--code); border-radius: 10px; font: 13.5px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
+
+  /* The on/off switch */
+  .big { display: flex; gap: 4px; padding: 4px; max-width: 380px; border: 2px solid var(--ink); border-radius: 999px; }
+  .big button { flex: 1; min-height: 54px; border: 0; border-radius: 999px; font-size: 20px; font-weight: 800; }
+  .big button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .big button.weird[aria-pressed="true"] { background: var(--rainbow); color: #1d1a2f; }
+  .big button[aria-pressed="false"]:hover { background: var(--code); }
+  #status { margin: 12px 0 0; font-weight: 700; min-height: 1.55em; }
+
+  /* Background chooser */
+  .tools { margin-top: 18px; }
+  .hold { display: flex; gap: 8px; align-items: center; margin: 10px 0 0; cursor: pointer; }
+  .hold input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+  .hold-note { margin: 2px 0 0 28px; font-size: 14px; }
+  .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+  .tile { position: relative; display: flex; flex-direction: column; width: 100%; padding: 0; overflow: hidden; text-align: left;
+    border: 2px solid var(--line); border-radius: 12px; background: var(--card); min-height: 0; }
+  .tile canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; background: var(--tile); }
+  .tile.plain canvas { background: hsl(var(--hue), 55%, 70%); }
+  .tile .name { padding: 5px 8px 6px; font-size: 13px; line-height: 1.25; font-weight: 600; }
+  .tile .badge { display: none; position: absolute; top: 6px; left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 800; }
+  .tile:hover { border-color: var(--soft); }
+  .tile[aria-current="true"] { border: 3px solid var(--accent); }
+  .tile[aria-current="true"] .badge { display: block; }
+  @media (prefers-color-scheme: dark) { .tile .badge { color: #15131f; } }
+  .more-note { margin: -4px 0 8px; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <header class="card">
+    <h1>weirdmode</h1>
+    <p class="soft">A Normal | Weird switch for your web pages. Turn Weird on and animated backgrounds run behind the page: pick one below, or let them change by themselves.</p>
+  </header>
+
+  <section class="card" aria-labelledby="try">
+    <h2 id="try">Try it</h2>
+    <div class="big" role="group" aria-label="Weird mode">
+      <button type="button" class="normal" data-weirdmode-set="normal" aria-pressed="true">Normal</button>
+      <button type="button" class="weird" data-weirdmode-set="weird" aria-pressed="false">Weird</button>
+    </div>
+    <p id="status" aria-live="polite"></p>
+
+    <div class="tools">
+      <div class="row" role="group" aria-label="Change background">
+        <button type="button" data-weirdmode-prev>Previous</button>
+        <button type="button" data-weirdmode-next>Next</button>
+        <button type="button" data-weirdmode-shuffle>Shuffle</button>
+      </div>
+      <label class="hold"><input type="checkbox" data-weirdmode-hold id="hold"> Stay on this one</label>
+      <p class="soft hold-note">Otherwise the background changes by itself about every half minute.</p>
+    </div>
+
+    <h3 id="cycle-h">Backgrounds</h3>
+    <ul class="grid" id="cycle" aria-labelledby="cycle-h"></ul>
+    <h3 id="more-h">More</h3>
+    <p class="soft more-note">Not in the automatic cycle. Pick one to show it.</p>
+    <ul class="grid" id="more" aria-labelledby="more-h"></ul>
+  </section>
+
+  <section class="card" aria-labelledby="own">
+    <h2 id="own">On a site you run</h2>
+    <p>Add one line. A small switch appears in the corner and the choice is remembered.</p>
+    <pre id="line"></pre>
+    <div class="row"><button type="button" id="copy">Copy the line</button><span id="copied" class="soft" aria-live="polite"></span></div>
+    <p class="soft">Options go on the same tag, for example <code>data-switch-position="top-right"</code> or <code>data-layer="over"</code>. See the README.</p>
+  </section>
+
+  <footer class="card soft">
+    <p>One file, no dependencies. Respects reduced motion with a still picture, pauses when the tab is hidden, and never flashes. <a href="https://github.com/jwildfire/weirdmode">Source</a>.</p>
+  </footer>
+</main>
+<script>
+(function () {
+  var src = new URL("weirdmode.js", location.href).href;
+  document.getElementById("line").textContent = '<script src="' + src + '"></' + 'script>';
+  document.getElementById("copy").addEventListener("click", function () {
+    var t = document.getElementById("line").textContent, out = document.getElementById("copied");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(t).then(function () { out.textContent = "Copied."; }, function () { out.textContent = "Select the line and copy it."; });
+    } else { out.textContent = "Select the line and copy it."; }
+  });
+
+  var wm = window.weirdmode, status = document.getElementById("status");
+  if (!wm) { status.textContent = "weirdmode.js did not load."; return; }
+
+  // Tiles: the cycle first, then the rest.
+  var tiles = {}, queue = [];
+  var rest = wm.backgrounds.filter(function (id) { return wm.picks.indexOf(id) < 0; });
+  function addTile(list, id, n) {
+    var li = document.createElement("li");
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "tile"; b.setAttribute("data-id", id);
+    b.style.setProperty("--hue", String((n * 47) % 360));
+    var c = document.createElement("canvas");
+    c.width = 160; c.height = 100;
+    c.setAttribute("aria-hidden", "true");
+    var name = document.createElement("span");
+    name.className = "name"; name.textContent = wm.names[id];
+    var badge = document.createElement("span");
+    badge.className = "badge"; badge.textContent = "Showing";
+    b.appendChild(c); b.appendChild(name); b.appendChild(badge);
+    b.addEventListener("click", function () {
+      if (!wm.show(id)) status.textContent = wm.names[id] + " needs WebGL, which this browser does not offer.";
+    });
+    li.appendChild(b);
+    list.appendChild(li);
+    tiles[id] = b;
+  }
+  var n = 0;
+  wm.picks.forEach(function (id) { addTile(document.getElementById("cycle"), id, n++); });
+  rest.forEach(function (id) { addTile(document.getElementById("more"), id, n++); });
+
+  // Pictures are drawn lazily, one tile at a time, only as tiles come near the screen.
+  var busy = false;
+  function later(f) { if (window.requestIdleCallback) requestIdleCallback(f, { timeout: 300 }); else setTimeout(f, 30); }
+  function pump() {
+    if (busy || !queue.length) return;
+    busy = true;
+    later(function () {
+      var b = queue.shift(), id = b.getAttribute("data-id"), ok = false;
+      try { ok = wm.preview(b.querySelector("canvas"), id); } catch (e) { ok = false; }
+      b.setAttribute("data-drawn", ok ? "yes" : "no");
+      if (!ok) b.classList.add("plain");
+      busy = false;
+      pump();
+    });
+  }
+  function want(b) { if (!b.hasAttribute("data-drawn") && queue.indexOf(b) < 0) { queue.push(b); pump(); } }
+  var all = Object.keys(tiles).map(function (id) { return tiles[id]; });
+  if (window.IntersectionObserver) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); want(e.target); } });
+    }, { rootMargin: "200px 0px" });
+    all.forEach(function (b) { io.observe(b); });
+  } else {
+    all.forEach(want);
+  }
+
+  // One status line and one marked tile, always true.
+  function sync() {
+    var id = wm.get() === "weird" ? wm.current() : null;
+    Object.keys(tiles).forEach(function (k) {
+      if (k === id) tiles[k].setAttribute("aria-current", "true"); else tiles[k].removeAttribute("aria-current");
+    });
+    if (wm.get() !== "weird") status.textContent = "Weird is off. Pick a background to turn it on.";
+    else status.textContent = id ? "Showing: " + wm.names[id] : "Weird is on.";
+  }
+  document.addEventListener("weirdmode:background", sync);
+  document.addEventListener("weirdmode:change", sync);
+  sync();
+})();
+</script>
+</body>
+</html>
