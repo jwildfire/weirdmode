@@ -1,6 +1,10 @@
 // Browser checks for pictures from a catalog (weirdmode 0.7.0). Starts nothing itself: copy the
 // fixture with tools/pull-catalog.mjs, serve this folder, then run
 //   node tools/check-catalog.mjs [base-url]          (default http://127.0.0.1:4897/)
+// The home page (index.html) uses data-catalog="orange": its checks answer the Hex Machine's
+// address from the same fixture. One separate run reads the real public catalog instead, and
+// is not part of the offline checks:
+//   node tools/check-catalog.mjs --live [base-url]
 // Needs Playwright with Chromium; point WEIRDMODE_PLAYWRIGHT at a node_modules folder that has it.
 // Every request to a host other than 127.0.0.1 is aborted and counted (the title fonts are
 // answered empty, as tools/check.mjs does). Prints PASS/FAIL lines, exits non-zero on any failure.
@@ -33,11 +37,16 @@ function loadPlaywright() {
 }
 const { chromium } = loadPlaywright();
 
-const BASE = (process.argv[2] || "http://127.0.0.1:4897/").replace(/\/?$/, "/");
+const ARGS = process.argv.slice(2), LIVE = ARGS.includes("--live");
+const BASE = (ARGS.filter((a) => a.indexOf("--") !== 0)[0] || "http://127.0.0.1:4897/").replace(/\/?$/, "/");
 const PAGE = BASE + "test/catalog.html";
 const CAT_DIR = BASE + "test/catalog/";
 const FIXTURE = JSON.parse(readFileSync(join(root, "test", "catalog", "catalog-v1.json"), "utf8"));
 const GIF1 = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+const HOME = BASE + "index.html";
+const ORANGE = "https://jwildfire.github.io/hexmachine/catalog-v1.json";
+const RE_ORANGE = /^https:\/\/jwildfire\.github\.io\/hexmachine\//;
+const HOME_SLOTS = ["orange-banner", "orange-char", "orange-scene", "orange-footer"];
 const SLOTS = ["slot-header", "slot-footer", "slot-hex", "slot-scene", "slot-bg", "slot-legacy"];
 
 let failures = 0;
@@ -70,6 +79,11 @@ async function open(browser, opts = {}) {
       await route.fulfill({ response: res, body, headers: Object.assign({}, res.headers(), { "content-type": "text/html" }) });
     });
   }
+  // The Hex Machine's address (data-catalog="orange"), answered from the fixture copy.
+  if (opts.orange) await ctx.route(RE_ORANGE, async (r) => {
+    const res = await r.fetch({ url: CAT_DIR + r.request().url().replace(RE_ORANGE, "").replace(/[?#].*$/, "") });
+    await r.fulfill({ response: res, headers: Object.assign({}, res.headers(), { "access-control-allow-origin": "*" }) });
+  });
   if (opts.catalog) await ctx.route(/\/catalog-v1\.json(\?|$)/, opts.catalog);
   const page = await ctx.newPage();
   t.page = page;
@@ -118,7 +132,62 @@ const noCatalogAttr = (html) => html.replace(/ data-catalog="[^"]*"/, "");
 const original = { "slot-hex": "catalog/orange-cutout.png" };
 const keepsOwn = (s) => SLOTS.every((id) => s[id].src === (original[id] || GIF1) && !s[id].asset);
 
-const browser = await chromium.launch();
+
+// The home page's slots: the four catalog-only ones by id, and the corner picture (.head .pic).
+const homeSlots = (page) => page.evaluate((ids) => {
+  const one = (e) => ({ src: e.getAttribute("src"), asset: e.getAttribute("data-weirdmode-asset"), type: e.getAttribute("data-weirdmode-asset-type"),
+    shown: e.offsetWidth > 0 && getComputedStyle(e).display !== "none", right: Math.round(e.getBoundingClientRect().right) });
+  const o = {};
+  ids.forEach((id) => { o[id] = one(document.getElementById(id)); });
+  o.pic = one(document.querySelector(".head .pic"));
+  return o;
+}, HOME_SLOTS);
+const orangeReqs = (t) => t.requests.filter((u) => RE_ORANGE.test(u));
+const catSwitches = (p) => shadow(p, `return [...root.querySelectorAll("[data-part^='catalog:']")].map(b => b.textContent.trim());`);
+const catSections = (p) => shadow(p, `return [...root.querySelectorAll("[data-act=sec]")].map(b => b.getAttribute("data-sec")).filter(n => /^catalog:/.test(n));`);
+const HOME_TYPES = ["catalog:character", "catalog:hex", "catalog:header", "catalog:footer", "catalog:scene"];
+const HOME_LABELS = ["Characters", "Hexes", "Headers", "Footers", "Scenes"];
+const sameSet = (a, b) => a.length === b.length && b.every((x) => a.includes(x));
+
+// --live: the home page against the real public catalog. Reported, not part of the offline run.
+if (LIVE) {
+  const browser = await chromium.launch(process.env.WEIRDMODE_CHANNEL ? { channel: process.env.WEIRDMODE_CHANNEL } : {});
+  try {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const page = await ctx.newPage();
+    const errors = [], bad = [], requests = [];
+    page.on("console", (m) => { if (m.type() === "error") errors.push(m.text() + " @ " + ((m.location() || {}).url || "")); });
+    page.on("pageerror", (e) => errors.push(String(e)));
+    page.on("request", (r) => requests.push(r.url()));
+    page.on("response", (r) => { if (r.status() >= 400) bad.push(r.status() + " " + r.url()); });
+    await page.goto(HOME, { waitUntil: "load" });
+    await page.waitForFunction(() => window.weirdmode && window.weirdmode.set);
+    await sleep(1200);
+    const inNormal = requests.filter((u) => RE_ORANGE.test(u)).length;
+    await page.evaluate(() => window.weirdmode.set("weird"));
+    await page.waitForFunction(() => /^(ready|failed|empty|unsupported)$/.test(window.weirdmode.catalogState.state), null, { timeout: 20000 }).catch(() => {});
+    await sleep(2500);
+    const st = await state(page), s = await homeSlots(page);
+    report(inNormal === 0 && st.state === "ready" && st.url === ORANGE && st.count > 0,
+      "live: Normal asks for nothing from the Hex Machine; Weird reads the public catalog",
+      JSON.stringify({ inNormal, state: st.state, count: st.count, dropped: st.dropped, types: st.types }));
+    report(["orange-banner", "orange-char", "orange-scene", "orange-footer", "pic"].every((k) => s[k].asset && s[k].shown),
+      "live: every home page slot shows a Hex Machine picture",
+      ["orange-banner", "orange-char", "orange-scene", "orange-footer", "pic"].map((k) => k + "=" + s[k].asset).join(", "));
+    await page.evaluate(() => window.weirdmode.controls.open("full"));
+    await sleep(800);
+    const secs = await catSections(page);
+    report(sameSet(secs, HOME_TYPES), "live: the full view has a section for each of the five types", secs.join(", "));
+    report(errors.length === 0 && bad.length === 0, "live: no console error, no failed response", JSON.stringify({ errors, bad }));
+    await ctx.close();
+  } finally {
+    await browser.close();
+  }
+  console.log(failures ? failures + " live check(s) failed" : "All live checks passed");
+  process.exit(failures ? 1 : 0);
+}
+
+const browser = await chromium.launch(process.env.WEIRDMODE_CHANNEL ? { channel: process.env.WEIRDMODE_CHANNEL } : {});
 try {
   // v1 and v2: Normal first, then Weird.
   {
@@ -386,6 +455,93 @@ try {
     report(ok1 && ok2 && s["slot-footer"].type === "footer" && s["slot-scene"].type === "scene" && s["slot-footer"].src === s["slot-scene"].src,
       "v17 Two assets sharing one file: the footer slot says gif-hacker-small/footer, the scene slot gif-walk/scene",
       JSON.stringify({ footer: s["slot-footer"].asset + "/" + s["slot-footer"].type, scene: s["slot-scene"].asset + "/" + s["slot-scene"].type }));
+    await t.ctx.close();
+  }
+
+  // w: the home page (index.html), data-catalog="orange", answered from the fixture. 13 December,
+  // so the fixture's December header is in season.
+  {
+    const t = await open(browser, { url: HOME, orange: true, clock: "2026-12-13T12:00:00" });
+    const p = t.page;
+    await sleep(1200);
+    const st = await state(p), s = await homeSlots(p);
+    const sw = await p.evaluate(() => Object.keys(window.weirdmode.parts.all()).filter((n) => n.indexOf("catalog:") === 0).length);
+    report(orangeReqs(t).length === 0 && st.state === "waiting" && st.url === ORANGE && HOME_SLOTS.every((id) => !s[id].shown && !s[id].asset) &&
+      s.pic.src === "demo/cat-happy.svg" && !s.pic.asset && sw === 0,
+      "w1 Home page, Normal: nothing asked of the Hex Machine, state waiting, catalog slots hidden, the corner picture is its own",
+      JSON.stringify({ requests: orangeReqs(t).length, state: st.state, shown: HOME_SLOTS.filter((id) => s[id].shown), pic: s.pic.src }));
+    await weird(t);
+    for (const [id, want] of [["orange-banner", "header-menorah"], ["orange-char", "pose-sit"], ["orange-scene", "gif-walk"]]) await waitAsset(p, id, want);
+    await p.waitForFunction(() => !!document.getElementById("orange-footer").getAttribute("data-weirdmode-asset") &&
+      !!document.querySelector(".head .pic").getAttribute("data-weirdmode-asset"), null, { timeout: 8000 }).catch(() => {});
+    const st2 = await state(p), s2 = await homeSlots(p);
+    const catReq = t.requests.filter((u) => u === ORANGE).length;
+    report(catReq === 1 && st2.state === "ready" && st2.count === 8 &&
+      s2["orange-banner"].asset === "header-menorah" && s2["orange-char"].asset === "pose-sit" && s2["orange-scene"].asset === "gif-walk" &&
+      ["gif-hacker-small", "gif-high-five-once"].includes(s2["orange-footer"].asset) && /^(hex|character)$/.test(s2.pic.type || "") &&
+      HOME_SLOTS.concat("pic").every((id) => s2[id].shown),
+      "w2 Home page, Weird: one request to the Hex Machine's catalog; header, character, scene, footer and corner picture each show one",
+      JSON.stringify({ requests: catReq, state: st2.state, banner: s2["orange-banner"].asset, char: s2["orange-char"].asset, scene: s2["orange-scene"].asset, footer: s2["orange-footer"].asset, pic: s2.pic.asset }));
+    await p.evaluate(() => window.weirdmode.controls.open("sidebar"));
+    await sleep(300);
+    const labels = await catSwitches(p);
+    report(sameSet(labels, HOME_LABELS), "w3 Home page, level 2: a switch for each of the five types the page uses, and no others", labels.join(", "));
+    await p.evaluate(() => window.weirdmode.parts.set("catalog:header", false));
+    const off = await waitAsset(p, "orange-banner", null);
+    const sOff = await homeSlots(p);
+    await p.evaluate(() => window.weirdmode.parts.set("catalog:header", true));
+    const on = await waitAsset(p, "orange-banner", "header-menorah");
+    report(off && !sOff["orange-banner"].shown && on, "w3 Home page, level 2: Headers off hides the banner; on again shows it");
+    await p.evaluate(() => window.weirdmode.controls.open("full"));
+    await sleep(300);
+    const secs = await catSections(p);
+    report(sameSet(secs, HOME_TYPES), "w4 Home page, level 3: a section for each of the five types", secs.join(", "));
+    await shadow(p, `root.querySelector("[data-sec='catalog:footer']").click();`);
+    await sleep(300);
+    await shadow(p, `root.querySelector("[data-act=cat][data-type=footer][data-v='gif-high-five-once']").click();`);
+    const pinned = await waitAsset(p, "orange-footer", "gif-high-five-once");
+    report(pinned, "w4 Home page, level 3: picking a footer tile shows that footer");
+    await p.evaluate(() => { window.weirdmode.pin("catalog:footer", null); window.weirdmode.controls.close && window.weirdmode.controls.close(); });
+    // Unpinning lets the slots rotate again, and those picture requests are reported a moment
+    // later. Let them land before counting, so only requests made after Normal are counted.
+    await sleep(600);
+    const before = t.requests.length;
+    await p.evaluate(() => window.weirdmode.set("normal"));
+    await sleep(500);
+    const s3 = await homeSlots(p);
+    const fresh = t.requests.slice(before).filter((u) => RE_ORANGE.test(u));
+    report(HOME_SLOTS.every((id) => !s3[id].shown && !s3[id].asset) && s3.pic.src === "demo/cat-happy.svg" && !s3.pic.asset && fresh.length === 0,
+      "w5 Home page, back to Normal: catalog slots hidden, the corner picture is its own again, nothing new asked", JSON.stringify({ pic: s3.pic.src, requests: fresh.length, urls: fresh }));
+    report(t.errors.length === 0 && t.offHost.length === 0, "w5 Home page: no console error, no request to another host", JSON.stringify({ errors: t.errors.slice(0, 2), offHost: t.offHost.slice(0, 2) }));
+    await t.ctx.close();
+  }
+  {
+    const t = await open(browser, { url: HOME, orange: true, clock: "2026-12-13T12:00:00",
+      ctx: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } });
+    const p = t.page;
+    await weird(t);
+    await p.waitForFunction(() => ["orange-banner", "orange-char", "orange-scene", "orange-footer"].every((id) => document.getElementById(id).getAttribute("data-weirdmode-asset")), null, { timeout: 8000 }).catch(() => {});
+    const s = await homeSlots(p);
+    const sc = await p.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
+    report(sc.sw <= sc.cw && HOME_SLOTS.concat("pic").every((id) => s[id].shown && s[id].right <= 390),
+      "w6 Home page at 390 px, Weird: every slot shows and fits, no sideways scroll", JSON.stringify(Object.assign(sc, { rights: HOME_SLOTS.map((id) => s[id].right) })));
+    await t.ctx.close();
+  }
+  for (const c of [
+    { name: "offline", want: "network", answer: (r) => r.abort("internetdisconnected") },
+    { name: "404", want: "http-404", answer: (r) => r.fulfill({ status: 404, contentType: "text/plain", body: "no" }) }
+  ]) {
+    const t = await open(browser, { url: HOME, orange: true, catalog: c.answer });
+    const p = t.page;
+    await weird(t, "failed");
+    await sleep(1500);
+    const st = await state(p), s = await homeSlots(p);
+    const infos = t.infos.filter((m) => /weirdmode: catalog .*catalog-v1\.json.* not used/.test(m));
+    const visible = await p.evaluate(() => !!document.querySelector(".orange-pics") && document.querySelector(".orange-pics").offsetHeight);
+    report(st.state === "failed" && st.error === c.want && HOME_SLOTS.every((id) => !s[id].shown && !s[id].asset) && !visible &&
+      /^demo\/cat-[a-z]+\.svg$/.test(s.pic.src) && !s.pic.asset && infos.length === 1 && t.errors.length === 0,
+      "w7 Home page, catalog " + c.name + ": slots stay hidden, the corner picture steps through its own cats, one console.info, no error",
+      JSON.stringify({ state: st.state, error: st.error, pic: s.pic.src, infos: infos.length, errors: t.errors.slice(0, 2) }));
     await t.ctx.close();
   }
 

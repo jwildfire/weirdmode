@@ -72,7 +72,7 @@ async function open(browser, opts, withCss = true) {
   return { ctx, page, errors };
 }
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.WEIRDMODE_CHANNEL ? { channel: process.env.WEIRDMODE_CHANNEL } : {});
 const allErrors = [];
 try {
   // 1. The stylesheet text itself.

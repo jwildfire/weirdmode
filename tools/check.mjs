@@ -213,7 +213,7 @@ async function textContrast(before, after) {
   }, [before.toString("base64"), after.toString("base64")]);
 }
 
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.WEIRDMODE_CHANNEL ? { channel: process.env.WEIRDMODE_CHANNEL } : {});
 // The title fonts come from Google Fonts. The checks never contact it: the requests are
 // answered here with an empty stylesheet, and the checks only look at whether they were made.
 {
@@ -221,6 +221,13 @@ const browser = await chromium.launch();
   browser.newContext = async (o) => {
     const c = await newContext(o);
     await c.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (r) => r.fulfill({ status: 200, contentType: "text/css", body: "" }));
+    // The home page has data-catalog="orange": the Hex Machine's catalog and pictures are
+    // answered from the fixture copy in test/catalog/, so the checks stay offline.
+    await c.route(/^https:\/\/jwildfire\.github\.io\/hexmachine\//, async (r) => {
+      const rest = r.request().url().replace(/^https:\/\/jwildfire\.github\.io\/hexmachine\//, "").replace(/[?#].*$/, "");
+      const res = await r.fetch({ url: BASE + "test/catalog/" + rest });
+      await r.fulfill({ response: res, headers: Object.assign({}, res.headers(), { "access-control-allow-origin": "*" }) });
+    });
     return c;
   };
 }

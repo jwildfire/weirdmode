@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>weirdmode</title>
-<script src="weirdmode.js?v=0.7.0" id="weirdmode-script" data-seasonal="on"></script>
+<script src="weirdmode.js?v=0.7.0" id="weirdmode-script" data-seasonal="on" data-catalog="orange"></script>
 <style>
   :root { --bg: #f4f1ea; --card: rgba(255, 253, 246, .96); --ink: #1d1a2f; --soft: #57536b; --line: #d9d3c4; --accent: #3a5bd9; --code: #efeae0; --tile: #ebe6da;
     --rainbow: linear-gradient(90deg, #ff5f6d, #ffc371, #7dff6b, #3fd8ff, #b48cff); }
@@ -68,16 +68,38 @@
   .levels .row { margin-top: 6px; }
   .facts { margin: 8px 0 0; padding-left: 20px; }
   #reload { margin: 0; padding: 10px 12px; border: 2px solid var(--ink); border-radius: 10px; font-weight: 700; }
+
+  /* Pictures from the Hex Machine's catalog (data-catalog="orange"). The slots show only in Weird,
+     and only once a catalog picture is in them: before that, or when the catalog cannot be read,
+     the 1x1 placeholder stays hidden. The [hidden] rule keeps them hidden in Normal. */
+  [hidden] { display: none !important; }
+  .head .pic { object-fit: contain; }
+  .orange-banner, .orange-char, .orange-scene, .orange-footer { display: block; height: auto; object-fit: contain; min-width: 0; }
+  /* A fixed 4:1 box, so a wider or narrower header letterboxes instead of moving the page. */
+  .orange-banner { grid-column: 1 / -1; width: 100%; aspect-ratio: 4 / 1; max-height: 180px; margin: 0 0 6px; }
+  .orange-pics { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 12px; align-items: end; margin: 12px 0; }
+  .orange-char { width: 100%; max-width: 160px; max-height: 176px; justify-self: center; }
+  .orange-scene { width: 100%; max-width: 420px; max-height: 240px; }
+  .orange-footer { width: 100%; max-width: 504px; margin: 0 auto 10px; }
+  .orange-banner:not([data-weirdmode-asset]), .orange-char:not([data-weirdmode-asset]),
+  .orange-scene:not([data-weirdmode-asset]), .orange-footer:not([data-weirdmode-asset]),
+  .orange-pics:not(:has([data-weirdmode-asset])) { display: none; }
 </style>
 </head>
 <body>
 <main>
   <header class="card head">
-    <!-- The picture steps through the cat faces in demo/. If a page ever registers a picture
-         source named "orange" or "ohm" (weirdmode.images.source(name, fn)), the picture uses
-         that source instead, from the moment it is registered. This page registers nothing. -->
+    <!-- A header banner from the Hex Machine's catalog, in Weird only. -->
+    <img class="orange-banner" id="orange-banner" alt="" hidden
+      src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
+      data-weirdmode-images="source:catalog:header" data-weirdmode-only="weird">
+    <!-- In Weird the picture shows Orange's hexes from the Hex Machine's catalog (characters go in their own slot below,
+         so the same cat never shows twice and a pinned hex stays put).
+         Until the catalog is read, or if it cannot be, it steps through the cat faces in demo/.
+         If a page ever registers a picture source named "orange" or "ohm"
+         (weirdmode.images.source(name, fn)), that source is used when the catalog is not. -->
     <img class="pic" src="demo/cat-happy.svg" width="88" height="88" alt="Orange the cat" data-weirdmode-tilt
-      data-weirdmode-images="source:orange:hex, source:ohm, demo/cat-happy.svg, demo/cat-wink.svg, demo/cat-surprised.svg, demo/cat-sleepy.svg, demo/cat-love.svg, demo/cat-grumpy.svg, demo/cat-silly.svg">
+      data-weirdmode-images="source:catalog:hex, source:orange:hex, source:ohm, demo/cat-happy.svg, demo/cat-wink.svg, demo/cat-surprised.svg, demo/cat-sleepy.svg, demo/cat-love.svg, demo/cat-grumpy.svg, demo/cat-silly.svg">
     <h1 data-weirdmode-title=""><span data-weirdmode-title-accent>weird</span>mode</h1>
     <p class="tagline" data-weirdmode-taglines="Your website has been far too serious. We can help. | Now with one hundred percent more wobble. | The buttons still work. They just look happier. | Business in the front, party in the background. | Every page deserves a dance break. | Approved by nobody, enjoyed by everybody.">A Normal | Weird switch for your web pages.</p>
     <p class="soft intro">One script line gives any page a Normal | Weird switch. Weird adds moving backgrounds and playful titles, taglines and pictures. Normal puts everything back exactly as it was.</p>
@@ -101,6 +123,7 @@
       <li><b>Taglines</b> A line that rotates through your own phrases, like the one under the name. <code>data-weirdmode-taglines="One | Two | Three"</code></li>
       <li><b>Pictures</b> An image that steps through a list, like the cat. Click it for the next one. <code>data-weirdmode-images="a.png, b.png"</code></li>
       <li><b>Ticker</b> A list that becomes a scrolling strip at the foot of the window, like the facts at the bottom of this page. <code>data-weirdmode-ticker</code></li>
+      <li><b>Pictures from a catalog</b> Orange the cat from the Hex Machine: header banners, hexes, characters, scenes and footers, like the ones on this page. <code>data-catalog="orange"</code></li>
       <li><b>Content for one mode</b> Show something only in Weird, or only in Normal. <code>data-weirdmode-only="weird"</code></li>
       <li><b>Reading panel</b> Keeps your text easy to read over a busy background. <code>data-panel="main"</code></li>
       <li><b>Follows light and dark</b> Its switch and panels match your page's light or dark look by themselves. Nothing to set.</li>
@@ -117,11 +140,11 @@
         <div class="row"><button type="button" data-weirdmode-set="weird">Turn on Weird</button></div>
       </li>
       <li>
-        <p><b>The sidebar.</b> Settings opens a panel with a switch for each part this page uses: backgrounds, titles, taglines, pictures and the ticker. Turn off what you don't want and keep the rest.</p>
+        <p><b>The sidebar.</b> Settings opens a panel with a switch for each part this page uses: backgrounds, titles, taglines, pictures and the ticker, and one for each kind of Hex Machine picture. Turn off what you don't want and keep the rest.</p>
         <div class="row"><button type="button" data-weirdmode-controls="sidebar">Open the sidebar</button></div>
       </li>
       <li>
-        <p><b>The full view.</b> "Choose exactly…" opens a gallery for each part, so you can pick the exact background, title style, tagline or picture. Rotate or Surprise me lets it change by itself again.</p>
+        <p><b>The full view.</b> "Choose exactly…" opens a gallery for each part, so you can pick the exact background, title style, tagline, picture or Hex Machine picture. Rotate or Surprise me lets it change by itself again.</p>
         <div class="row"><button type="button" data-weirdmode-controls="full">Open the full view</button></div>
       </li>
     </ol>
@@ -129,7 +152,35 @@
     <p>Your choices are remembered on each visitor's browser. To keep things simple, cap the controls on the script tag: <code>data-controls="switch"</code> shows only the switch, <code>data-controls="sidebar"</code> stops at the sidebar. Any button with <code>data-weirdmode-controls="sidebar"</code> or <code>"full"</code> opens them from your page. The README lists every option.</p>
   </section>
 
+  <section class="card" aria-labelledby="hexmachine">
+    <h2 id="hexmachine">Pictures from the Hex Machine</h2>
+    <p>In Weird, this page shows Orange the cat from the <a href="https://jwildfire.github.io/hexmachine/">Hex Machine</a>'s public catalog: a header banner at the top, hexes in the corner picture, a character and a scene here, and a footer at the bottom. Settings has a switch for each kind, and the full view lets you pick the exact one. In Normal none of it shows, and nothing is fetched.</p>
+    <div class="orange-pics" data-weirdmode-only="weird" hidden>
+      <img class="orange-char" id="orange-char" alt=""
+        src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
+        data-weirdmode-images="source:catalog:character">
+      <img class="orange-scene" id="orange-scene" alt=""
+        src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
+        data-weirdmode-images="source:catalog:scene">
+    </div>
+    <h3>Hex Machine pictures on your own site</h3>
+    <p>Add one attribute to the script tag, then put a picture slot wherever you want one. A slot names the kinds it takes: <code>header</code>, <code>hex</code>, <code>character</code>, <code>scene</code> or <code>footer</code>, joined with <code>+</code>.</p>
+    <pre>&lt;script src="weirdmode.js" data-catalog="orange"&gt;&lt;/script&gt;
+
+&lt;img class="orange-banner" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
+     data-weirdmode-images="source:catalog:header" data-weirdmode-only="weird"&gt;
+&lt;img src="logo.png" alt="Site logo" data-weirdmode-images="source:catalog:hex+character"&gt;</pre>
+    <p>A slot with your own picture (the logo) keeps it in Normal; a slot that takes two kinds follows a pick of either in the full view. A slot with <code>data-weirdmode-only="weird"</code> and the tiny placeholder shows only in Weird. weirdmode sets no size, and header pictures are up to 1440 pixels wide, so size the slots in your CSS and hide them until a picture is in them:</p>
+    <pre>.orange-banner { display: block; width: 100%; height: auto; aspect-ratio: 4 / 1; object-fit: contain; }
+.orange-banner:not([data-weirdmode-asset]) { display: none; }
+[hidden] { display: none !important; }</pre>
+    <p>If the catalog cannot be reached, every slot keeps its own picture and the page works as before. New Hex Machine pictures reach your site without a weirdmode update. <a href="https://github.com/jwildfire/weirdmode#pictures-from-a-catalog">The README</a> has the details.</p>
+  </section>
+
   <footer class="card soft">
+    <img class="orange-footer" id="orange-footer" alt="" hidden
+      src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
+      data-weirdmode-images="source:catalog:footer" data-weirdmode-only="weird">
     <p>One file, no dependencies. <a href="https://github.com/jwildfire/weirdmode">Source and README</a>. Test pages: <a href="test/controls.html">controls</a>, <a href="test/features.html">features</a>, <a href="test/blog-like.html">blog</a>, <a href="test/plain-site.html">plain site</a>.</p>
     <ul class="facts" data-weirdmode-ticker aria-label="About weirdmode">
       <li>One file, no dependencies, no build step</li>

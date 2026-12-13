@@ -257,6 +257,8 @@ A `source:name` entry wins once that source is registered, even if it is registe
 
 A catalog is a JSON file listing pictures (format `weirdmode-catalog`, version 1). The Hex Machine publishes one at `https://jwildfire.github.io/hexmachine/catalog-v1.json`: Orange the cat as characters, hexes, headers, footers and scenes. `data-catalog="orange"` is short for that address.
 
+This project's home page (`index.html`) uses it: in Weird, a Hex Machine header, corner picture, character, scene and footer; in Normal, none of them, and no request.
+
 ```html
 <script src="weirdmode.js" data-catalog="orange"></script>
 <img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
@@ -476,6 +478,14 @@ node tools/check.mjs http://127.0.0.1:4897/
 ```
 
 `tools/check-catalog.mjs` checks pictures from a catalog against `test/catalog.html`, using the copy of the fixture catalog in `test/catalog/` (made with `tools/pull-catalog.mjs`); `tools/check-sticker.mjs` checks the sticker sheet. Both take the same address.
+
+The home page (`index.html`) uses `data-catalog="orange"`. In the checks, requests to the Hex Machine's address are answered from the same fixture in `test/catalog/`, so no check reaches the network. `tools/check-catalog.mjs` checks the home page's slots, switches, gallery and offline behavior (checks w1 to w7). One separate run reads the real public catalog. It needs the network, and it is not part of the offline checks:
+
+```sh
+node tools/check-catalog.mjs --live http://127.0.0.1:4897/
+```
+
+Set `WEIRDMODE_CHANNEL=chrome` to run any of the checks in the installed Chrome instead of Playwright's Chromium.
 
 If Playwright is installed somewhere else, set `WEIRDMODE_PLAYWRIGHT` to that `node_modules` folder. Screenshots go to `shots/`. `test/plain-site.html` is an ordinary page with no weirdmode on it; the checks add the script to it with `data-layer="over"`. `test/features.html` uses every page-feature attribute. `test/blog-like.html` is a text-heavy page with its own light and dark themes and a reading panel. The checks never contact Google Fonts: they answer those requests themselves with an empty stylesheet and only check whether a request was made.
 
