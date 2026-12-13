@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A Plain Blog</title>
+<link rel="icon" href="data:,">
+<!-- A text-heavy page like an ordinary blog: an opaque page color set on body, a light and a
+     dark theme switched by an attribute on html, and some text straight on body. The checks
+     use it for the reading panel and the site-theme verdict. -->
+<style>
+  html[data-theme="light"] { --page-bg: #fbfaf7; --ink: #23211c; --muted: #6b665c; --link: #1a5fb4; }
+  html[data-theme="dark"]  { --page-bg: #15171c; --ink: #e9e6df; --muted: #a29d92; --link: #8ab4f8; }
+  body { margin: 0; background: var(--page-bg); color: var(--ink); font: 18px/1.65 Georgia, "Times New Roman", serif;
+         transition: background-color .3s, color .3s; }
+  .masthead { max-width: 680px; margin: 0 auto; padding: 28px 20px 8px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .masthead h1 { margin: 0 auto 0 0; font: 700 26px/1.2 system-ui, sans-serif; }
+  .masthead button { font: 600 14px system-ui, sans-serif; padding: 6px 12px; border: 1px solid var(--muted); border-radius: 6px;
+                     background: transparent; color: var(--ink); cursor: pointer; }
+  .masthead button[aria-pressed="true"] { background: var(--ink); color: var(--page-bg); }
+  .byline { max-width: 680px; margin: 0 auto; padding: 0 20px; color: var(--muted); font-size: 15px; }
+  main.post { display: block; max-width: 680px; margin: 16px auto 40px; padding: 4px 20px 12px; }
+  main.post h2 { font: 700 22px/1.3 system-ui, sans-serif; margin: 28px 0 8px; }
+  a { color: var(--link); }
+  footer { max-width: 680px; margin: 0 auto 32px; padding: 0 20px; color: var(--muted); font-size: 14px; }
+</style>
+<script src="../weirdmode.js" data-panel="main.post"></script>
+</head>
+<body>
+<div class="masthead">
+  <h1>Notes From the Workbench</h1>
+  <button type="button" id="theme">Dark</button>
+  <button type="button" id="wm-toggle" data-weirdmode-toggle>Weird</button>
+</div>
+<p class="byline" id="byline">A weekly letter about small projects. This line sits straight on the page.</p>
+<main class="post" id="post">
+  <h2>Why the shelf took three weekends</h2>
+  <p id="p1">The plan said one afternoon. The wall had other ideas: a stud where none should be, a pipe where a stud should be, and a level that had been lying to me for years. By the second weekend the shelf was straight and the wall was not.</p>
+  <p>The fix was boring, which is how good fixes usually are. Two longer screws, a thin shim, and a new level. The old level now holds a door open, which is a job it can do with some dignity.</p>
+  <h2>What I would do again</h2>
+  <p>Measure twice, then ask someone else to measure once. Write the numbers on the wall in pencil before you drill. Leave a margin for the paint.</p>
+  <p id="p-last">That is all for this week. Next time: the drawer that only opens when it rains. Read <a href="#post">the start again</a> if you missed it.</p>
+</main>
+<footer>Written by hand, read by you.</footer>
+<script>
+  // The site's own theme switch: an attribute on html, as many blogs do it.
+  document.getElementById("theme").addEventListener("click", function () {
+    var h = document.documentElement, d = h.getAttribute("data-theme") === "dark";
+    h.setAttribute("data-theme", d ? "light" : "dark");
+    this.textContent = d ? "Dark" : "Light";
+  });
+</script>
+</body>
+</html>

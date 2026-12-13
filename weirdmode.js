@@ -1,4 +1,4 @@
-/*! weirdmode 0.4.0 | https://github.com/jwildfire/weirdmode */
+/*! weirdmode 0.5.0 | https://github.com/jwildfire/weirdmode */
 /* Weird mode for any web page: a Normal | Weird switch, and in Weird a set of animated
  * backgrounds (forty in all, thirty in the cycle, plus seventeen seasonal ones), and page
  * features you opt into by attribute. One file, no dependencies, no build step.
@@ -9,6 +9,8 @@
  *   data-switch="on|off|weird-only"    the floating switch (default on)
  *   data-switch-position="bottom-right|bottom-left|top-right|top-left"
  *   data-layer="behind|over"           where the backgrounds go (default behind)
+ *   data-panel="<css selector list>"   behind only: these elements get an opaque reading panel in Weird
+ *   data-theme="light|dark"            force the light/dark verdict (default: judged from the page)
  *   data-start="weird"                 first visit starts in Weird
  *   data-pause="<css selector>"        hold the animation while this selector matches
  *   data-remember="off"                do not save the choice
@@ -23,25 +25,31 @@
  *        -> { add(items), remove(canvas), stop(), fps, state, frames }: live tiles. Only tiles on
  *        screen draw, about 12 fps each, a few per frame, through the one shared WebGL context;
  *        nothing runs when the tab is hidden; stills under reduced motion or on slow devices.
- *      .backgrounds (ids) .picks (ids that cycle) .names .holding .version .state .frames
+ *      panel(selector|null) -> the selector now in use; .panelSelector
+ *      .dark (the page judged dark) .backgrounds (ids) .picks (ids that cycle) .names .holding
+ *      .version .state .frames .layer
  *      .seasonal (ids) .season (the set taking turns now) info(id) -> {id, name, kind, seasonal, months}
  *      rotate() taglines(el, [lines]) images.source(name, fn) images.next(img) .rotating
  *      next, prev, shuffle and show turn Weird on when it is off.
  * Events on document: "weirdmode:change" (detail.mode), "weirdmode:background" (detail.id, .name),
- *      "weirdmode:hold" (detail.holding), "weirdmode:rotate" (detail.count, .title).
- * Attribute: <html data-weirdmode="normal|weird">.
+ *      "weirdmode:hold" (detail.holding), "weirdmode:rotate" (detail.count, .title),
+ *      "weirdmode:theme" (detail.dark), "weirdmode:ready" (detail.version).
+ * Attribute: <html data-weirdmode="normal|weird">, set in both modes as soon as the script runs.
  * Page features, active in Weird only, put back exactly in Normal:
  *   [data-weirdmode-title="" | "1".."19"]  a title style (empty rotates); child [data-weirdmode-title-accent]
  *   [data-weirdmode-taglines="a | b | c"]  rotating text
  *   img[data-weirdmode-images="a.png, source:name"]  rotating pictures; [data-weirdmode-tilt] frames it
  *   [data-weirdmode-ticker]                 a scrolling strip at the bottom of the window
  *   [data-weirdmode-only="weird|normal"]    shown in that mode only
- * Page buttons: [data-weirdmode-set="normal|weird"] [data-weirdmode-toggle] [data-weirdmode-next]
- *               [data-weirdmode-prev] [data-weirdmode-shuffle]; checkbox [data-weirdmode-hold].
+ * Page buttons: [data-weirdmode-set="normal|weird"] [data-weirdmode-toggle] (both get aria-pressed)
+ *               [data-weirdmode-next] [data-weirdmode-prev] [data-weirdmode-shuffle]; checkbox [data-weirdmode-hold].
+ * Reading panel variables: --weirdmode-panel-bg, --weirdmode-panel-radius, --weirdmode-panel-padding,
+ *               --weirdmode-panel-shadow.
  * Saved: localStorage "weirdmode.mode", "weirdmode.bg" and "weirdmode.hold".
- * URL: ?weirdmode=weird|normal, ?weirdmode-bg=<id>, ?weirdmode-interval=<seconds>,
- *      ?weirdmode-rotate=<seconds>, ?weirdmode-season=<month 1-12>, ?weirdmode-seasonal=<id>,
- *      ?weirdmode-seasonal-interval=<seconds>, ?weirdmode-seasonal-only=1.
+ * URL: ?weirdmode=weird|normal (this page view only; not saved), ?weirdmode-bg=<id>,
+ *      ?weirdmode-interval=<seconds>, ?weirdmode-rotate=<seconds>, ?weirdmode-season=<month 1-12>,
+ *      ?weirdmode-seasonal=<id>, ?weirdmode-seasonal-interval=<seconds>, ?weirdmode-seasonal-only=1.
+ * Console: one console.info line when a shader background is asked for and WebGL is missing.
  *
  * Comfort rules every background follows: colors change smoothly, no pixel swings between
  * bright and dark faster than about twice a second, and nothing flashes. Under
@@ -1781,7 +1789,7 @@
   // ---------------------------------------------------------------------------------------
   // Options, from the script tag that loaded this file
   // ---------------------------------------------------------------------------------------
-  var VERSION = "0.4.0";
+  var VERSION = "0.5.0";
   var root = doc.documentElement;
   var me = doc.currentScript;
   if (!me) {
@@ -1798,6 +1806,18 @@
   var PAUSE = opt("data-pause") || null;
   var REMEMBER = opt("data-remember") !== "off";
   var START = opt("data-start") === "weird" ? "weird" : "normal";
+  // The light/dark verdict, forced by the page or judged (null until first judged).
+  var THEME = opt("data-theme");
+  if (THEME !== "light" && THEME !== "dark") THEME = null;
+  // A CSS selector list, or null. One the browser cannot parse is ignored, never thrown.
+  function validSelector(s) {
+    if (typeof s !== "string") return null;
+    s = s.replace(/^\s+|\s+$/g, "");
+    if (!s || /\/\*|[{}<;]/.test(s)) return null;
+    try { doc.createDocumentFragment().querySelector(s); } catch (e) { return null; }
+    return s;
+  }
+  var PANEL = validSelector(opt("data-panel"));
 
   // ---------------------------------------------------------------------------------------
   // Mode: saved choice, URL, attribute on <html>
@@ -1812,11 +1832,13 @@
   var fromUrl = /[?&]weirdmode=(normal|weird)(?:&|$)/.exec(search);
   var wantBg = /[?&]weirdmode-bg=([a-z0-9-]+)/.exec(search);
   wantBg = wantBg && BY_ID[wantBg[1]] ? wantBg[1] : null;
+  var urlBg = wantBg; // asked for in the address, for the one console note when WebGL is missing
   if (!wantBg) { var savedBg = load(BG_KEY); if (savedBg && BY_ID[savedBg]) wantBg = savedBg; }
 
   var saved = load(KEY);
+  // A mode in the address applies to this page view only: the saved choice is left alone, so a
+  // shared link never changes the visitor's own setting. Switching on the page saves as usual.
   var mode = fromUrl ? fromUrl[1] : (saved === "weird" || saved === "normal") ? saved : START;
-  if (fromUrl) save(KEY, mode);
 
   // Seconds between automatic changes: fixed if the page or URL asks, else 30 to 45.
   var INTERVAL = parseFloat((/[?&]weirdmode-interval=([0-9.]+)/.exec(search) || [])[1] || opt("data-interval") || "");
@@ -1929,6 +1951,7 @@
     "#weirdmode-ticker a{color:inherit;text-decoration:underline}",
     "#weirdmode-ticker a:focus-visible{outline:2px solid #3f7dff;outline-offset:2px}",
     "#weirdmode-ticker:hover .wm-track,#weirdmode-ticker:focus-within .wm-track{animation-play-state:paused}",
+    "#weirdmode-ticker.wm-dark{background:#1d1a2f;color:#fffdf6;border-color:#fffdf6;box-shadow:3px 3px 0 #fffdf6}",
     "#weirdmode-ticker.wm-still{overflow-x:auto;overflow-y:hidden}",
     "#weirdmode-ticker.wm-still .wm-track{animation:none}",
     "@keyframes weirdmode-tick{to{transform:translateX(-50%)}}",
@@ -1964,6 +1987,12 @@
 
   function toArray(list) { var a = []; for (var i = 0; i < list.length; i++) a.push(list[i]); return a; }
   function qsa(sel) { return doc.querySelectorAll ? toArray(doc.querySelectorAll(sel)) : []; }
+  function setClass(el, c, on) {
+    if (!el) return;
+    var has = (" " + el.className + " ").indexOf(" " + c + " ") >= 0;
+    if (on && !has) el.className = (el.className ? el.className + " " : "") + c;
+    else if (!on && has) el.className = (" " + el.className + " ").replace(" " + c + " ", " ").replace(/^\s+|\s+$/g, "");
+  }
   function inPage(el) { return !!(el && el.isConnected !== false && root.contains(el)); }
   function setAttr(el, n, v) { if (v === null || v === undefined) el.removeAttribute(n); else el.setAttribute(n, v); }
   var featuresOn = false, rotTimer = 0, rotCount = 0;
@@ -2151,6 +2180,7 @@
     var strip = doc.createElement("div");
     strip.id = "weirdmode-ticker";
     if (still) strip.className = "wm-still";
+    setClass(strip, "wm-dark", !!dark);
     var style = doc.createElement("style");
     style.textContent = TICKER_CSS;
     var track = doc.createElement("div");
@@ -2186,6 +2216,11 @@
   }
   // Leave room for the floating switch: beside it on wide screens, above it on narrow ones.
   // The page gets the same room at its foot, so its last lines can scroll clear of the strip.
+  // Usually that is a spacer after the body's content (body::after). When body is a grid or a
+  // flex row, a spacer would land beside the content, not under it, so body gets the room as
+  // extra bottom padding instead, added to its own. (Padding alone fails the other way: on a
+  // body of fixed height whose content overflows it, padding sits under the box, not under
+  // the content.) The rule lives in the strip's own style element, so it goes with the strip.
   function fitTicker() {
     if (!tick) return;
     var s = tick.strip.style, left = 12, right = 12, bottom = 18;
@@ -2196,7 +2231,15 @@
       else left = Math.round(r.right) + 10;
     }
     s.left = left + "px"; s.right = right + "px"; s.bottom = bottom + "px";
-    tick.style.textContent = TICKER_CSS + "\nhtml[data-weirdmode=weird]>body::after{content:'';display:block;height:" + (bottom + 54) + "px}";
+    var room = bottom + 54, rule = "html[data-weirdmode=weird]>body::after{content:'';display:block;height:" + room + "px}";
+    var sheet = tick.style.sheet, bs = doc.body && win.getComputedStyle(doc.body);
+    if (bs && (/grid/.test(bs.display) || (/flex/.test(bs.display) && !/column/.test(bs.flexDirection)))) {
+      if (sheet) sheet.disabled = true;
+      var own = parseFloat(bs.paddingBottom) || 0;
+      if (sheet) sheet.disabled = false;
+      rule = "html[data-weirdmode=weird]>body{padding-bottom:" + Math.round(own + room) + "px!important}";
+    }
+    tick.style.textContent = TICKER_CSS + "\n" + rule;
   }
 
   // Shown in one mode only: the hidden attribute, plus a rule in Weird so nothing flashes.
@@ -2290,7 +2333,8 @@
     }
   }
 
-  // Is the page under the middle of the screen dark? Decides the blend of the "over" layer.
+  // Is the page under the middle of the screen dark? Decides the blend of the "over" layer,
+  // the look of the switch and the ticker, and the reading panel's color. See measure().
   function rgbaOf(c) {
     var m = /rgba?\(([^)]+)\)/.exec(c || "");
     if (!m) return null;
@@ -2298,7 +2342,8 @@
     if (p.length < 3) return null;
     return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
   }
-  function pageIsDark() {
+  function lum(c) { return (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255; }
+  function pageIsDarkRaw() {
     var el = null;
     try { el = doc.elementFromPoint(win.innerWidth / 2, win.innerHeight / 2); } catch (e) {}
     var chain = [];
@@ -2307,9 +2352,22 @@
     chain.push(root);
     for (var i = 0; i < chain.length; i++) {
       var c = rgbaOf(win.getComputedStyle(chain[i]).backgroundColor);
-      if (c && c.a > 0.5) return (0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b) / 255 < 0.45;
+      if (c && c.a > 0.5) return lum(c) < 0.45;
     }
-    return false; // nothing opaque found: the browser paints the page white
+    // Nothing opaque found. The browser paints its own canvas: white, unless the page asked for
+    // a dark color scheme, and then its text is light. So light body text means a dark page.
+    var t = rgbaOf(win.getComputedStyle(doc.body || root).color);
+    return !!(t && t.a > 0.5 && lum(t) > 0.6);
+  }
+  // The page's own background color, for the reading panel: body, then html, the first that is
+  // mostly opaque, as rgb() without its alpha. null when neither is.
+  function readPageBg() {
+    var list = doc.body ? [doc.body, root] : [root];
+    for (var i = 0; i < list.length; i++) {
+      var c = rgbaOf(win.getComputedStyle(list[i]).backgroundColor);
+      if (c && c.a > 0.5) return "rgb(" + Math.round(c.r) + "," + Math.round(c.g) + "," + Math.round(c.b) + ")";
+    }
+    return null;
   }
 
   // "over" sits above the page and never takes a click. On a light page it multiplies:
@@ -2319,6 +2377,144 @@
   var OVER_LIGHT = "mix-blend-mode:multiply!important;opacity:.72!important;filter:contrast(.45) brightness(1.55) saturate(2.2)!important;";
   var OVER_DARK = "mix-blend-mode:screen!important;opacity:.4!important;filter:saturate(1.4)!important;";
   var BEHIND_CSS = "html[data-weirdmode=weird],html[data-weirdmode=weird]>body{background:transparent!important}";
+
+  // ---------------------------------------------------------------------------------------
+  // Site theme and the reading panel
+  // ---------------------------------------------------------------------------------------
+  // The verdict: true when the page is dark. Forced by data-theme, else judged from the page,
+  // and judged again whenever the site may have changed its theme: an attribute change on
+  // html or body (a class, data-theme, style), the system light/dark setting, or the end of
+  // a color transition on html or body.
+  var dark = THEME ? THEME === "dark" : null;
+  var pageBg = null;    // the page's own background color, for the reading panel
+  var panelEl = null;   // <style id="weirdmode-panel">, present only in Weird, behind, with a panel
+  var themeTimer = 0, lastJudge = 0;
+
+  // How the page looks without weirdmode. In Weird with the layer behind, our own stylesheet
+  // makes html and body transparent (and the panel sheet colors the panels), so a plain read
+  // would find no color and call every page light. Instead, for one synchronous read, our
+  // sheets are switched off (sheet.disabled), the colors read, and the sheets switched back on.
+  // The browser paints nothing in between, so nothing flashes. A probe sheet holds transitions
+  // off on html, body and the panels for that moment: a color transition would otherwise
+  // report its first value, not the page's. (A color transition already running on those
+  // elements ends at once; while ours are on, the page does not show those colors anyway.)
+  function measure(fn) {
+    var ours = [doc.getElementById("weirdmode-style"), panelEl].filter(function (st) {
+      return st && st.sheet && !st.sheet.disabled;
+    });
+    if (!ours.length) return fn();
+    var probe = doc.createElement("style");
+    probe.textContent = "html,html>body" + (PANEL ? ",:where(" + PANEL + ")" : "") + "{transition:none!important}";
+    (doc.head || root).appendChild(probe);
+    win.getComputedStyle(root).backgroundColor;
+    var out;
+    try {
+      ours.forEach(function (st) { st.sheet.disabled = true; });
+      out = fn();
+    } finally {
+      ours.forEach(function (st) { st.sheet.disabled = false; });
+      win.getComputedStyle(root).backgroundColor;
+      if (doc.body) win.getComputedStyle(doc.body).backgroundColor;
+      if (probe.parentNode) probe.parentNode.removeChild(probe);
+    }
+    return out;
+  }
+
+  function judge() {
+    if (!ready) return;
+    lastJudge = Date.now();
+    var r = measure(function () { return { dark: pageIsDarkRaw(), bg: readPageBg() }; });
+    if (r.bg !== pageBg) { pageBg = r.bg; writePanel(); }
+    var d = THEME ? THEME === "dark" : r.dark;
+    if (d === dark) return;
+    var first = dark === null;
+    dark = d;
+    if (eng) eng.setDark(dark);
+    if (sw) setClass(sw.box, "wm-dark", dark);
+    if (tick) setClass(tick.strip, "wm-dark", dark);
+    if (!first) fire("weirdmode:theme", { dark: dark });
+  }
+  // A change at once when there has not been one in the last quarter second (MutationObserver
+  // callbacks run before the next paint, so the panel never shows the old color with the new
+  // text), and one more after things settle (style sheets that load or swap a moment later).
+  function rejudge() {
+    if (!ready) return;
+    if (Date.now() - lastJudge > 250) judge();
+    clearTimeout(themeTimer);
+    themeTimer = setTimeout(function () { themeTimer = 0; judge(); }, 120);
+  }
+  function watchTheme() {
+    if (win.MutationObserver) {
+      var mo = new MutationObserver(function (list) {
+        for (var i = 0; i < list.length; i++) {
+          if (!/^data-weirdmode/.test(list[i].attributeName || "")) { rejudge(); return; }
+        }
+      });
+      mo.observe(root, { attributes: true });
+      if (doc.body) mo.observe(doc.body, { attributes: true });
+    }
+    var mq = win.matchMedia ? win.matchMedia("(prefers-color-scheme: dark)") : null;
+    if (mq) { if (mq.addEventListener) mq.addEventListener("change", rejudge); else if (mq.addListener) mq.addListener(rejudge); }
+    doc.addEventListener("transitionend", function (e) {
+      if ((e.target === root || e.target === doc.body) && /color/.test(e.propertyName || "")) rejudge();
+    });
+  }
+
+  // The reading panel: in Weird, behind, the elements data-panel names get the page's own
+  // background back, so text over a busy background stays readable. Everything goes through
+  // variables a site can set, and :where() keeps it at zero specificity, so any rule of the
+  // site's own wins. Padding is added only when the site sets --weirdmode-panel-padding, and
+  // then at the weight of html[data-weirdmode=weird] so it beats the element's own padding.
+  function panelColor() {
+    if (pageBg) return pageBg;
+    try { if (win.CSS && CSS.supports && CSS.supports("color", "Canvas")) return "Canvas"; } catch (e) {}
+    return "#fff";
+  }
+  function writePanel() {
+    if (!(ready && PANEL && mode === "weird" && LAYER === "behind")) {
+      if (panelEl && panelEl.parentNode) panelEl.parentNode.removeChild(panelEl);
+      panelEl = null;
+      return;
+    }
+    var pad = "";
+    try {
+      pad = win.getComputedStyle(root).getPropertyValue("--weirdmode-panel-padding");
+      if (!/\S/.test(pad)) { var first = doc.querySelector(PANEL); if (first) pad = win.getComputedStyle(first).getPropertyValue("--weirdmode-panel-padding"); }
+    } catch (e) {}
+    var css = ":where(html[data-weirdmode=weird]) :where(" + PANEL + "){" +
+      "background-color:var(--weirdmode-panel-bg," + panelColor() + ");" +
+      "border-radius:var(--weirdmode-panel-radius,14px);" +
+      "box-shadow:var(--weirdmode-panel-shadow,0 10px 36px rgba(0,0,0,.22),0 2px 8px rgba(0,0,0,.12))" +
+      "}" +
+      // Asked for by the site, so it must beat the element's own padding: a little more weight.
+      (/\S/.test(pad || "") ? "\nhtml[data-weirdmode=weird] :where(" + PANEL + "){padding:var(--weirdmode-panel-padding)}" : "");
+    if (!panelEl) {
+      panelEl = doc.createElement("style");
+      panelEl.id = "weirdmode-panel";
+      (doc.head || root).appendChild(panelEl);
+    }
+    if (panelEl.textContent !== css) panelEl.textContent = css;
+  }
+  // weirdmode.panel(selector): set or change the panel selector; null turns it off. A selector
+  // the browser cannot read changes nothing. Returns the selector now in use.
+  function panel(sel) {
+    if (sel === undefined) return PANEL;
+    if (sel === null || sel === "") PANEL = null;
+    else { var v = validSelector(sel); if (!v) return PANEL; PANEL = v; }
+    writePanel();
+    return PANEL;
+  }
+
+  // The one console line: a shader background was asked for and cannot be shown here.
+  var glNoted = false;
+  function noteGL(asked, shown) {
+    if (glNoted) return;
+    glNoted = true;
+    try {
+      if (win.console && console.info) console.info("weirdmode: asked for the WebGL background \"" + asked +
+        "\", but WebGL is not available here; " + (shown ? "showing \"" + shown + "\" instead." : "nothing changed."));
+    } catch (e) {}
+  }
 
   function startEngine() {
     if (eng || !ready) return;
@@ -2335,7 +2531,7 @@
       "margin:0!important;padding:0!important;border:0!important;display:block!important;" +
       "pointer-events:none!important;transform:none!important;visibility:visible!important;";
     if (LAYER === "over") {
-      css += "z-index:2147483646!important;" + (pageIsDark() ? OVER_DARK : OVER_LIGHT);
+      css += "z-index:2147483646!important;";
     } else {
       css += "z-index:-2147483647!important;opacity:1!important;";
       style = doc.createElement("style");
@@ -2347,7 +2543,7 @@
     canvas.id = "weirdmode-canvas";
     canvas.setAttribute("aria-hidden", "true");
     canvas.setAttribute("data-layer", LAYER);
-    canvas.style.cssText = css;
+    canvas.style.cssText = css + (LAYER === "over" ? (dark ? OVER_DARK : OVER_LIGHT) : "");
     root.appendChild(canvas);
     var ctx = canvas.getContext("2d", { alpha: false });
 
@@ -2482,6 +2678,9 @@
     size();
     cur = SEASON_WANT && SEASON_IDS.length ? makeTurn() : null;
     if (!cur) cur = make(idx);
+    // A shader background asked for in the address that cannot be drawn: say so, once.
+    if (urlBg && BY_ID[urlBg].kind === "gl" && !(cur && cur.turn) && (!cur || cur.id !== urlBg)) noteGL(urlBg, cur && cur.id);
+    urlBg = null;
     nextAt = nextDelay(cur);
     if (cur) cur.paint(ctx, 0, 1);
     win.addEventListener("resize", onResize);
@@ -2502,6 +2701,8 @@
       next: next,
       // Restart the wait for the next automatic change.
       rest: function () { elapsed = 0; nextAt = nextDelay(cur); },
+      // The over layer's blend follows the page's light/dark verdict.
+      setDark: function (d) { if (LAYER === "over") canvas.style.cssText = css + (d ? OVER_DARK : OVER_LIGHT); },
       stop: function () {
         if (raf) win.cancelAnimationFrame(raf);
         raf = 0; state = "stopped";
@@ -2549,9 +2750,10 @@
     ".wm-sw .wm-next{padding:0;width:30px}",
     ".wm-sw .wm-next[hidden]{display:none}",
     ".wm-sw svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}",
-    "@media (prefers-color-scheme: dark){.wm-sw{background:#1d1a2f;color:#fffdf6;border-color:#fffdf6}",
-    " .wm-sw button:hover{background:rgba(255,253,246,.14)}",
-    " .wm-sw button[aria-pressed=true]{background:#fffdf6;color:#1d1a2f}}",
+    // Dark pages (the page's own verdict, not the system setting): a dark pill.
+    ".wm-sw.wm-dark{background:#1d1a2f;color:#fffdf6;border-color:#fffdf6}",
+    ".wm-sw.wm-dark button:hover{background:rgba(255,253,246,.14)}",
+    ".wm-sw.wm-dark button[aria-pressed=true]{background:#fffdf6;color:#1d1a2f}",
     "@media (prefers-reduced-motion: no-preference){.wm-sw button{transition:background-color .15s}}"
   ].join("\n");
 
@@ -2568,6 +2770,7 @@
       v[1] + ":max(12px,env(safe-area-inset-" + v[1] + ",0px))!important;";
     var shadow = host.attachShadow ? host.attachShadow({ mode: "open" }) : host;
     var cls = host.attachShadow ? "" : "weirdmode-switch-fallback";
+    if (dark) cls += " wm-dark";
     var html = '<div class="wm-sw ' + cls + '" role="group" aria-label="Weird mode">' +
       '<button type="button" class="wm-normal" data-set="normal" aria-pressed="false">Normal</button>' +
       '<button type="button" class="wm-weird" data-set="weird" aria-pressed="false">Weird</button>' +
@@ -2585,7 +2788,7 @@
     b.weird.addEventListener("click", function () { set("weird"); });
     b.next.addEventListener("click", function () { next(); });
     root.appendChild(host);
-    sw = { host: host, b: b };
+    sw = { host: host, b: b, box: q(".wm-sw") };
   }
 
   function removeSwitch() {
@@ -2609,6 +2812,8 @@
     if (doc.querySelectorAll) {
       var btns = doc.querySelectorAll("[data-weirdmode-set]"), i;
       for (i = 0; i < btns.length; i++) btns[i].setAttribute("aria-pressed", String(btns[i].getAttribute("data-weirdmode-set") === mode));
+      var togs = doc.querySelectorAll("[data-weirdmode-toggle]");
+      for (i = 0; i < togs.length; i++) togs[i].setAttribute("aria-pressed", String(weird));
       var holds = doc.querySelectorAll("input[data-weirdmode-hold]");
       for (i = 0; i < holds.length; i++) holds[i].checked = holding;
     }
@@ -2626,7 +2831,9 @@
 
   function apply() {
     mark();
+    judge(); // before our sheets change anything, so the panel gets the page's color at once
     if (mode === "weird") startEngine(); else stopEngine();
+    writePanel();
     syncSwitch();
     if (mode === "weird" && ready) enterFeatures(); else leaveFeatures();
   }
@@ -2664,12 +2871,15 @@
   function show(id) {
     if (!BY_ID[id]) return null;
     if (!order) pickOrder();
+    var gl = BY_ID[id].kind === "gl";
     var i = order.indexOf(id);
     if (i < 0) {
-      if (BY_ID[id].kind === "gl" && !hasGL()) return null;
+      if (gl && !hasGL()) { noteGL(id, null); return null; }
       order.splice(idx + 1, 0, id); i = idx + 1;
     }
-    return goTo(i);
+    var got = goTo(i);
+    if (gl && got !== id) noteGL(id, got);
+    return got;
   }
   function hold(on) {
     on = !!on;
@@ -2939,7 +3149,8 @@
     hasWebGL: hasGL,
     rotate: rotate,
     taglines: taglines,
-    images: images
+    images: images,
+    panel: panel
   };
   Object.defineProperty(api, "state", { get: function () { return eng ? eng.state : mode === "weird" ? "waiting" : "normal"; } });
   Object.defineProperty(api, "frames", { get: function () { return eng ? eng.frames : 0; } });
@@ -2948,6 +3159,12 @@
   // The seasonal set taking turns right now ([] when data-seasonal is off or the month has none).
   Object.defineProperty(api, "season", { get: function () { return SEASON_IDS.slice(); } });
   Object.defineProperty(api, "rotating", { get: function () { return !!rotTimer; } });
+  // The page's light/dark verdict (data-theme forces it).
+  Object.defineProperty(api, "dark", { get: function () {
+    if (dark === null) return THEME ? THEME === "dark" : !!measure(pageIsDarkRaw);
+    return dark;
+  } });
+  Object.defineProperty(api, "panelSelector", { get: function () { return PANEL; } });
   win.weirdmode = api;
 
   // Page buttons and the hold checkbox.
@@ -2969,6 +3186,7 @@
   function go() {
     if (ready) return;
     ready = true;
+    watchTheme();
     apply();
   }
   fire("weirdmode:ready", { version: VERSION });

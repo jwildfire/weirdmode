@@ -36,6 +36,8 @@ All optional, as attributes on the script tag.
 | `data-switch` | `on`, `off` (no floating switch; use your own buttons, below), `weird-only` (switch shown only while Weird) | `on` |
 | `data-switch-position` | `bottom-right`, `bottom-left`, `top-right`, `top-left` | `bottom-right` |
 | `data-layer` | `behind`, `over` | `behind` |
+| `data-panel` | A CSS selector list, for example `main.post` or `article, .sidebar`. With the `behind` layer, in Weird, these elements get a reading panel: the page's own background color, rounded corners and a soft shadow. See [Text-heavy sites](#text-heavy-sites). | none |
+| `data-theme` | `light` or `dark`: tell weirdmode what the page is instead of letting it judge. See [Light and dark pages](#light-and-dark-pages). | judged |
 | `data-start` | `weird`: a first visit starts in Weird | Normal |
 | `data-pause` | A CSS selector. The animation holds while it matches (for example a game overlay that is open). | none |
 | `data-remember` | `off`: do not save anything (mode, background, hold) | saved |
@@ -62,9 +64,17 @@ Your own buttons, anywhere on the page:
 <label><input type="checkbox" data-weirdmode-hold> Stay on this one</label>
 ```
 
-`[data-weirdmode-set]` buttons get `aria-pressed` kept in step, and `[data-weirdmode-hold]` checkboxes get `checked`. Previous, Next and Shuffle turn Weird on first when it is off.
+Kept in step with the mode:
+- `[data-weirdmode-set]` buttons get `aria-pressed="true"` on the one for the current mode, `"false"` on the other.
+- `[data-weirdmode-toggle]` buttons get `aria-pressed="true"` in Weird and `"false"` in Normal.
+- `[data-weirdmode-hold]` checkboxes get `checked`.
 
-URL: `?weirdmode=weird` or `?weirdmode=normal` sets and saves the mode; `?weirdmode-bg=<id>` starts on one background; `?weirdmode-interval=<seconds>` changes the automatic interval (handy for testing).
+Previous, Next and Shuffle turn Weird on first when it is off.
+
+URL:
+- `?weirdmode=weird` or `?weirdmode=normal` shows that mode for this page view only. It does not change the visitor's saved choice, so a shared link never switches anyone's setting. Switching on the page afterwards saves as usual.
+- `?weirdmode-bg=<id>` starts on one background.
+- `?weirdmode-interval=<seconds>` changes the automatic interval (handy for testing).
 
 ## API
 
@@ -90,16 +100,26 @@ weirdmode.info("leaf-storm") // { id, name, kind, seasonal, months }
 weirdmode.rotate()          // change titles, taglines and pictures now
 weirdmode.taglines(el, ["One", "Two"])
 weirdmode.images.source("name", fn)
-weirdmode.version           // "0.4.0"
+weirdmode.panel("main.post") // set or change the reading panel; null turns it off; returns the selector in use
+weirdmode.panelSelector     // the selector in use, or null
+weirdmode.dark              // true when the page is judged (or set by data-theme) dark
+weirdmode.version           // "0.5.0"
 weirdmode.state             // "normal", "running", "still", "hidden" or "paused"
 
 document.addEventListener("weirdmode:change", e => e.detail.mode);
 document.addEventListener("weirdmode:background", e => e.detail.id);
 document.addEventListener("weirdmode:hold", e => e.detail.holding);
 document.addEventListener("weirdmode:rotate", e => e.detail.count);
+document.addEventListener("weirdmode:theme", e => e.detail.dark);
 ```
 
-CSS can hang off the attribute: `html[data-weirdmode="weird"] .panel { ... }`.
+`<html data-weirdmode="normal">` or `"weird"` is set in both modes as soon as the script runs, before the page paints when the script is in `<head>`. It is a supported hook: style anything off it, your own switch included.
+
+```css
+html[data-weirdmode="weird"] .panel { ... }
+html[data-weirdmode="weird"] .my-switch .weird { font-weight: 700; }
+html[data-weirdmode="normal"] .my-switch .normal { font-weight: 700; }
+```
 
 `preview` sizes the picture to the canvas's `width` and `height`, leaves no animation running, and hands the shared WebGL context back to the browser shortly after the last preview (unless Weird or thumbnails are running). Without WebGL it returns `false` for the shader backgrounds.
 
@@ -208,7 +228,7 @@ Titles, taglines and pictures all change on the same tick, every 12 seconds by d
 </ul>
 ```
 
-In Normal the list stays where it is, untouched. In Weird it moves into a rounded strip fixed to the bottom of the window and scrolls left in a seamless loop. The second copy that makes the loop is `aria-hidden` and cannot be focused. It pauses on hover and while anything in it has keyboard focus. The strip leaves room for the floating switch, and on screens narrower than 640 px it sits above it. The page gets the same room at its foot, so its last lines can scroll clear. Under reduced motion it is a still row that scrolls sideways by hand. In Normal the list goes back to its place.
+In Normal the list stays where it is, untouched. In Weird it moves into a rounded strip fixed to the bottom of the window and scrolls left in a seamless loop. The second copy that makes the loop is `aria-hidden` and cannot be focused. It pauses on hover and while anything in it has keyboard focus. The strip leaves room for the floating switch, and on screens narrower than 640 px it sits above it. The page gets the same room at its foot, so its last lines can scroll clear (a spacer after the content, or extra bottom padding on `body` when it is a grid or a flex row). The strip is dark on a dark page. Under reduced motion it is a still row that scrolls sideways by hand. In Normal the list goes back to its place.
 
 ### Content for one mode
 
@@ -232,6 +252,62 @@ Off by default. When it is on, in a month that has a seasonal set, a seasonal ba
 - `weirdmode.season`: the set taking turns now (empty when off or out of season).
 - For testing: `?weirdmode-season=<month 1-12>`, `?weirdmode-seasonal=<id>` (start on that one), `?weirdmode-seasonal-interval=<seconds>`, `?weirdmode-seasonal-only=1` (never go back to the main cycle).
 
+## Text-heavy sites
+
+With the `behind` layer, text that sits straight on `body` ends up over a moving picture. Blogs and articles have a lot of it. Two ways to keep it readable:
+
+- Give the text column a reading panel: `data-panel="main"` (or whatever wraps your text). In Weird it gets back the page's own background color, so the background runs around the column, not under the words. Nothing changes in Normal.
+- Or use `data-layer="over"`: the page stays as it is and the background is blended over it.
+
+```html
+<script src="https://jwildfire.github.io/weirdmode/weirdmode.js" data-panel="main.post, .site-header"></script>
+```
+
+The panel's color is read from the page itself (the background of `body`, else `html`) before Weird makes them transparent, and read again when the site changes its theme. Its look comes from variables you can set in your own CSS:
+
+| Variable | Default |
+|---|---|
+| `--weirdmode-panel-bg` | the page's own background color |
+| `--weirdmode-panel-radius` | `14px` |
+| `--weirdmode-panel-padding` | not set: the element keeps its own padding, so nothing moves |
+| `--weirdmode-panel-shadow` | a soft shadow |
+
+```css
+:root { --weirdmode-panel-padding: 1.5rem; --weirdmode-panel-radius: 8px; }
+```
+
+The panel rule is one injected `<style id="weirdmode-panel">` with zero specificity (`:where()`), so any rule of your own wins. The one exception is `--weirdmode-panel-padding`: when you set it, it is applied with the weight of `html[data-weirdmode="weird"]`, so it replaces the element's own padding. It exists only in Weird with the `behind` layer and is removed in Normal. `--weirdmode-panel-padding` is read when the panel is set up (entering Weird, a theme change, or `weirdmode.panel()`), so set it in your stylesheet rather than later from script.
+
+## Light and dark pages
+
+weirdmode judges whether the page is dark: the first mostly opaque background under the middle of the screen, then `body`, then `html`; if none is opaque, light body text means dark. That verdict picks the `over` layer's blend, and the look of the floating switch and the ticker (dark pill on a dark page). It follows the page, not the system setting: a light page on a computer set to dark mode keeps a light switch.
+
+It is judged again when the site changes its theme:
+- any attribute change on `<html>` or `<body>` (a class, `data-theme`, a `style`), except weirdmode's own `data-weirdmode` attributes;
+- a change of the system light/dark setting;
+- the end of a color transition on `html` or `body`.
+
+When the verdict changes, weirdmode updates the blend, the switch, the ticker and the panel color, and fires `weirdmode:theme` with `detail.dark`. In Weird with the `behind` layer, `html` and `body` are transparent, so weirdmode reads the page's colors with its own stylesheets switched off for that one moment; nothing is painted in between, so nothing flashes.
+
+`data-theme="dark"` (or `"light"`) on the script tag sets the verdict and stops the judging. `weirdmode.dark` reads it.
+
+### The sticker sheet on your own colors
+
+`weirdmode-sticker.css` is an optional companion stylesheet: cream cards, thick outlines and hard shadows in Weird. Its colors are `--wm-*` variables set on `html[data-weirdmode="weird"]`. To have it use your site's colors, and follow your light and dark themes, point them at your own variables in a stylesheet loaded after it:
+
+```css
+html[data-weirdmode="weird"] {
+  --wm-ink: var(--ink);           /* text and outlines */
+  --wm-paper: var(--page-bg);     /* cards and fields */
+  --wm-highlight: var(--accent);  /* buttons, table heads, marks */
+  --wm-wash: var(--accent-soft);  /* pale accent for highlighted blocks */
+  --wm-link: var(--link);         /* links inside cards */
+  --wm-pop: var(--accent);        /* badges */
+}
+```
+
+Because the values are `var()` references, they switch with your theme: when `<html data-theme="dark">` changes `--ink` and `--page-bg`, the cards follow. If your stylesheet loads before the sticker sheet, use a more specific selector, such as `html[data-weirdmode="weird"][data-theme]`.
+
 ## Storage
 
 `localStorage` keys `weirdmode.mode`, `weirdmode.bg` and `weirdmode.hold` only, both wrapped so private browsing cannot break the page. Loading the file twice is safe: the second copy does nothing.
@@ -241,7 +317,7 @@ Off by default. When it is on, in a month that has a seasonal set, a seasonal ba
 - No flashing: colors change smoothly, and no pixel swings between bright and dark faster than about twice a second.
 - `prefers-reduced-motion: reduce` shows a still picture instead of animation.
 - Pauses while the tab is hidden; renders at reduced resolution; phones are capped at 30 fps.
-- Without WebGL, only the canvas 2D backgrounds are used.
+- Without WebGL, only the canvas 2D backgrounds are used. If a shader background is asked for by name (`?weirdmode-bg=` or `weirdmode.show()`), one `console.info` line says what was asked for and what is shown instead; nothing else is ever written to the console.
 - Crossfades to the next background every 30 to 45 seconds, unless held.
 
 ## Limits
@@ -250,6 +326,7 @@ Off by default. When it is on, in a month that has a seasonal set, a seasonal ba
 - Reduced motion gives a still picture, by design, for the page background and the thumbnails.
 - Thumbnails are small and low frame rate on purpose; they are a picker, not a second background.
 - `over` tints images and videos too, and on pages with both very light and very dark areas the blend is chosen for the middle of the screen.
+- A panel selector that the browser cannot read is ignored: `data-panel` then does nothing, and `weirdmode.panel()` keeps the one it had.
 
 ## Checks
 
@@ -260,7 +337,7 @@ python3 -m http.server 4897 --bind 127.0.0.1
 node tools/check.mjs http://127.0.0.1:4897/
 ```
 
-If Playwright is installed somewhere else, set `WEIRDMODE_PLAYWRIGHT` to that `node_modules` folder. Screenshots go to `shots/`. `test/plain-site.html` is an ordinary page with no weirdmode on it; the checks add the script to it with `data-layer="over"`. `test/features.html` uses every page-feature attribute. The checks never contact Google Fonts: they answer those requests themselves with an empty stylesheet and only check whether a request was made.
+If Playwright is installed somewhere else, set `WEIRDMODE_PLAYWRIGHT` to that `node_modules` folder. Screenshots go to `shots/`. `test/plain-site.html` is an ordinary page with no weirdmode on it; the checks add the script to it with `data-layer="over"`. `test/features.html` uses every page-feature attribute. `test/blog-like.html` is a text-heavy page with its own light and dark themes and a reading panel. The checks never contact Google Fonts: they answer those requests themselves with an empty stylesheet and only check whether a request was made.
 
 ## Moving GameOn to weirdmode
 

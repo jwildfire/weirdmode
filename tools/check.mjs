@@ -823,6 +823,240 @@ try {
     report(st[0] === "quilt-cabin" && st[1] === "still" && !!q && changed(q, q2) === 0, "o. reduced motion: a seasonal background is one still frame", st.join(", "));
     await ctx2.close();
   }
+  // ---------------------------------------------------------------------------------------
+  // A text-heavy page, test/blog-like.html: an opaque page color on body, a light and a dark
+  // theme the site switches with an attribute on html, text straight on body, and
+  // data-panel="main.post". The script tag can be changed as the page is served.
+  // ---------------------------------------------------------------------------------------
+  const BLOG = BASE + "test/blog-like.html";
+  async function blogPage(ctx, tag, query = "") {
+    if (tag) {
+      await ctx.route(/\/test\/blog-like\.html/, async (route) => {
+        const res = await route.fetch();
+        const body = (await res.text()).replace('<script src="../weirdmode.js" data-panel="main.post"></script>', tag);
+        await route.fulfill({ response: res, body, headers: Object.assign({}, res.headers(), { "content-type": "text/html" }) });
+      });
+    }
+    const page = await ctx.newPage();
+    const errors = watchErrors(page);
+    const said = [];
+    page.on("console", (m) => said.push(m.type() + ": " + m.text()));
+    await page.addInitScript(() => { window.__theme = []; document.addEventListener("weirdmode:theme", (e) => window.__theme.push(e.detail.dark)); });
+    await page.goto(BLOG + query, { waitUntil: "load" });
+    await sleep(200);
+    return { page, errors, said };
+  }
+  const opaque = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c || ""); if (!m) return false; const p = m[1].split(/[\s,\/]+/).filter(Boolean).map(parseFloat); return p.length < 4 || p[3] === 1; };
+  const STYLE_PROPS = ["background-color", "color", "border-radius", "box-shadow", "padding-top", "padding-bottom", "padding-left", "margin-bottom", "display"];
+  const snapshot = (page) => page.evaluate((props) => ["html", "body", "main.post", "#p1", "#byline", ".masthead"].map((s) => {
+    const cs = getComputedStyle(document.querySelector(s));
+    return s + " " + props.map((p) => cs.getPropertyValue(p)).join(" | ");
+  }), STYLE_PROPS);
+  const blogState = (page) => page.evaluate(() => ({
+    mode: weirdmode.get(), dark: weirdmode.dark,
+    panel: getComputedStyle(document.getElementById("post")).backgroundColor,
+    radius: getComputedStyle(document.getElementById("post")).borderTopLeftRadius,
+    padding: getComputedStyle(document.getElementById("post")).paddingTop,
+    body: getComputedStyle(document.body).backgroundColor,
+    panelStyle: document.querySelectorAll("#weirdmode-panel").length,
+    behindStyle: document.querySelectorAll("#weirdmode-style").length,
+    toggle: document.getElementById("wm-toggle").getAttribute("aria-pressed"),
+    pill: document.getElementById("weirdmode-switch").shadowRoot.querySelector(".wm-sw").classList.contains("wm-dark"),
+    events: window.__theme.slice()
+  }));
+  const setTheme = (page, t) => page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), t);
+
+  // p: the reading panel and the site's own theme.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1000, height: 760 } });
+    const { page, errors, said } = await blogPage(ctx);
+    const snap0 = await snapshot(page);
+    const light = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    await setTheme(page, "dark");
+    await sleep(600);
+    const darkBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+    const n0 = await blogState(page);
+    report(n0.dark === true && n0.pill && n0.events.length === 1 && n0.events[0] === true, "p. Normal: the site's dark theme is seen; the switch follows; weirdmode:theme fires", JSON.stringify({ dark: n0.dark, pill: n0.pill, events: n0.events }));
+    await setTheme(page, "light");
+    await sleep(600);
+    const n1 = await blogState(page);
+    report(opaque(light) && opaque(darkBg) && light !== darkBg, "p. the test page has two opaque page colors", light + " / " + darkBg);
+    report(n1.dark === false && !n1.pill && n1.toggle === "false" && n1.panelStyle === 0, "p. Normal, light: verdict light, toggle aria-pressed=false, no panel style", JSON.stringify({ dark: n1.dark, toggle: n1.toggle, panel: n1.panelStyle }));
+
+    await page.click("#wm-toggle");
+    await sleep(600);
+    const w1 = await blogState(page);
+    report(w1.mode === "weird" && w1.toggle === "true", "p. the page's toggle turns Weird on and gets aria-pressed=true", w1.mode + ", " + w1.toggle);
+    report(w1.body === "rgba(0, 0, 0, 0)" && w1.behindStyle === 1, "p. Weird, behind: body is transparent", w1.body);
+    report(w1.panelStyle === 1 && opaque(w1.panel) && w1.panel === light && w1.radius === "14px", "p. Weird, light: the panel is opaque, in the page's own color, rounded", w1.panel + " vs " + light + ", radius " + w1.radius);
+    report(w1.padding === n1.padding, "p. the panel adds no padding unless the site asks", n1.padding + " -> " + w1.padding);
+    report(w1.dark === false && !w1.pill, "p. Weird, light: still judged light with body transparent");
+    await page.screenshot({ path: join(shots, "p-blog-weird-light-1000.png") });
+
+    await setTheme(page, "dark");
+    await sleep(700);
+    const w2 = await blogState(page);
+    report(w2.panel === darkBg && opaque(w2.panel), "p. Weird, site switched to dark: the panel takes the dark page color", w2.panel + " vs " + darkBg);
+    report(w2.dark === true && w2.pill && w2.events.length === 3 && w2.events[2] === true, "p. Weird: dark verdict, dark switch, weirdmode:theme fired", JSON.stringify({ dark: w2.dark, events: w2.events }));
+    await page.screenshot({ path: join(shots, "p-blog-weird-dark-1000.png") });
+    await page.setViewportSize({ width: 390, height: 760 });
+    await sleep(400);
+    await page.screenshot({ path: join(shots, "p-blog-weird-dark-390.png") });
+    await setTheme(page, "light");
+    await sleep(700);
+    const w3 = await blogState(page);
+    report(w3.panel === light && w3.dark === false && !w3.pill && w3.events.length === 4, "p. Weird, back to light: panel, verdict and switch follow", w3.panel + ", events " + w3.events.length);
+    await page.screenshot({ path: join(shots, "p-blog-weird-light-390.png") });
+    await page.setViewportSize({ width: 1000, height: 760 });
+
+    // The panel from script.
+    const api = await page.evaluate(() => {
+      const out = {};
+      try { out.bad = weirdmode.panel("main.post[[["); out.threw = false; } catch (e) { out.threw = true; }
+      out.badKeeps = document.querySelectorAll("#weirdmode-panel").length;
+      out.off = weirdmode.panel(null);
+      out.offStyle = document.querySelectorAll("#weirdmode-panel").length;
+      out.offBg = getComputedStyle(document.getElementById("post")).backgroundColor;
+      out.on = weirdmode.panel("#post, .byline");
+      out.getter = weirdmode.panelSelector;
+      out.byline = getComputedStyle(document.getElementById("byline")).backgroundColor;
+      document.documentElement.style.setProperty("--weirdmode-panel-padding", "30px");
+      weirdmode.panel("main.post");
+      out.pad = getComputedStyle(document.getElementById("post")).paddingTop;
+      document.documentElement.style.setProperty("--weirdmode-panel-bg", "rgb(255, 0, 0)");
+      out.varBg = getComputedStyle(document.getElementById("post")).backgroundColor;
+      document.documentElement.style.removeProperty("--weirdmode-panel-padding");
+      document.documentElement.style.removeProperty("--weirdmode-panel-bg");
+      if (!document.documentElement.getAttribute("style")) document.documentElement.removeAttribute("style");
+      weirdmode.panel("main.post");
+      return out;
+    });
+    report(!api.threw && api.bad === "main.post" && api.badKeeps === 1, "p. panel(an invalid selector) changes nothing and does not throw", JSON.stringify({ threw: api.threw, kept: api.bad }));
+    report(api.off === null && api.offStyle === 0 && api.offBg === "rgba(0, 0, 0, 0)", "p. panel(null) turns it off", api.offBg);
+    report(api.on === "#post, .byline" && api.getter === "#post, .byline" && api.byline === light, "p. panel(list) sets it; weirdmode.panelSelector reads it", api.getter + ", byline " + api.byline);
+    report(api.pad === "30px" && api.varBg === "rgb(255, 0, 0)", "p. a site can set --weirdmode-panel-padding and --weirdmode-panel-bg", api.pad + ", " + api.varBg);
+    await sleep(500);
+
+    // Back to Normal: computed styles as at load, nothing of ours left.
+    await page.click("#wm-toggle");
+    await sleep(700);
+    const n2 = await blogState(page);
+    const snap1 = await snapshot(page);
+    const diffs = snap0.filter((x, k) => x !== snap1[k]);
+    report(n2.mode === "normal" && n2.toggle === "false" && n2.panelStyle === 0 && n2.behindStyle === 0, "p. Normal again: toggle aria-pressed=false, no panel or behind style", JSON.stringify({ panel: n2.panelStyle, behind: n2.behindStyle }));
+    report(diffs.length === 0, "p. Normal again: computed styles of html, body, the post and its text as at load", diffs.join(" || ") + (diffs.length ? " (was " + snap0.filter((x, k) => x !== snap1[k]).join(" || ") + ")" : ""));
+    const injected = await page.evaluate(() => [...document.querySelectorAll("style")].filter((s) => /weirdmode/.test(s.id || "") || /weirdmode/.test(s.textContent)).length);
+    report(injected === 0, "p. Normal again: no injected style element", injected + " left");
+    report(said.length === 0, "p. nothing in the console", said.join(" | "));
+    report(errors.length === 0, "p. no console errors", errors.join(" | "));
+    await ctx.close();
+  }
+
+  // p2: data-theme forces the verdict; the system setting alone does not change it; the over
+  // layer's blend follows the page.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 900, height: 600 }, colorScheme: "dark" });
+    const a = await blogPage(ctx);
+    const s0 = await blogState(a.page);
+    report(s0.dark === false && !s0.pill, "p. system dark, light page: the switch stays light (it follows the page)", JSON.stringify({ dark: s0.dark, pill: s0.pill }));
+    await ctx.close();
+
+    const ctx2 = await browser.newContext({ viewport: { width: 900, height: 600 } });
+    const b = await blogPage(ctx2, '<script src="../weirdmode.js" data-panel="main.post" data-theme="dark"></script>');
+    const f = await blogState(b.page);
+    await setTheme(b.page, "dark");
+    await sleep(500);
+    const f2 = await blogState(b.page);
+    report(f.dark === true && f.pill && f2.events.length === 0, "p. data-theme=\"dark\" forces the verdict; no theme events", JSON.stringify({ dark: f.dark, pill: f.pill, events: f2.events }));
+    await ctx2.close();
+
+    const ctx3 = await browser.newContext({ viewport: { width: 900, height: 600 } });
+    const c = await blogPage(ctx3, '<script src="../weirdmode.js" data-layer="over" data-panel="main.post" data-remember="off"></script>', "?weirdmode=weird");
+    const blend0 = await c.page.evaluate(() => [getComputedStyle(document.getElementById("weirdmode-canvas")).mixBlendMode, document.querySelectorAll("#weirdmode-panel").length]);
+    await setTheme(c.page, "dark");
+    await sleep(700);
+    const blend1 = await c.page.evaluate(() => [getComputedStyle(document.getElementById("weirdmode-canvas")).mixBlendMode, weirdmode.dark, window.__theme.slice()]);
+    report(blend0[0] === "multiply" && blend1[0] === "screen" && blend1[1] === true && blend1[2].length === 1, "p. over layer: the blend follows the site's theme (multiply -> screen)", blend0[0] + " -> " + blend1[0]);
+    report(blend0[1] === 0, "p. over layer: no reading panel (behind only)");
+    report(c.errors.length === 0, "p. no console errors", c.errors.join(" | "));
+    await ctx3.close();
+  }
+
+  // q: ?weirdmode=weird applies to this page view only; the saved choice stays.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 900, height: 600 } });
+    const { page, errors } = await blogPage(ctx);
+    await page.evaluate(() => localStorage.setItem("weirdmode.mode", "normal"));
+    await page.goto(BLOG + "?weirdmode=weird", { waitUntil: "load" });
+    await sleep(300);
+    const r = await page.evaluate(() => [weirdmode.get(), localStorage.getItem("weirdmode.mode"), document.documentElement.getAttribute("data-weirdmode")]);
+    report(r[0] === "weird" && r[2] === "weird" && r[1] === "normal", "q. ?weirdmode=weird shows Weird but leaves the saved choice", JSON.stringify(r));
+    await page.goto(BLOG, { waitUntil: "load" });
+    await sleep(200);
+    const r2 = await page.evaluate(() => weirdmode.get());
+    report(r2 === "normal", "q. the next visit without it is back to the saved choice", r2);
+    await page.evaluate(() => weirdmode.set("weird"));
+    const r3 = await page.evaluate(() => localStorage.getItem("weirdmode.mode"));
+    report(r3 === "weird", "q. switching on the page still saves", r3);
+    report(errors.length === 0, "q. no console errors", errors.join(" | "));
+    await ctx.close();
+  }
+
+  // r: no WebGL: a shader background asked for by name gets one console.info line.
+  {
+    const NO_GL = () => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, o) { return /webgl/i.test(String(type)) ? null : get.call(this, type, o); };
+    };
+    const ctx = await browser.newContext({ viewport: { width: 900, height: 600 } });
+    await ctx.addInitScript(NO_GL);
+    const a = await blogPage(ctx, null, "?weirdmode=weird&weirdmode-bg=lava-lamp");
+    await sleep(300);
+    const shown = await a.page.evaluate(() => [weirdmode.current(), weirdmode.hasWebGL()]);
+    await a.page.evaluate(() => weirdmode.show("hex-disco"));
+    await sleep(200);
+    const infos = a.said.filter((x) => /^info: /.test(x));
+    report(!shown[1] && shown[0] && a.said.length === 1 && infos.length === 1 && /lava-lamp/.test(infos[0]) && infos[0].indexOf(shown[0]) >= 0,
+      "r. no WebGL, ?weirdmode-bg=lava-lamp: one console.info line naming what was asked and shown; none for a second ask", a.said.join(" | "));
+    const b = await blogPage(ctx, null, "?weirdmode=weird");
+    await sleep(200);
+    const got = await b.page.evaluate(() => weirdmode.show("lava-lamp"));
+    report(got === null && b.said.length === 1 && /lava-lamp/.test(b.said[0]) && /nothing changed/.test(b.said[0]), "r. no WebGL, show(\"lava-lamp\"): one line, nothing changed", b.said.join(" | "));
+    const c = await blogPage(ctx, null, "?weirdmode=weird&weirdmode-bg=matrix-rain");
+    await sleep(300);
+    report(c.said.length === 0, "r. no WebGL, a 2D background asked for: no console output", c.said.join(" | "));
+    report(a.errors.length + b.errors.length + c.errors.length === 0, "r. no console errors");
+    await ctx.close();
+  }
+
+  // s: the ticker leaves room at the foot of the page whatever the body's layout.
+  {
+    for (const [name, css] of [["block", ""], ["flex row", "body{display:flex}"], ["grid", "body{display:grid;grid-template-columns:1fr 160px}"],
+      ["flex column", "body{display:flex;flex-direction:column}"], ["body scrolls", "html,body{height:100%}body{overflow:auto}"]]) {
+      const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+      await ctx.route(/\/test\/features\.html/, async (route) => {
+        const res = await route.fetch();
+        const body = (await res.text()).replace("</title>", "</title>\n<style>main{padding-top:1500px!important}" + css + '</style>\n<script src="../weirdmode.js" data-remember="off"></script>');
+        await route.fulfill({ response: res, body, headers: Object.assign({}, res.headers(), { "content-type": "text/html" }) });
+      });
+      const page = await ctx.newPage();
+      await page.goto(FEATURES, { waitUntil: "load" });
+      await sleep(150);
+      const snap = await page.evaluate(() => { const cs = getComputedStyle(document.body); return [cs.paddingBottom, cs.height, document.documentElement.scrollHeight].join(); });
+      await page.evaluate(() => weirdmode.set("weird"));
+      await sleep(300);
+      const r = await page.evaluate(() => {
+        window.scrollTo(0, 1e6);
+        const p = [...document.querySelectorAll("main > p")].pop().getBoundingClientRect(), t = document.getElementById("weirdmode-ticker").getBoundingClientRect();
+        return [Math.round(p.bottom), Math.round(t.top)];
+      });
+      await page.evaluate(() => weirdmode.set("normal"));
+      await sleep(200);
+      const snap2 = await page.evaluate(() => { const cs = getComputedStyle(document.body); return [cs.paddingBottom, cs.height, document.documentElement.scrollHeight].join(); });
+      report(r[0] <= r[1] && snap === snap2, "s. ticker: the last line scrolls clear, body " + name + "; Normal puts it back", "text ends " + r[0] + ", strip at " + r[1] + "; " + snap + " -> " + snap2);
+      await ctx.close();
+    }
+  }
 } catch (e) {
   report(false, "check script crashed", e && e.stack ? e.stack.split("\n").slice(0, 3).join(" / ") : String(e));
 } finally {
