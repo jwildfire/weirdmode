@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>weirdmode</title>
-<script src="weirdmode.js?v=0.5.1" id="weirdmode-script" data-seasonal="on"></script>
+<script src="weirdmode.js?v=0.6.0" id="weirdmode-script" data-seasonal="on"></script>
 <style>
   :root { --bg: #f4f1ea; --card: rgba(255, 253, 246, .96); --ink: #1d1a2f; --soft: #57536b; --line: #d9d3c4; --accent: #3a5bd9; --code: #efeae0; --tile: #ebe6da;
     --rainbow: linear-gradient(90deg, #ff5f6d, #ffc371, #7dff6b, #3fd8ff, #b48cff); }
@@ -30,37 +30,21 @@
   button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   pre { margin: 8px 0; padding: 10px 12px; background: var(--code); border-radius: 10px; font: 13.5px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
 
-  /* The on/off switch */
+  /* The Normal | Weird buttons */
   .big { display: flex; gap: 4px; padding: 4px; max-width: 380px; border: 2px solid var(--ink); border-radius: 999px; }
   .big button { flex: 1; min-height: 54px; border: 0; border-radius: 999px; font-size: 20px; font-weight: 800; }
   .big button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
   .big button.weird[aria-pressed="true"] { background: var(--rainbow); color: #1d1a2f; }
   .big button[aria-pressed="false"]:hover { background: var(--code); }
-  #status { margin: 12px 0 0; font-weight: 700; min-height: 1.55em; }
 
-  /* Background chooser */
-  .tools { margin-top: 18px; }
-  .hold { display: flex; gap: 8px; align-items: center; margin: 10px 0 0; cursor: pointer; }
-  .hold input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
-  .hold-note { margin: 2px 0 0 28px; font-size: 14px; }
-  .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
-  .tile { position: relative; display: flex; flex-direction: column; width: 100%; padding: 0; overflow: hidden; text-align: left;
-    border: 2px solid var(--line); border-radius: 12px; background: var(--card); min-height: 0; }
-  .tile canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; background: var(--tile); }
-  .tile.plain canvas { background: hsl(var(--hue), 55%, 70%); }
-  .tile .name { padding: 5px 8px 6px; font-size: 13px; line-height: 1.25; font-weight: 600; }
-  .tile .badge { display: none; position: absolute; top: 6px; left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 800; }
-  .tile:hover { border-color: var(--soft); }
-  .tile[aria-current="true"] { border: 3px solid var(--accent); }
-  .tile[aria-current="true"] .badge { display: block; }
-  @media (prefers-color-scheme: dark) { .tile .badge { color: #15131f; } }
-  .more-note { margin: -4px 0 8px; font-size: 14px; }
   /* Header */
   .head { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; align-items: center; }
   .head .pic { grid-row: span 2; width: 88px; height: 88px; display: block; border-radius: 18px; }
   .head h1 { font-size: 40px; margin: 0; }
   .head .tagline { margin: 0; font-weight: 700; font-size: 17px; }
-  .head .intro { grid-column: 1 / -1; margin: 10px 0 0; }
+  .head .intro, .head .big, .head .install { grid-column: 1 / -1; }
+  .head .intro { margin: 10px 0 4px; }
+  .head .install { margin: 4px 0 0; }
   .found { grid-column: 1 / -1; margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--code); font-weight: 600; }
   html[data-weirdmode="weird"] .head h1 { font-size: 46px; }
   @media (max-width: 480px) {
@@ -71,91 +55,82 @@
     .head .tagline { font-size: 15px; }
   }
 
-  /* What else it does */
+  /* What it does, and the controls */
   .feats { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
   .feats li { min-width: 0; }
-  .feats code { font: 13.5px/1.45 ui-monospace, Menlo, Consolas, monospace; background: var(--code); padding: 1px 5px; border-radius: 6px; overflow-wrap: anywhere; }
-  .feats .ex { display: block; margin-top: 4px; }
+  .feats b { display: block; }
+  code { font: 13.5px/1.45 ui-monospace, Menlo, Consolas, monospace; background: var(--code); padding: 1px 5px; border-radius: 6px; overflow-wrap: anywhere; }
+  .levels { margin: 0; padding: 0; list-style: none; display: grid; gap: 14px; counter-reset: lv; }
+  .levels li { display: grid; grid-template-columns: 34px 1fr; gap: 2px 12px; align-items: start; min-width: 0; }
+  .levels li::before { counter-increment: lv; content: counter(lv); grid-row: span 3; width: 34px; height: 34px; border-radius: 50%;
+    display: grid; place-items: center; font-weight: 800; background: var(--rainbow); color: #1d1a2f; }
+  .levels p, .levels .row { margin: 0; min-width: 0; }
+  .levels .row { margin-top: 6px; }
   .facts { margin: 8px 0 0; padding-left: 20px; }
-  #reload { margin: 18px 0 0; padding: 10px 12px; border: 2px solid var(--ink); border-radius: 10px; font-weight: 700; }
+  #reload { margin: 0; padding: 10px 12px; border: 2px solid var(--ink); border-radius: 10px; font-weight: 700; }
 </style>
 </head>
 <body>
 <main>
   <header class="card head">
     <!-- The picture steps through the cat faces in demo/. If a page ever registers a picture
-         source named "ohm" (weirdmode.images.source("ohm", fn)), the picture uses that source
-         instead, from the moment it is registered. This page registers nothing. -->
+         source named "orange" or "ohm" (weirdmode.images.source(name, fn)), the picture uses
+         that source instead, from the moment it is registered. This page registers nothing. -->
     <img class="pic" src="demo/cat-happy.svg" width="88" height="88" alt="Orange the cat" data-weirdmode-tilt
       data-weirdmode-images="source:orange:hex, source:ohm, demo/cat-happy.svg, demo/cat-wink.svg, demo/cat-surprised.svg, demo/cat-sleepy.svg, demo/cat-love.svg, demo/cat-grumpy.svg, demo/cat-silly.svg">
     <h1 data-weirdmode-title=""><span data-weirdmode-title-accent>weird</span>mode</h1>
     <p class="tagline" data-weirdmode-taglines="Your website has been far too serious. We can help. | Now with one hundred percent more wobble. | The buttons still work. They just look happier. | Business in the front, party in the background. | Every page deserves a dance break. | Approved by nobody, enjoyed by everybody.">A Normal | Weird switch for your web pages.</p>
-    <p class="soft intro">Turn Weird on and animated backgrounds run behind the page: pick one below, or let them change by themselves. Titles, taglines and pictures join in, and Normal puts everything back.</p>
-    <p class="found" data-weirdmode-only="weird" hidden>You found Weird. This line is only here in Weird mode.</p>
-  </header>
-
-  <section class="card" aria-labelledby="try">
-    <h2 id="try">Try it</h2>
+    <p class="soft intro">One script line gives any page a Normal | Weird switch. Weird adds moving backgrounds and playful titles, taglines and pictures. Normal puts everything back exactly as it was.</p>
     <div class="big" role="group" aria-label="Weird mode">
       <button type="button" class="normal" data-weirdmode-set="normal" aria-pressed="true">Normal</button>
       <button type="button" class="weird" data-weirdmode-set="weird" aria-pressed="false">Weird</button>
     </div>
-    <p id="status" aria-live="polite"></p>
-
-    <div class="tools">
-      <div class="row" role="group" aria-label="Change background">
-        <button type="button" data-weirdmode-prev>Previous</button>
-        <button type="button" data-weirdmode-next>Next</button>
-        <button type="button" data-weirdmode-shuffle>Shuffle</button>
-      </div>
-      <label class="hold"><input type="checkbox" data-weirdmode-hold id="hold"> Stay on this one</label>
-      <p class="soft hold-note">Otherwise the background changes by itself about every half minute.</p>
+    <div class="install">
+      <pre id="line"></pre>
+      <div class="row"><button type="button" id="copy">Copy the line</button><span id="copied" class="soft" aria-live="polite"></span></div>
     </div>
+    <p class="found" data-weirdmode-only="weird" hidden>You found Weird. This line is only here in Weird mode.</p>
+  </header>
 
-    <p id="reload" hidden>Your browser kept an older copy of weirdmode.js. Reload the page to see the backgrounds.</p>
-    <div id="pickers">
-      <h3 id="cycle-h">Backgrounds</h3>
-      <ul class="grid" id="cycle" aria-labelledby="cycle-h"></ul>
-      <h3 id="more-h">More</h3>
-      <p class="soft more-note">Not in the automatic cycle. Pick one to show it.</p>
-      <ul class="grid" id="more" aria-labelledby="more-h"></ul>
-      <h3 id="seasonal-h">Seasonal</h3>
-      <p class="soft more-note">With <code>data-seasonal="on"</code>, these take turns with the cycle in their months.</p>
-      <ul class="grid" id="seasonal" aria-labelledby="seasonal-h"></ul>
-    </div>
-  </section>
-
-  <section class="card" aria-labelledby="else">
-    <h2 id="else">What else it does</h2>
-    <p class="soft">Each of these is opt-in, shows only in Weird, and is put back exactly in Normal.</p>
+  <section class="card" aria-labelledby="does">
+    <h2 id="does">What it does</h2>
+    <p class="soft">Everything below shows only in Weird and is put back exactly in Normal. This page uses each one, so turn Weird on and watch.</p>
     <ul class="feats">
-      <li>A title drawn in one of nineteen styles, changing every few seconds. A number pins one style.
-        <code class="ex">&lt;h1 data-weirdmode-title&gt;My site&lt;/h1&gt;</code></li>
-      <li>A second color for part of a title.
-        <code class="ex">&lt;span data-weirdmode-title-accent&gt;My&lt;/span&gt;</code></li>
-      <li>A line of text that rotates through your own taglines.
-        <code class="ex">&lt;p data-weirdmode-taglines="One | Two | Three"&gt;</code></li>
-      <li>A picture that steps through a list. Click it for the next one.
-        <code class="ex">&lt;img data-weirdmode-images="a.png, b.png" data-weirdmode-tilt&gt;</code></li>
-      <li>A list that becomes a scrolling strip at the foot of the window.
-        <code class="ex">&lt;ul data-weirdmode-ticker&gt;…&lt;/ul&gt;</code></li>
-      <li>Content for one mode only.
-        <code class="ex">&lt;p data-weirdmode-only="weird" hidden&gt;</code></li>
-      <li>Seasonal backgrounds, and how often things change, on the script tag.
-        <code class="ex">data-seasonal="on" data-rotate="8"</code></li>
+      <li><b>Backgrounds</b> Forty animated backgrounds run behind the page and change by themselves, plus seventeen for the seasons. On by default; <code>data-seasonal="on"</code> adds the seasonal ones.</li>
+      <li><b>Titles</b> A heading drawn in one of nineteen styles, changing every few seconds, like the name above. <code>&lt;h1 data-weirdmode-title&gt;</code>, with <code>data-weirdmode-title-accent</code> for a second color.</li>
+      <li><b>Taglines</b> A line that rotates through your own phrases, like the one under the name. <code>data-weirdmode-taglines="One | Two | Three"</code></li>
+      <li><b>Pictures</b> An image that steps through a list, like the cat. Click it for the next one. <code>data-weirdmode-images="a.png, b.png"</code></li>
+      <li><b>Ticker</b> A list that becomes a scrolling strip at the foot of the window, like the facts at the bottom of this page. <code>data-weirdmode-ticker</code></li>
+      <li><b>Content for one mode</b> Show something only in Weird, or only in Normal. <code>data-weirdmode-only="weird"</code></li>
+      <li><b>Reading panel</b> Keeps your text easy to read over a busy background. <code>data-panel="main"</code></li>
+      <li><b>Follows light and dark</b> Its switch and panels match your page's light or dark look by themselves. Nothing to set.</li>
     </ul>
   </section>
 
-  <section class="card" aria-labelledby="own">
-    <h2 id="own">On a site you run</h2>
-    <p>Add one line. A small switch appears in the corner and the choice is remembered.</p>
-    <pre id="line"></pre>
-    <div class="row"><button type="button" id="copy">Copy the line</button><span id="copied" class="soft" aria-live="polite"></span></div>
-    <p class="soft">Options go on the same tag, for example <code>data-switch-position="top-right"</code> or <code>data-layer="over"</code>. See the README.</p>
+  <section class="card" aria-labelledby="controls">
+    <h2 id="controls">Change what you see: the standard controls</h2>
+    <p>Every site that uses weirdmode gets the same controls, in three levels. Try them here.</p>
+    <p id="reload" hidden>Your browser kept an older copy of weirdmode.js. Reload the page to try the controls.</p>
+    <ol class="levels">
+      <li>
+        <p><b>The switch.</b> The small Normal | Weird switch in the corner. In Weird it also has a next button and a settings button.</p>
+        <div class="row"><button type="button" data-weirdmode-set="weird">Turn on Weird</button></div>
+      </li>
+      <li>
+        <p><b>The sidebar.</b> Settings opens a panel with a switch for each part this page uses: backgrounds, titles, taglines, pictures and the ticker. Turn off what you don't want and keep the rest.</p>
+        <div class="row"><button type="button" data-weirdmode-controls="sidebar">Open the sidebar</button></div>
+      </li>
+      <li>
+        <p><b>The full view.</b> "Choose exactly…" opens a gallery for each part, so you can pick the exact background, title style, tagline or picture. Rotate or Surprise me lets it change by itself again.</p>
+        <div class="row"><button type="button" data-weirdmode-controls="full">Open the full view</button></div>
+      </li>
+    </ol>
+    <h3>On your own site</h3>
+    <p>Your choices are remembered on each visitor's browser. To keep things simple, cap the controls on the script tag: <code>data-controls="switch"</code> shows only the switch, <code>data-controls="sidebar"</code> stops at the sidebar. Any button with <code>data-weirdmode-controls="sidebar"</code> or <code>"full"</code> opens them from your page. The README lists every option.</p>
   </section>
 
   <footer class="card soft">
-    <p>One file, no dependencies. <a href="https://github.com/jwildfire/weirdmode">Source</a>.</p>
+    <p>One file, no dependencies. <a href="https://github.com/jwildfire/weirdmode">Source and README</a>. Test pages: <a href="test/controls.html">controls</a>, <a href="test/features.html">features</a>, <a href="test/blog-like.html">blog</a>, <a href="test/plain-site.html">plain site</a>.</p>
     <ul class="facts" data-weirdmode-ticker aria-label="About weirdmode">
       <li>One file, no dependencies, no build step</li>
       <li>Normal puts every page back exactly as it was</li>
@@ -175,76 +150,9 @@
       navigator.clipboard.writeText(t).then(function () { out.textContent = "Copied."; }, function () { out.textContent = "Select the line and copy it."; });
     } else { out.textContent = "Select the line and copy it."; }
   });
-
-  var wm = window.weirdmode, status = document.getElementById("status");
-  if (!wm) { status.textContent = "weirdmode.js did not load."; return; }
-
-  // The script tag asks for a version (weirdmode.js?v=...). A browser that kept an older copy
-  // gets one sentence asking to reload, not a grid of tiles that cannot draw.
-  function parts(v) { return String(v || "0").split(".").map(function (x) { return parseInt(x, 10) || 0; }); }
-  function older(a, b) {
-    a = parts(a); b = parts(b);
-    for (var i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0);
-    return false;
-  }
-  var tag = document.getElementById("weirdmode-script");
-  var want = (/[?&]v=([0-9.]+)/.exec(tag ? tag.getAttribute("src") : "") || [])[1] || "0";
-  if (older(wm.version, want) || typeof wm.thumbnails !== "function" || typeof wm.show !== "function") {
-    document.getElementById("pickers").hidden = true;
-    document.getElementById("reload").hidden = false;
-    status.textContent = "";
-    return;
-  }
-
-  // Tiles: the cycle first, then the rest.
-  var tiles = {};
-  var seasonal = wm.seasonal || [];
-  var rest = wm.backgrounds.filter(function (id) { return wm.picks.indexOf(id) < 0 && seasonal.indexOf(id) < 0; });
-  function addTile(list, id, n) {
-    var li = document.createElement("li");
-    var b = document.createElement("button");
-    b.type = "button"; b.className = "tile"; b.setAttribute("data-id", id);
-    b.style.setProperty("--hue", String((n * 47) % 360));
-    var c = document.createElement("canvas");
-    c.width = 160; c.height = 100;
-    c.setAttribute("aria-hidden", "true");
-    var name = document.createElement("span");
-    name.className = "name"; name.textContent = wm.names[id];
-    var badge = document.createElement("span");
-    badge.className = "badge"; badge.textContent = "Showing";
-    b.appendChild(c); b.appendChild(name); b.appendChild(badge);
-    b.addEventListener("click", function () {
-      if (!wm.show(id)) status.textContent = wm.names[id] + " needs WebGL, which this browser does not offer.";
-    });
-    li.appendChild(b);
-    list.appendChild(li);
-    tiles[id] = b;
-  }
-  var n = 0;
-  wm.picks.forEach(function (id) { addTile(document.getElementById("cycle"), id, n++); });
-  rest.forEach(function (id) { addTile(document.getElementById("more"), id, n++); });
-  seasonal.forEach(function (id) { addTile(document.getElementById("seasonal"), id, n++); });
-
-  // Every tile on screen shows its background running. The library draws only tiles in
-  // view, a few per frame, and shows stills under reduced motion.
-  var items = Object.keys(tiles).map(function (id) { return { canvas: tiles[id].querySelector("canvas"), id: id }; });
-  window.demoTiles = wm.thumbnails(items, {
-    ondraw: function (canvas) { canvas.parentNode.setAttribute("data-drawn", "yes"); },
-    onfail: function (canvas) { canvas.parentNode.setAttribute("data-drawn", "no"); canvas.parentNode.classList.add("plain"); }
-  });
-
-  // One status line and one marked tile, always true.
-  function sync() {
-    var id = wm.get() === "weird" ? wm.current() : null;
-    Object.keys(tiles).forEach(function (k) {
-      if (k === id) tiles[k].setAttribute("aria-current", "true"); else tiles[k].removeAttribute("aria-current");
-    });
-    if (wm.get() !== "weird") status.textContent = "Weird is off. Pick a background to turn it on.";
-    else status.textContent = id ? "Showing: " + wm.names[id] : "Weird is on.";
-  }
-  document.addEventListener("weirdmode:background", sync);
-  document.addEventListener("weirdmode:change", sync);
-  sync();
+  // A browser that kept an older copy of weirdmode.js has no standard controls: say so.
+  var wm = window.weirdmode;
+  if (!wm || !wm.controls) document.getElementById("reload").hidden = false;
 })();
 </script>
 </body>

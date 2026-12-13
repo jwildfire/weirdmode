@@ -1,4 +1,4 @@
-/*! weirdmode 0.5.1 | https://github.com/jwildfire/weirdmode */
+/*! weirdmode 0.6.0 | https://github.com/jwildfire/weirdmode */
 /* Weird mode for any web page: a Normal | Weird switch, and in Weird a set of animated
  * backgrounds (forty in all, thirty in the cycle, plus seventeen seasonal ones), and page
  * features you opt into by attribute. One file, no dependencies, no build step.
@@ -18,7 +18,12 @@
  *   data-rotate="<seconds>"            titles, taglines and pictures change every N seconds (default 12)
  *   data-fonts="off"                   no Google Fonts request; titles use system fonts
  *   data-seasonal="on"                 seasonal backgrounds take turns in their months (default off)
+ *   data-controls="switch|sidebar|full" the most the standard controls offer (default full)
  *
+ * Standard controls, three levels: 1 the switch; 2 a sidebar (in Weird, the switch's settings
+ * button) with Previous, Next, Shuffle and an on/off switch per part; 3 a full view with a
+ * gallery per part to choose exactly. Parts: backgrounds, seasonal, titles, taglines, pictures,
+ * ticker. Turning a part off puts it back as in Normal while the rest stays Weird.
  * API: window.weirdmode.get() set("normal"|"weird") toggle() next() prev() shuffle() show(id)
  *      hold(true|false) preview(canvas, id) current()
  *      thumbnails([{canvas, id}, ...], {fps, maxSize, fit, budget, ondraw, onfail})
@@ -30,10 +35,16 @@
  *      .version .state .frames .layer
  *      .seasonal (ids) .season (the set taking turns now) info(id) -> {id, name, kind, seasonal, months}
  *      rotate() taglines(el, [lines]) images.source(name, fn) images.next(img) .rotating
- *      next, prev, shuffle and show turn Weird on when it is off.
+ *      controls.open("sidebar"|"full") controls.close() controls.level controls.max
+ *      parts.get(name) parts.set(name, on) parts.all() parts.used()
+ *      pin(part, value|null) pins(): backgrounds an id (shows and holds it), titles a style
+ *        number 1-19 (every title), taglines a line's text, pictures a list entry or "source:name".
+ *      next, prev, shuffle, show and controls.open turn Weird on when it is off.
  * Events on document: "weirdmode:change" (detail.mode), "weirdmode:background" (detail.id, .name),
  *      "weirdmode:hold" (detail.holding), "weirdmode:rotate" (detail.count, .title),
- *      "weirdmode:theme" (detail.dark), "weirdmode:ready" (detail.version).
+ *      "weirdmode:theme" (detail.dark), "weirdmode:ready" (detail.version),
+ *      "weirdmode:parts" (detail.part, .on), "weirdmode:controls" (detail.level),
+ *      "weirdmode:pin" (detail.part, .value).
  * Attribute: <html data-weirdmode="normal|weird">, set in both modes as soon as the script runs.
  * Page features, active in Weird only, put back exactly in Normal:
  *   [data-weirdmode-title="" | "1".."19"]  a title style (empty rotates); child [data-weirdmode-title-accent]
@@ -42,10 +53,12 @@
  *   [data-weirdmode-ticker]                 a scrolling strip at the bottom of the window
  *   [data-weirdmode-only="weird|normal"]    shown in that mode only
  * Page buttons: [data-weirdmode-set="normal|weird"] [data-weirdmode-toggle] (both get aria-pressed)
- *               [data-weirdmode-next] [data-weirdmode-prev] [data-weirdmode-shuffle]; checkbox [data-weirdmode-hold].
+ *               [data-weirdmode-next] [data-weirdmode-prev] [data-weirdmode-shuffle]; checkbox [data-weirdmode-hold];
+ *               [data-weirdmode-controls="sidebar|full|close"] (gets aria-expanded).
  * Reading panel variables: --weirdmode-panel-bg, --weirdmode-panel-radius, --weirdmode-panel-padding,
  *               --weirdmode-panel-shadow.
- * Saved: localStorage "weirdmode.mode", "weirdmode.bg" and "weirdmode.hold".
+ * Saved: localStorage "weirdmode.mode", "weirdmode.bg", "weirdmode.hold", "weirdmode.parts"
+ *      (the parts turned off) and "weirdmode.pins" (titles, taglines, pictures).
  * URL: ?weirdmode=weird|normal (this page view only; not saved), ?weirdmode-bg=<id>,
  *      ?weirdmode-interval=<seconds>, ?weirdmode-rotate=<seconds>, ?weirdmode-season=<month 1-12>,
  *      ?weirdmode-seasonal=<id>, ?weirdmode-seasonal-interval=<seconds>, ?weirdmode-seasonal-only=1.
@@ -1789,7 +1802,7 @@
   // ---------------------------------------------------------------------------------------
   // Options, from the script tag that loaded this file
   // ---------------------------------------------------------------------------------------
-  var VERSION = "0.5.1";
+  var VERSION = "0.6.0";
   var root = doc.documentElement;
   var me = doc.currentScript;
   if (!me) {
@@ -1844,6 +1857,21 @@
   var INTERVAL = parseFloat((/[?&]weirdmode-interval=([0-9.]+)/.exec(search) || [])[1] || opt("data-interval") || "");
   INTERVAL = INTERVAL >= 1 ? INTERVAL : 0;
   var holding = load(HOLD_KEY) === "1";
+
+  // Parts of Weird a reader turned off, and choices pinned in the full view.
+  var PARTS_KEY = "weirdmode.parts", PINS_KEY = "weirdmode.pins";
+  var PART_NAMES = ["backgrounds", "seasonal", "titles", "taglines", "pictures", "ticker"];
+  var OFF = {}, PINS = {};
+  (function () {
+    var off = null, p = null;
+    try { off = JSON.parse(load(PARTS_KEY) || "null"); p = JSON.parse(load(PINS_KEY) || "null"); } catch (e) {}
+    if (off && off.length) for (var i = 0; i < off.length; i++) if (PART_NAMES.indexOf(off[i]) >= 0) OFF[off[i]] = true;
+    if (p && typeof p === "object") {
+      if (parseInt(p.titles, 10) >= 1) PINS.titles = parseInt(p.titles, 10);
+      if (typeof p.taglines === "string") PINS.taglines = p.taglines;
+      if (typeof p.pictures === "string") PINS.pictures = p.pictures;
+    }
+  })();
 
   function param(name) {
     var m = new RegExp("[?&]" + name + "=([^&#]*)").exec(search);
@@ -2000,14 +2028,15 @@
 
   // Titles.
   function titleFor(el) {
-    var pin = parseInt(el.getAttribute("data-weirdmode-title"), 10);
+    var pin = PINS.titles <= NSTYLES ? PINS.titles : parseInt(el.getAttribute("data-weirdmode-title"), 10);
     return pin >= 1 && pin <= NSTYLES ? pin : titleStyle;
   }
   function drawTitles() {
+    if (OFF.titles) return;
     qsa("[data-weirdmode-title]").forEach(function (el) { el.setAttribute("data-weirdmode-style", String(titleFor(el))); });
   }
   function clearTitles() {
-    qsa("[data-weirdmode-style]").forEach(function (el) { el.removeAttribute("data-weirdmode-style"); });
+    qsa("[data-weirdmode-title][data-weirdmode-style]").forEach(function (el) { el.removeAttribute("data-weirdmode-style"); });
   }
 
   // Taglines. The element's own nodes are kept aside and put back unchanged in Normal.
@@ -2022,8 +2051,9 @@
     });
   }
   function showTag(r, step) {
-    if (!r.list.length || !inPage(r.el)) return;
-    if (r.i < 0) r.i = (Math.random() * r.list.length) | 0; else r.i = (r.i + step) % r.list.length;
+    if (OFF.taglines || !r.list.length || !inPage(r.el)) return;
+    var p = PINS.taglines != null ? r.list.indexOf(PINS.taglines) : -1;
+    if (p >= 0) r.i = p; else if (r.i < 0) r.i = (Math.random() * r.list.length) | 0; else r.i = (r.i + step) % r.list.length;
     if (!r.nodes) r.nodes = toArray(r.el.childNodes);
     r.el.textContent = r.list[r.i];
   }
@@ -2105,19 +2135,26 @@
     return { index: r.si, seed: (Math.random() * 2147483647) | 0, kind: (r.kinds && r.kinds[name]) || "",
       size: Math.min(size, 512), width: cap(b.width), height: cap(b.height), element: r.el };
   }
+  // A pinned picture: an entry of this element's list, or one of its sources.
+  function imgPin(r) { var p = PINS.pictures; return p != null && r.list.indexOf(p) >= 0 ? p : null; }
+  function imgPinSource(r) {
+    var p = PINS.pictures, n = p != null && p.indexOf("source:") === 0 ? p.slice(7) : null;
+    return n && r.sources.indexOf(n) >= 0 && typeof SOURCES[n] === "function" ? n : null;
+  }
   function stepImg(r) {
-    if (!featuresOn || !inPage(r.el)) return;
+    if (!featuresOn || OFF.pictures || !inPage(r.el)) return;
     var token = ++r.token, tries = 0;
-    var name = liveSource(r);
+    var fixed = imgPin(r), name = fixed ? null : (imgPinSource(r) || liveSource(r));
     if (name !== r.using) { r.using = name; r.si = -1; }
-    var count = name ? 6 : r.list.length;
+    var count = fixed ? 1 : name ? 6 : r.list.length;
     if (!count) return;
     claim(r);
     function attempt() {
       if (token !== r.token || !featuresOn) return;
       if (tries++ >= count) return;
       var got;
-      if (name) {
+      if (fixed) got = fixed;
+      else if (name) {
         r.si++;
         try { got = SOURCES[name](r.si, imgRequest(r, name)); } catch (e) { got = null; }
       } else {
@@ -2172,7 +2209,7 @@
   // page; in Normal it goes back there and the strip is removed.
   var tick = null; // { el, mark, strip, track, copy, style }
   function mountTicker() {
-    if (tick) return;
+    if (tick || OFF.ticker) return;
     var el = doc.querySelector("[data-weirdmode-ticker]");
     if (!el || !el.parentNode || !el.children.length) return;
     var still = prefersReduced();
@@ -2254,9 +2291,11 @@
 
   // The shared timer.
   function rotating() {
-    if (TAGS.some(function (r) { return r.list.length > 1 && inPage(r.el); })) return true;
-    if (IMGS.some(function (r) { return inPage(r.el) && (r.list.length > 1 || liveSource(r)); })) return true;
-    return qsa("[data-weirdmode-title]").some(function (el) { return titleFor(el) === titleStyle; });
+    if (!OFF.taglines && TAGS.some(function (r) {
+      return r.list.length > 1 && inPage(r.el) && !(PINS.taglines != null && r.list.indexOf(PINS.taglines) >= 0);
+    })) return true;
+    if (!OFF.pictures && IMGS.some(function (r) { return inPage(r.el) && !imgPin(r) && (r.list.length > 1 || liveSource(r)); })) return true;
+    return !OFF.titles && PINS.titles == null && qsa("[data-weirdmode-title]").some(function (el) { return titleFor(el) === titleStyle; });
   }
   function syncTimer() {
     var want = featuresOn && !prefersReduced() && rotating();
@@ -2269,7 +2308,7 @@
     titleStyle = 1 + (titleStyle % NSTYLES);
     drawTitles();
     TAGS.forEach(function (r) { showTag(r, 1); });
-    IMGS.forEach(function (r) { stepImg(r); });
+    IMGS.forEach(function (r) { if (!imgPin(r)) stepImg(r); });
     rotCount++;
     fire("weirdmode:rotate", { count: rotCount, title: titleStyle });
     return true;
@@ -2433,6 +2472,7 @@
     if (eng) eng.setDark(dark);
     if (sw) setClass(sw.box, "wm-dark", dark);
     if (tick) setClass(tick.strip, "wm-dark", dark);
+    if (ctl) setClass(ctl.box, "wm-dark", dark);
     if (!first) fire("weirdmode:theme", { dark: dark });
   }
   // A change at once when there has not been one in the last quarter second (MutationObserver
@@ -2472,7 +2512,7 @@
     return "#fff";
   }
   function writePanel() {
-    if (!(ready && PANEL && mode === "weird" && LAYER === "behind")) {
+    if (!(ready && PANEL && mode === "weird" && LAYER === "behind" && !OFF.backgrounds)) {
       if (panelEl && panelEl.parentNode) panelEl.parentNode.removeChild(panelEl);
       panelEl = null;
       return;
@@ -2518,7 +2558,7 @@
   }
 
   function startEngine() {
-    if (eng || !ready) return;
+    if (eng || !ready || OFF.backgrounds) return;
     if (!order) pickOrder();
     var mqReduce = win.matchMedia ? win.matchMedia("(prefers-reduced-motion: reduce)") : null;
     var phone = (win.matchMedia && win.matchMedia("(pointer: coarse)").matches) || win.innerWidth < 768;
@@ -2606,7 +2646,7 @@
     }
     // The automatic change: a seasonal turn after each main one, when the layer is on.
     function auto() {
-      if (SEASON_IDS.length && (SEASON_ONLY || !cur.turn)) {
+      if (SEASON_IDS.length && !OFF.seasonal && (SEASON_ONLY || !cur.turn)) {
         if (old) { old.dispose(); old = null; fade = 1; }
         return swapTo(makeTurn(), FADE);
       }
@@ -2677,7 +2717,7 @@
     }
 
     size();
-    cur = SEASON_WANT && SEASON_IDS.length ? makeTurn() : null;
+    cur = SEASON_WANT && SEASON_IDS.length && !OFF.seasonal ? makeTurn() : null;
     if (!cur) cur = make(idx);
     // A shader background asked for in the address that cannot be drawn: say so, once.
     if (urlBg && BY_ID[urlBg].kind === "gl" && !(cur && cur.turn) && (!cur || cur.id !== urlBg)) noteGL(urlBg, cur && cur.id);
@@ -2738,6 +2778,8 @@
   // it and its styles cannot reach the page.
   // ---------------------------------------------------------------------------------------
   var ICON_NEXT = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5l9 7-9 7zM18 5v14"/></svg>';
+  var ICON_SET = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h9M19 7h1M4 17h3M13 17h7"/>' +
+    '<circle cx="16" cy="7" r="2.5"/><circle cx="10" cy="17" r="2.5"/></svg>';
   var SWITCH_CSS = [
     ":host{all:initial}",
     ".wm-sw{display:inline-flex;align-items:center;gap:2px;padding:3px;border:2px solid #1d1a2f;border-radius:999px;background:#fffdf6;color:#1d1a2f;",
@@ -2748,8 +2790,8 @@
     ".wm-sw button:focus-visible{outline:2px solid #3f7dff;outline-offset:1px}",
     ".wm-sw button[aria-pressed=true]{background:#1d1a2f;color:#fffdf6}",
     ".wm-sw button.wm-weird[aria-pressed=true]{background:linear-gradient(90deg,#ff5f6d,#ffc371,#7dff6b,#3fd8ff,#b48cff);color:#1d1a2f}",
-    ".wm-sw .wm-next{padding:0;width:30px}",
-    ".wm-sw .wm-next[hidden]{display:none}",
+    ".wm-sw .wm-next,.wm-sw .wm-set{padding:0;width:30px}",
+    ".wm-sw .wm-next[hidden],.wm-sw .wm-set[hidden]{display:none}",
     ".wm-sw svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}",
     // Dark pages (the page's own verdict, not the system setting): a dark pill.
     ".wm-sw.wm-dark{background:#1d1a2f;color:#fffdf6;border-color:#fffdf6}",
@@ -2776,6 +2818,7 @@
       '<button type="button" class="wm-normal" data-set="normal" aria-pressed="false">Normal</button>' +
       '<button type="button" class="wm-weird" data-set="weird" aria-pressed="false">Weird</button>' +
       '<button type="button" class="wm-next" aria-label="Next background" title="Next background">' + ICON_NEXT + '</button>' +
+      '<button type="button" class="wm-set" aria-label="Weird mode settings" title="Weird mode settings" aria-expanded="false" hidden>' + ICON_SET + '</button>' +
       '</div>';
     if (host.attachShadow) {
       shadow.innerHTML = "<style>" + SWITCH_CSS + "</style>" + html;
@@ -2784,10 +2827,11 @@
       shadow.innerHTML = "<style>" + SWITCH_CSS.replace(/:host\{all:initial\}/, "").replace(/\.wm-sw/g, "#weirdmode-switch .wm-sw") + "</style>" + html;
     }
     var q = function (s) { return shadow.querySelector(s); };
-    var b = { normal: q(".wm-normal"), weird: q(".wm-weird"), next: q(".wm-next") };
+    var b = { normal: q(".wm-normal"), weird: q(".wm-weird"), next: q(".wm-next"), set: q(".wm-set") };
     b.normal.addEventListener("click", function () { set("normal"); });
     b.weird.addEventListener("click", function () { set("weird"); });
     b.next.addEventListener("click", function () { next(); });
+    b.set.addEventListener("click", function () { if (ctlLevel === "switch") openControls("sidebar", b.set); else closeControls(); });
     root.appendChild(host);
     sw = { host: host, b: b, box: q(".wm-sw") };
   }
@@ -2809,6 +2853,8 @@
       sw.b.next.hidden = !weird;
       var c = eng && eng.cur;
       sw.b.next.title = c ? "Next background (now: " + c.name + ")" : "Next background";
+      sw.b.set.hidden = !weird || MAX === "switch";
+      sw.b.set.setAttribute("aria-expanded", String(ctlLevel !== "switch"));
     }
     if (doc.querySelectorAll) {
       var btns = doc.querySelectorAll("[data-weirdmode-set]"), i;
@@ -2817,8 +2863,418 @@
       for (i = 0; i < togs.length; i++) togs[i].setAttribute("aria-pressed", String(weird));
       var holds = doc.querySelectorAll("input[data-weirdmode-hold]");
       for (i = 0; i < holds.length; i++) holds[i].checked = holding;
+      var cbs = doc.querySelectorAll("[data-weirdmode-controls]");
+      for (i = 0; i < cbs.length; i++) {
+        var lv = cbs[i].getAttribute("data-weirdmode-controls");
+        if (lv === "sidebar" || lv === "full") cbs[i].setAttribute("aria-expanded", String(ctlLevel === lv));
+      }
+    }
+    syncControls();
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // Parts and pins. Each part of Weird can be turned off by itself; off puts it back exactly
+  // as in Normal while the rest stays Weird. Titles, taglines and pictures can be pinned to one
+  // choice; a background is "pinned" by showing it and holding it.
+  // ---------------------------------------------------------------------------------------
+  var PART_LABEL = { backgrounds: "Backgrounds", seasonal: "Seasonal backgrounds", titles: "Titles",
+    taglines: "Taglines", pictures: "Pictures", ticker: "Ticker" };
+  // Seasonal counts as on only where it takes turns: data-seasonal="on" and a set this month.
+  function partOn(n) { return PART_NAMES.indexOf(n) >= 0 && !OFF[n] && (n !== "seasonal" || SEASON_IDS.length > 0); }
+  // The parts this page uses, in a fixed order.
+  function partsUsed() {
+    scanTags(); scanImgs();
+    return PART_NAMES.filter(function (n) {
+      if (n === "seasonal") return SEASON_IDS.length > 0;
+      if (n === "titles") return !!doc.querySelector("[data-weirdmode-title]");
+      if (n === "taglines") return TAGS.some(function (r) { return r.list.length && inPage(r.el); });
+      if (n === "pictures") return IMGS.some(function (r) { return inPage(r.el); });
+      if (n === "ticker") return !!(tick || doc.querySelector("[data-weirdmode-ticker]"));
+      return true;
+    });
+  }
+  function applyPart(n) {
+    if (mode !== "weird" || !ready) return;
+    if (n === "backgrounds") {
+      if (OFF.backgrounds) stopEngine(); else startEngine();
+      writePanel();
+    } else if (n === "seasonal") {
+      if (OFF.seasonal && eng && eng.cur && eng.cur.turn) eng.next();
+    } else if (featuresOn) {
+      if (n === "titles") { if (OFF.titles) clearTitles(); else drawTitles(); }
+      else if (n === "taglines") { scanTags(); TAGS.forEach(function (r) { if (OFF.taglines) restoreTag(r); else showTag(r, 1); }); }
+      else if (n === "pictures") { scanImgs(); IMGS.forEach(function (r) { if (OFF.pictures) releaseImg(r); else stepImg(r); }); }
+      else if (n === "ticker") { if (OFF.ticker) unmountTicker(); else mountTicker(); }
+      syncTimer();
     }
   }
+  function setPart(n, on) {
+    if (PART_NAMES.indexOf(n) < 0) return null;
+    on = !!on;
+    if (!OFF[n] === on) return partOn(n);
+    if (on) delete OFF[n]; else OFF[n] = true;
+    save(PARTS_KEY, JSON.stringify(Object.keys(OFF)));
+    applyPart(n);
+    syncSwitch();
+    fire("weirdmode:parts", { part: n, on: partOn(n) });
+    return partOn(n);
+  }
+  function pins() {
+    return { backgrounds: holding ? current() : null, titles: PINS.titles == null ? null : PINS.titles,
+      taglines: PINS.taglines == null ? null : PINS.taglines, pictures: PINS.pictures == null ? null : PINS.pictures };
+  }
+  // pin(part, value): choose one exactly; null goes back to changing by itself. A value turns
+  // its part on. Returns the value now pinned (null when none, or when the value was not valid).
+  function pin(part, v) {
+    var none = v === null || v === undefined || v === "";
+    if (part === "backgrounds") {
+      if (none) hold(false);
+      else { if (!show(String(v))) return null; hold(true); }
+      v = none ? null : current();
+    } else {
+      if (part === "titles") {
+        v = none ? null : parseInt(v, 10);
+        if (v !== null && !(v >= 1 && v <= NSTYLES)) return null;
+      } else if (part === "taglines" || part === "pictures") v = none ? null : String(v);
+      else return null;
+      if (v === null) delete PINS[part]; else { PINS[part] = v; setPart(part, true); }
+      save(PINS_KEY, JSON.stringify(PINS));
+      if (featuresOn) {
+        if (part === "titles") drawTitles();
+        else if (part === "taglines") { scanTags(); TAGS.forEach(function (r) { showTag(r, 0); }); }
+        else { scanImgs(); IMGS.forEach(function (r) { if (imgPin(r) || imgPinSource(r)) stepImg(r); }); }
+        syncTimer();
+      }
+    }
+    syncControls();
+    fire("weirdmode:pin", { part: part, value: v });
+    return v;
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // The standard controls. Level 1 is the switch above. Level 2, the sidebar: a drawer at the
+  // right edge (a sheet at the bottom on narrow windows), not modal, with an on/off switch per
+  // part. Level 3, the full view: a dialog with a gallery per part. Both live in one shadow
+  // root, exist only while open, and only in Weird. data-controls caps the level.
+  // ---------------------------------------------------------------------------------------
+  var MAX = opt("data-controls");
+  if (MAX !== "switch" && MAX !== "sidebar") MAX = "full";
+  var RANK = { "switch": 0, sidebar: 1, full: 2 };
+  var ctlLevel = "switch", ctl = null; // { host, root, box, side, back, full, opener, thumbs }
+  var ICON_X = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  var ICON_MORE = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg>';
+  var MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+  var CTL_CSS = [
+    ":host{all:initial}",
+    ".wm-c{font:500 14px/1.35 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#1d1a2f;-webkit-text-size-adjust:100%}",
+    ".wm-c *{box-sizing:border-box}",
+    ".wm-c [hidden]{display:none!important}",
+    ".wm-c .wm-side,.wm-c .wm-full{position:fixed;background:#fffdf6;color:#1d1a2f;border:2px solid #1d1a2f;box-shadow:0 10px 40px rgba(0,0,0,.35);overscroll-behavior:contain}",
+    ".wm-c .wm-side{top:12px;right:12px;bottom:12px;width:320px;max-width:calc(100% - 24px);overflow:auto;border-radius:18px;padding:12px 16px 18px}",
+    ".wm-c .wm-back{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(12,10,24,.55)}",
+    ".wm-c .wm-full{top:4vh;left:16px;right:16px;max-width:1040px;max-height:92vh;margin:0 auto;display:flex;flex-direction:column;border-radius:20px;overflow:hidden}",
+    ".wm-c .wm-body{overflow:auto;padding:4px 18px 22px;flex:1 1 auto;min-height:0}",
+    "@media (max-width:599px){.wm-c .wm-side{top:auto;left:0;right:0;bottom:0;width:auto;max-width:none;max-height:72vh;border-radius:18px 18px 0 0;",
+    " border-bottom:0;padding-bottom:max(18px,env(safe-area-inset-bottom,0px))}",
+    " .wm-c .wm-full{top:0;left:0;right:0;bottom:0;max-height:none;border:0;border-radius:0}}",
+    ".wm-c .wm-side:focus,.wm-c .wm-full:focus{outline:none}",
+    ".wm-c .wm-head{display:flex;align-items:center;gap:8px;padding:2px 0 8px}",
+    ".wm-c .wm-full>.wm-head{padding:10px 14px;border-bottom:2px solid rgba(29,26,47,.15)}",
+    ".wm-c h2{flex:1;margin:0;font:800 18px/1.2 inherit;font-family:inherit}",
+    ".wm-c h3{margin:16px 0 6px;font:800 12px/1.2 inherit;font-family:inherit;text-transform:uppercase;letter-spacing:.06em;opacity:.75}",
+    ".wm-c h4{margin:14px 0 6px;font:700 14px/1.2 inherit;font-family:inherit}",
+    ".wm-c p{margin:8px 0}",
+    ".wm-c button{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;min-width:40px;",
+    " padding:0 12px;border-radius:12px;font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}",
+    ".wm-c button:hover{background:rgba(29,26,47,.08)}",
+    ".wm-c button:focus-visible{outline:3px solid #3f7dff;outline-offset:2px}",
+    ".wm-c svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}",
+    ".wm-c .wm-x{padding:0}",
+    ".wm-c .wm-btn{border:2px solid currentColor;font-weight:700}",
+    ".wm-c .wm-wide{width:100%;margin-top:14px}",
+    ".wm-c .wm-row{display:flex;gap:6px}",
+    ".wm-c .wm-row button{flex:1;padding:0 6px}",
+    ".wm-c .wm-seg{display:flex;gap:2px;padding:3px;border:2px solid currentColor;border-radius:999px}",
+    ".wm-c .wm-seg button{flex:1;border-radius:999px;font-weight:700;min-height:36px}",
+    ".wm-c .wm-seg button[aria-pressed=true]{background:#1d1a2f;color:#fffdf6}",
+    ".wm-c .wm-seg .wm-w[aria-pressed=true]{background:linear-gradient(90deg,#ff5f6d,#ffc371,#7dff6b,#3fd8ff,#b48cff);color:#1d1a2f}",
+    ".wm-c .wm-now{font-weight:700;overflow-wrap:anywhere}",
+    ".wm-c .wm-tg{display:flex;width:100%;justify-content:space-between;padding:0 2px;font-weight:600}",
+    ".wm-c .wm-knob{position:relative;flex:none;width:42px;height:24px;border-radius:999px;background:#bdb8ad}",
+    ".wm-c .wm-knob::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.4)}",
+    ".wm-c [aria-checked=true] .wm-knob{background:#1f8f4e}",
+    ".wm-c [aria-checked=true] .wm-knob::after{left:21px}",
+    ".wm-c .wm-sh{display:flex;align-items:center;gap:8px;margin-top:10px;border-top:2px solid rgba(29,26,47,.12);padding-top:8px}",
+    ".wm-c .wm-sh .wm-dis{flex:1;justify-content:flex-start;margin:0;padding:0 8px;font:800 16px/1.2 inherit;font-family:inherit;text-transform:none;letter-spacing:0;opacity:1}",
+    ".wm-c .wm-sh .wm-tg{width:auto}",
+    ".wm-c .wm-sec:first-child>.wm-sh{border-top:0;margin-top:4px}",
+    ".wm-c .wm-dis[aria-expanded=true] svg{transform:rotate(90deg)}",
+    ".wm-c .wm-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}",
+    ".wm-c .wm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin:8px 0}",
+    ".wm-c .wm-tile{flex-direction:column;align-items:stretch;justify-content:flex-start;gap:4px;padding:4px;border:2px solid transparent;text-align:left;font-size:13px;font-weight:600}",
+    ".wm-c .wm-tile canvas,.wm-c .wm-tile img,.wm-c .wm-face{display:block;width:100%;aspect-ratio:16/10;border-radius:8px;background:#d9d4c7;object-fit:contain}",
+    ".wm-c .wm-face{display:flex;align-items:center;justify-content:center;padding:6px;text-align:center;font-weight:800;font-size:17px;" +
+      "background:linear-gradient(135deg,#ff5f6d,#ffc371,#7dff6b,#3fd8ff,#b48cff);color:#1d1a2f}",
+    ".wm-c .wm-tile small{opacity:.75;font-weight:500}",
+    ".wm-c .wm-tile[aria-current=true]{border-color:currentColor}",
+    ".wm-c .wm-tile[aria-pressed=true],.wm-c .wm-line[aria-pressed=true]{border-color:#3f7dff;box-shadow:0 0 0 2px #3f7dff}",
+    ".wm-c .wm-tt .wm-face{background:linear-gradient(135deg,#2d2747,#5b4a8a);color:#fffdf6;font-size:22px;font-weight:400;white-space:nowrap;overflow:hidden}",
+    ".wm-c .wm-lines{display:flex;flex-direction:column;gap:6px;margin:8px 0}",
+    ".wm-c .wm-line{justify-content:flex-start;text-align:left;border:2px solid rgba(29,26,47,.2);padding:8px 12px}",
+    ".wm-c.wm-dark .wm-side,.wm-c.wm-dark .wm-full{background:#1d1a2f;color:#fffdf6;border-color:#fffdf6}",
+    ".wm-c.wm-dark button:hover{background:rgba(255,253,246,.14)}",
+    ".wm-c.wm-dark .wm-seg button[aria-pressed=true]{background:#fffdf6;color:#1d1a2f}",
+    ".wm-c.wm-dark .wm-knob{background:#5d5874}",
+    ".wm-c.wm-dark .wm-sh,.wm-c.wm-dark .wm-full>.wm-head{border-color:rgba(255,253,246,.2)}",
+    ".wm-c.wm-dark .wm-line{border-color:rgba(255,253,246,.25)}",
+    ".wm-c.wm-dark .wm-tile canvas,.wm-c.wm-dark .wm-tile img{background:#37324d}",
+    "@keyframes weirdmode-in{from{transform:translateX(24px);opacity:0}}",
+    "@keyframes weirdmode-up{from{transform:translateY(24px);opacity:0}}",
+    "@media (prefers-reduced-motion: no-preference){.wm-c .wm-side{animation:weirdmode-in .18s ease-out}.wm-c .wm-full{animation:weirdmode-up .18s ease-out}" +
+      ".wm-c .wm-knob::after{transition:left .15s}}",
+    "@media (prefers-reduced-motion: no-preference) and (max-width:599px){.wm-c .wm-side{animation-name:weirdmode-up}}"
+  ].join("\n");
+
+  function esc(x) { return String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function deepActive() {
+    var a = doc.activeElement;
+    while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
+    return a;
+  }
+  // An on/off switch. The header ones keep their name for screen readers only.
+  function tg(attr, label, quiet) {
+    return '<button type="button" class="wm-tg" role="switch" aria-checked="false" ' + attr + '><span' +
+      (quiet ? ' class="wm-vh"' : "") + ">" + label + '</span><span class="wm-knob" aria-hidden="true"></span></button>';
+  }
+  function partTg(n, quiet) { return tg('data-part="' + n + '"', PART_LABEL[n], quiet); }
+
+  function sideHtml() {
+    var used = partsUsed();
+    return '<div class="wm-head"><h2 id="wm-side-h">Weird mode</h2>' +
+      '<button type="button" class="wm-x" data-act="close" aria-label="Close settings">' + ICON_X + "</button></div>" +
+      '<div class="wm-seg" role="group" aria-label="Mode"><button type="button" data-act="normal" aria-pressed="false">Normal</button>' +
+      '<button type="button" class="wm-w" data-act="weird" aria-pressed="false">Weird</button></div>' +
+      '<p class="wm-now" aria-live="polite"></p>' +
+      '<div class="wm-row"><button type="button" class="wm-btn" data-act="prev">Previous</button>' +
+      '<button type="button" class="wm-btn" data-act="next">Next</button><button type="button" class="wm-btn" data-act="shuffle">Shuffle</button></div>' +
+      "<h3>Parts</h3>" + used.map(function (n) { return partTg(n); }).join("") +
+      "<h3>Behavior</h3>" + tg("data-auto", "Change by itself") +
+      (MAX === "full" ? '<button type="button" class="wm-btn wm-wide" data-act="full">Choose exactly…</button>' : "");
+  }
+  function section(n, body, open, extra) {
+    var head = body ?
+      '<button type="button" class="wm-dis" data-act="sec" data-sec="' + n + '" aria-expanded="' + !!open + '" aria-controls="wm-s-' + n + '">' +
+        ICON_MORE + PART_LABEL[n] + "</button>" :
+      '<h3 class="wm-dis">' + PART_LABEL[n] + "</h3>";
+    return '<section class="wm-sec"><div class="wm-sh">' + head + partTg(n, true) + "</div>" +
+      (body ? '<div class="wm-sb" id="wm-s-' + n + '"' + (open ? "" : " hidden") + ">" + (extra || "") + body + "</div>" : "") + "</section>";
+  }
+  function bgTile(d) {
+    var m = d.months && d.months.length ? " <small>" + d.months.map(function (x) { return MONTHS[x - 1]; }).join(", ") + "</small>" : "";
+    return '<button type="button" class="wm-tile" data-act="bg" data-id="' + d.id + '" aria-pressed="false">' +
+      '<canvas aria-hidden="true"></canvas><span>' + esc(d.name) + m + "</span></button>";
+  }
+  function fullHtml() {
+    var used = partsUsed(), out = [];
+    var main = PICKS.concat(LIST.filter(function (d) { return !d.seasonal && PICKS.indexOf(d.id) < 0; }).map(function (d) { return d.id; }));
+    out.push(section("backgrounds",
+      '<div class="wm-grid"><button type="button" class="wm-tile" data-act="bg" data-id="" aria-pressed="false">' +
+        '<span class="wm-face">?</span><span>Surprise me</span></button>' +
+        main.map(function (id) { return BY_ID[id] ? bgTile(BY_ID[id]) : ""; }).join("") + "</div>" +
+      '<div class="wm-sh"><h4 class="wm-dis">Seasonal</h4>' + (used.indexOf("seasonal") >= 0 ? partTg("seasonal", true) : "") + "</div>" +
+      "<p><small>" + (SEASON_IDS.length ? "These take turns in their months." : "Shown only when you choose one here.") + "</small></p>" +
+      '<div class="wm-grid">' + SEASONAL.map(bgTile).join("") + "</div>", true));
+    if (used.indexOf("titles") >= 0) {
+      var t0 = doc.querySelector("[data-weirdmode-title]"), text = t0 ? String(t0.textContent).replace(/\s+/g, " ").replace(/^ | $/g, "") : "";
+      text = esc((text || "Weird").slice(0, 28));
+      var tiles = ['<button type="button" class="wm-tile" data-act="title" data-v="" aria-pressed="false"><span class="wm-face">Aa</span><span>Rotate</span></button>'];
+      TITLE_STYLES.forEach(function (s, i) {
+        var css = 'font-family:"' + s[0] + '",' + s[1] + ";color:" + s[2] + ";-webkit-text-stroke:" + s[3] + ";text-shadow:" + s[4] +
+          ";paint-order:stroke fill;" + (s[6] || "");
+        tiles.push('<button type="button" class="wm-tile wm-tt" data-act="title" data-v="' + (i + 1) + '" aria-pressed="false">' +
+          '<span class="wm-face" style="' + esc(css) + '">' + text + "</span><span>Style " + (i + 1) + "</span></button>");
+      });
+      out.push(section("titles", '<div class="wm-grid">' + tiles.join("") + "</div>"));
+    }
+    if (used.indexOf("taglines") >= 0) {
+      var tags = TAGS.filter(function (r) { return r.list.length && inPage(r.el); });
+      out.push(section("taglines", tags.map(function (r, k) {
+        return (tags.length > 1 ? "<h4>Tagline " + (k + 1) + "</h4>" : "") + '<div class="wm-lines">' +
+          '<button type="button" class="wm-line" data-act="tag" data-v="" aria-pressed="false">Rotate</button>' +
+          r.list.map(function (x) { return '<button type="button" class="wm-line" data-act="tag" data-v="' + esc(x) + '" aria-pressed="false">' + esc(x) + "</button>"; }).join("") +
+          "</div>";
+      }).join("")));
+    }
+    if (used.indexOf("pictures") >= 0) {
+      var ims = IMGS.filter(function (r) { return inPage(r.el); });
+      out.push(section("pictures", ims.map(function (r, k) {
+        return (ims.length > 1 ? "<h4>Picture " + (k + 1) + "</h4>" : "") + '<div class="wm-grid">' +
+          '<button type="button" class="wm-tile" data-act="pic" data-v="" aria-pressed="false"><span class="wm-face">?</span><span>Rotate</span></button>' +
+          r.sources.map(function (n) {
+            return '<button type="button" class="wm-tile" data-act="pic" data-v="source:' + esc(n) + '" aria-pressed="false">' +
+              '<span class="wm-face">From a script</span><span>' + esc(n) + "</span></button>";
+          }).join("") +
+          r.list.map(function (x) {
+            return '<button type="button" class="wm-tile" data-act="pic" data-v="' + esc(x) + '" aria-pressed="false">' +
+              '<img alt="" src="' + esc(x) + '"><span>' + esc(x.split("/").pop()) + "</span></button>";
+          }).join("") + "</div>";
+      }).join("")));
+    }
+    if (used.indexOf("ticker") >= 0) out.push(section("ticker", ""));
+    return '<div class="wm-head"><button type="button" class="wm-btn" data-act="back">Back</button>' +
+      '<h2 id="wm-full-h">Choose exactly</h2>' +
+      '<button type="button" class="wm-x" data-act="close" aria-label="Close">' + ICON_X + "</button></div>" +
+      '<div class="wm-body">' + out.join("") + "</div>";
+  }
+
+  function buildControls() {
+    if (ctl) return;
+    var host = doc.createElement("weirdmode-controls");
+    host.id = "weirdmode-controls";
+    host.style.cssText = "all:initial!important;position:fixed!important;z-index:2147483647!important;display:block!important;top:0!important;" +
+      "left:0!important;width:0!important;height:0!important;margin:0!important;padding:0!important;border:0!important;transform:none!important;";
+    var shadow = host.attachShadow ? host.attachShadow({ mode: "open" }) : host;
+    var css = host.attachShadow ? CTL_CSS : CTL_CSS.replace(/:host\{all:initial\}/, "").replace(/\.wm-c(?![\w-])/g, "#weirdmode-controls .wm-c");
+    shadow.innerHTML = "<style>" + css + '</style><div class="wm-c' + (dark ? " wm-dark" : "") + '">' +
+      '<div class="wm-side" role="dialog" aria-labelledby="wm-side-h" tabindex="-1" hidden></div><div class="wm-back" hidden></div>' +
+      '<div class="wm-full" role="dialog" aria-modal="true" aria-labelledby="wm-full-h" tabindex="-1" hidden></div></div>';
+    var q = function (s) { return shadow.querySelector(s); };
+    ctl = { host: host, root: shadow, box: q(".wm-c"), side: q(".wm-side"), back: q(".wm-back"), full: q(".wm-full"), opener: null, thumbs: null };
+    ctl.box.addEventListener("click", onCtlClick);
+    ctl.box.addEventListener("keydown", onCtlKey);
+    root.appendChild(host);
+  }
+  function focusables() {
+    return toArray(ctl.full.querySelectorAll("button")).filter(function (b) { return b.getClientRects().length > 0; });
+  }
+  function onCtlKey(e) {
+    if (e.key === "Escape" || e.key === "Esc") { e.preventDefault(); e.stopPropagation(); closeControls(); return; }
+    if (e.key !== "Tab" || ctlLevel !== "full") return;
+    var f = focusables();
+    if (!f.length) return;
+    var i = f.indexOf(ctl.root.activeElement || doc.activeElement);
+    if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && (i < 0 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+  }
+  // While the full view is open, focus that wanders onto the page comes back.
+  function onFocusIn(e) { if (ctl && ctlLevel === "full" && e.target !== ctl.host) ctl.full.focus(); }
+  function onCtlClick(e) {
+    if (e.target === ctl.back) { closeControls(); return; }
+    var b = e.target && e.target.closest ? e.target.closest("button") : null;
+    if (!b) return;
+    var a = b.getAttribute("data-act"), v = b.getAttribute("data-v"), p = b.getAttribute("data-part");
+    if (p) { setPart(p, b.getAttribute("aria-checked") !== "true"); return; }
+    if (b.hasAttribute("data-auto")) { hold(!holding); return; }
+    if (a === "close") closeControls();
+    else if (a === "back") openControls("sidebar");
+    else if (a === "full") openControls("full");
+    else if (a === "normal" || a === "weird") set(a);
+    else if (a === "next") next();
+    else if (a === "prev") prev();
+    else if (a === "shuffle") shuffle();
+    else if (a === "sec") {
+      var body = ctl.root.querySelector("#wm-s-" + b.getAttribute("data-sec")), open = b.getAttribute("aria-expanded") !== "true";
+      b.setAttribute("aria-expanded", String(open));
+      if (body) body.hidden = !open;
+      if (b.getAttribute("data-sec") === "backgrounds") { if (open) startThumbs(); else stopThumbs(); }
+    } else if (a === "bg") { v = b.getAttribute("data-id"); if (!v) setPart("backgrounds", true); pin("backgrounds", v); }
+    else if (a === "title" || a === "tag" || a === "pic") {
+      var part = a === "title" ? "titles" : a === "tag" ? "taglines" : "pictures";
+      if (!v) setPart(part, true);
+      pin(part, v);
+    }
+  }
+  function startThumbs() {
+    if (!ctl || ctl.thumbs || ctlLevel !== "full") return;
+    var sec = ctl.root.querySelector("#wm-s-backgrounds");
+    if (!sec || sec.hidden) return;
+    ctl.thumbs = thumbnails(toArray(sec.querySelectorAll("canvas")).map(function (c) {
+      return { canvas: c, id: c.parentNode.getAttribute("data-id") };
+    }), { maxSize: 240, onfail: function (c) { c.parentNode.hidden = true; } });
+  }
+  function stopThumbs() { if (ctl && ctl.thumbs) { ctl.thumbs.stop(); ctl.thumbs = null; } }
+  // The page behind the full view does not scroll.
+  function lockScroll(on) {
+    var st = doc.getElementById("weirdmode-lock");
+    if (on && !st) {
+      st = doc.createElement("style");
+      st.id = "weirdmode-lock";
+      st.textContent = "html,html>body{overflow:hidden!important}";
+      (doc.head || root).appendChild(st);
+    } else if (!on && st && st.parentNode) st.parentNode.removeChild(st);
+  }
+
+  function openControls(lv, opener) {
+    if ((lv !== "sidebar" && lv !== "full") || RANK[lv] > RANK[MAX] || !ready) return ctlLevel;
+    if (mode !== "weird") set("weird");
+    if (mode !== "weird" || lv === ctlLevel) return ctlLevel;
+    var was = ctlLevel;
+    if (!ctl) { buildControls(); ctl.opener = opener || deepActive(); }
+    ctlLevel = lv;
+    if (lv === "sidebar") {
+      stopThumbs(); lockScroll(false);
+      doc.removeEventListener("focusin", onFocusIn, true);
+      ctl.full.hidden = ctl.back.hidden = true;
+      ctl.full.innerHTML = "";
+      ctl.side.innerHTML = sideHtml();
+      ctl.side.hidden = false;
+    } else {
+      ctl.side.hidden = true;
+      ctl.full.innerHTML = fullHtml();
+      ctl.full.hidden = ctl.back.hidden = false;
+      toArray(ctl.full.querySelectorAll("img")).forEach(function (im) {
+        im.addEventListener("error", function () { im.parentNode.hidden = true; });
+      });
+      lockScroll(true);
+      doc.addEventListener("focusin", onFocusIn, true);
+    }
+    syncSwitch();
+    if (lv === "full") { startThumbs(); ctl.full.focus(); }
+    else (was === "full" && ctl.side.querySelector("[data-act=full]") || ctl.side).focus();
+    fire("weirdmode:controls", { level: ctlLevel });
+    return ctlLevel;
+  }
+  function closeControls() {
+    if (!ctl) return ctlLevel;
+    var c = ctl, op = c.opener;
+    stopThumbs();
+    lockScroll(false);
+    doc.removeEventListener("focusin", onFocusIn, true);
+    ctl = null;
+    ctlLevel = "switch";
+    if (c.host.parentNode) c.host.parentNode.removeChild(c.host);
+    syncSwitch();
+    // Focus goes back where it came from; if that is gone or hidden, to the switch.
+    try { if (op && op.isConnected !== false && op.getClientRects().length) op.focus(); } catch (e) {}
+    if (sw && deepActive() !== op) sw.b[mode === "weird" ? "weird" : "normal"].focus();
+    fire("weirdmode:controls", { level: ctlLevel });
+    return ctlLevel;
+  }
+  function syncControls() {
+    if (!ctl) return;
+    var R = ctl.root, weird = mode === "weird", c = current();
+    var pv = { title: PINS.titles == null ? "" : String(PINS.titles), tag: PINS.taglines == null ? "" : PINS.taglines,
+      pic: PINS.pictures == null ? "" : PINS.pictures };
+    function each(sel, fn) { var l = R.querySelectorAll(sel); for (var j = 0; j < l.length; j++) fn(l[j]); }
+    each("[data-act=normal]", function (b) { b.setAttribute("aria-pressed", String(!weird)); });
+    each("[data-act=weird]", function (b) { b.setAttribute("aria-pressed", String(weird)); });
+    each("[data-part]", function (b) { b.setAttribute("aria-checked", String(partOn(b.getAttribute("data-part")))); });
+    each("[data-auto]", function (b) { b.setAttribute("aria-checked", String(!holding)); });
+    each(".wm-now", function (p) {
+      var t = eng && eng.cur ? eng.cur.name : OFF.backgrounds ? "the page's own background" : "…";
+      if (p.textContent !== "Showing: " + t) p.textContent = "Showing: " + t;
+    });
+    each("[data-act=bg]", function (b) {
+      var id = b.getAttribute("data-id");
+      if (!id) { b.setAttribute("aria-pressed", String(!holding)); return; }
+      setAttr(b, "aria-current", id === c ? "true" : null);
+      b.setAttribute("aria-pressed", String(holding && id === c));
+    });
+    each("[data-act=title],[data-act=tag],[data-act=pic]", function (b) {
+      b.setAttribute("aria-pressed", String(b.getAttribute("data-v") === pv[b.getAttribute("data-act")]));
+    });
+  }
+
 
   // ---------------------------------------------------------------------------------------
   // Public API
@@ -2836,6 +3292,7 @@
     if (mode === "weird") startEngine(); else stopEngine();
     writePanel();
     syncSwitch();
+    if (mode !== "weird") closeControls();
     if (mode === "weird" && ready) enterFeatures(); else leaveFeatures();
   }
 
@@ -2859,6 +3316,7 @@
     if (eng) { eng.next(i); return current(); }
     idx = i;
     save(BG_KEY, order[i]);
+    if (OFF.backgrounds) setPart("backgrounds", true);
     set("weird");
     return current() || order[i];
   }
@@ -3151,8 +3609,19 @@
     rotate: rotate,
     taglines: taglines,
     images: images,
-    panel: panel
+    panel: panel,
+    controls: { open: function (lv) { return openControls(lv); }, close: function () { return closeControls(); } },
+    parts: {
+      get: partOn,
+      set: setPart,
+      all: function () { var o = {}; PART_NAMES.forEach(function (n) { o[n] = partOn(n); }); return o; },
+      used: partsUsed
+    },
+    pin: pin,
+    pins: pins
   };
+  Object.defineProperty(api.controls, "level", { get: function () { return ctlLevel; } });
+  Object.defineProperty(api.controls, "max", { get: function () { return MAX; } });
   Object.defineProperty(api, "state", { get: function () { return eng ? eng.state : mode === "weird" ? "waiting" : "normal"; } });
   Object.defineProperty(api, "frames", { get: function () { return eng ? eng.frames : 0; } });
   Object.defineProperty(api, "layer", { get: function () { return LAYER; } });
@@ -3177,6 +3646,12 @@
     if (t.closest("[data-weirdmode-toggle]")) { toggle(); return; }
     if (t.closest("[data-weirdmode-next]")) { next(); return; }
     if (t.closest("[data-weirdmode-prev]")) { prev(); return; }
+    var cb = t.closest("[data-weirdmode-controls]");
+    if (cb) {
+      var lv = cb.getAttribute("data-weirdmode-controls");
+      if (lv === "close" || lv === ctlLevel) closeControls(); else openControls(lv, cb);
+      return;
+    }
     if (t.closest("[data-weirdmode-shuffle]")) shuffle();
   });
   doc.addEventListener("change", function (e) {

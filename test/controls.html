@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controls test page</title>
+<link rel="icon" href="data:,">
+<!-- Uses every part, with page buttons that open each level of the standard controls, for
+     tools/check.mjs. The checks may rewrite the script tag's options before the page loads. -->
+<style>
+  body { margin: 0; background: #ffffff; color: #222222; font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 36px; margin: 0 0 8px; }
+  .pics img { width: 80px; height: 80px; margin: 0 8px 8px 0; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+  .buttons button { font: inherit; padding: 8px 12px; }
+</style>
+<script src="../weirdmode.js" id="weirdmode-script" data-seasonal="on" data-panel="main"></script>
+</head>
+<body>
+<main>
+  <h1 id="title" data-weirdmode-title=""><span data-weirdmode-title-accent>Controls</span> test</h1>
+  <p id="tag" data-weirdmode-taglines="One line | Two lines | Three lines">The original tagline.</p>
+  <div class="pics">
+    <img id="pic" src="../demo/cat-happy.svg" alt="A cat" width="80" height="80" data-weirdmode-tilt
+      data-weirdmode-images="source:later, ../demo/cat-wink.svg, ../demo/cat-love.svg, ../demo/cat-silly.svg">
+  </div>
+  <div class="buttons">
+    <button type="button" id="b-normal" data-weirdmode-set="normal">Normal</button>
+    <button type="button" id="b-weird" data-weirdmode-set="weird">Weird</button>
+    <button type="button" id="b-sidebar" data-weirdmode-controls="sidebar">Settings</button>
+    <button type="button" id="b-full" data-weirdmode-controls="full">Choose exactly</button>
+    <button type="button" id="b-close" data-weirdmode-controls="close">Close controls</button>
+  </div>
+  <p id="only-weird" data-weirdmode-only="weird" hidden>Only in Weird.</p>
+  <ul id="ticker" data-weirdmode-ticker aria-label="News">
+    <li>First item in the ticker</li>
+    <li>Second item</li>
+    <li>Third item</li>
+  </ul>
+  <p>Some body text at the foot of the page.</p>
+</main>
+</body>
+</html>

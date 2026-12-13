@@ -40,11 +40,12 @@ All optional, as attributes on the script tag.
 | `data-theme` | `light` or `dark`: tell weirdmode what the page is instead of letting it judge. See [Light and dark pages](#light-and-dark-pages). | judged |
 | `data-start` | `weird`: a first visit starts in Weird | Normal |
 | `data-pause` | A CSS selector. The animation holds while it matches (for example a game overlay that is open). | none |
-| `data-remember` | `off`: do not save anything (mode, background, hold) | saved |
+| `data-remember` | `off`: do not save anything (mode, background, hold, parts, pins) | saved |
 | `data-interval` | Seconds between automatic changes | 30 to 45, random |
 | `data-rotate` | Seconds between title, tagline and picture changes | 12 |
 | `data-fonts` | `off`: no Google Fonts request; titles use system fonts | on |
 | `data-seasonal` | `on`: seasonal backgrounds take turns in their months | off |
+| `data-controls` | `switch`, `sidebar` or `full`: the highest level of the [standard controls](#controls) visitors can open | `full` |
 
 For example, a page that should simply be weird, with the switch only there to turn it off, and nothing saved:
 
@@ -62,6 +63,9 @@ Your own buttons, anywhere on the page:
 <button data-weirdmode-next>Next background</button>
 <button data-weirdmode-shuffle>Shuffle</button>
 <label><input type="checkbox" data-weirdmode-hold> Stay on this one</label>
+<button data-weirdmode-controls="sidebar">Settings</button>
+<button data-weirdmode-controls="full">Choose exactly</button>
+<button data-weirdmode-controls="close">Close the controls</button>
 ```
 
 Kept in step with the mode:
@@ -69,7 +73,7 @@ Kept in step with the mode:
 - `[data-weirdmode-toggle]` buttons get `aria-pressed="true"` in Weird and `"false"` in Normal.
 - `[data-weirdmode-hold]` checkboxes get `checked`.
 
-Previous, Next and Shuffle turn Weird on first when it is off.
+Previous, Next and Shuffle turn Weird on first when it is off. So do the `data-weirdmode-controls` buttons, which also get `aria-expanded` while their level is open.
 
 URL:
 - `?weirdmode=weird` or `?weirdmode=normal` shows that mode for this page view only. It does not change the visitor's saved choice, so a shared link never switches anyone's setting. Switching on the page afterwards saves as usual.
@@ -103,7 +107,10 @@ weirdmode.images.source("name", fn)
 weirdmode.panel("main.post") // set or change the reading panel; null turns it off; returns the selector in use
 weirdmode.panelSelector     // the selector in use, or null
 weirdmode.dark              // true when the page is judged (or set by data-theme) dark
-weirdmode.version           // "0.5.1"
+weirdmode.controls.open("sidebar") // or "full"; turns Weird on first. See Controls.
+weirdmode.parts.set("ticker", false) // turn one part off (saved); see Controls
+weirdmode.pin("titles", 7)  // always this title style; null lets it change again
+weirdmode.version           // "0.6.0"
 weirdmode.state             // "normal", "running", "still", "hidden" or "paused"
 
 document.addEventListener("weirdmode:change", e => e.detail.mode);
@@ -111,6 +118,9 @@ document.addEventListener("weirdmode:background", e => e.detail.id);
 document.addEventListener("weirdmode:hold", e => e.detail.holding);
 document.addEventListener("weirdmode:rotate", e => e.detail.count);
 document.addEventListener("weirdmode:theme", e => e.detail.dark);
+document.addEventListener("weirdmode:parts", e => [e.detail.part, e.detail.on]);
+document.addEventListener("weirdmode:pin", e => [e.detail.part, e.detail.value]);
+document.addEventListener("weirdmode:controls", e => e.detail.level);
 ```
 
 `<html data-weirdmode="normal">` or `"weird"` is set in both modes as soon as the script runs, before the page paints when the script is in `<head>`. It is a supported hook: style anything off it, your own switch included.
@@ -147,6 +157,44 @@ What it costs, and the limits it keeps:
 - Under `prefers-reduced-motion: reduce` each tile gets one still picture and no loop.
 - If drawing the tiles takes more than a fifth of the main thread (`budget`, default 0.2) for two stretches of 1.5 s, the rate halves; if it stays slow, the tiles become stills.
 - A tile that fails to draw is tried once more two seconds later; then `onfail` is called. Shader tiles need WebGL.
+
+## Controls
+
+Every site that uses weirdmode gets the same controls, in three levels. Visitors move between them; nothing on your page has to be built.
+
+1. The switch. The small Normal | Weird switch in the corner. In Weird it has a next button and a settings button (a sliders icon, "Weird mode settings") that opens level 2.
+2. The sidebar. A panel at the right edge (a sheet at the bottom on screens under 600px wide). It has Normal | Weird, the background now showing with Previous, Next and Shuffle, an on/off switch for each part the page uses, "Change by itself", and "Choose exactly…" for level 3. It does not block the page. Esc or the close button closes it, and focus goes back to the button that opened it.
+3. The full view. A dialog (full screen on phones) with a collapsible section per part, each with that part's switch: live thumbnails of every background with "Surprise me" first, the seasonal backgrounds with their months, samples of the nineteen title styles, the page's taglines, and its pictures. Picking one shows it and keeps it; "Rotate" or "Surprise me" lets that part change by itself again. Only thumbnails on screen draw, and they stop when the section or the view closes.
+
+The parts are `backgrounds`, `seasonal`, `titles`, `taglines`, `pictures` and `ticker`. The controls list only the parts a page uses (seasonal only with `data-seasonal="on"` in a month that has a set). Turning a part off puts it back to Normal at once; turning backgrounds off also removes the page transparency and the reading panel. Switching to Normal closes the controls and leaves nothing behind.
+
+Cap the levels on the script tag:
+
+```html
+<script src="weirdmode.js" data-controls="switch"></script>  <!-- only the switch -->
+<script src="weirdmode.js" data-controls="sidebar"></script> <!-- no full view -->
+```
+
+`data-switch="off"` still hides the switch; your own `data-weirdmode-controls` buttons can open the sidebar or full view instead.
+
+```js
+weirdmode.controls.open("sidebar")   // or "full"; capped by data-controls
+weirdmode.controls.close()
+weirdmode.controls.level             // "switch", "sidebar" or "full"
+weirdmode.controls.max               // the cap
+weirdmode.parts.get("titles")        // true or false
+weirdmode.parts.set("titles", false) // saved; fires weirdmode:parts
+weirdmode.parts.all()                // { backgrounds: true, ... }
+weirdmode.parts.used()               // the parts this page uses
+weirdmode.pin("backgrounds", "lava-lamp") // show it and hold it
+weirdmode.pin("titles", 7)           // style 1 to 19 for every title
+weirdmode.pin("taglines", "Two")     // that line wherever a list has it
+weirdmode.pin("pictures", "a.png")   // a list entry, or "source:name"
+weirdmode.pin("titles", null)        // change by itself again
+weirdmode.pins()                     // { backgrounds, titles, taglines, pictures }
+```
+
+The controls sit in their own shadow root, follow the page's light or dark look, work from the keyboard, and respect reduced motion.
 
 ## Page features
 
@@ -321,7 +369,7 @@ Because the values are `var()` references, they switch with your theme: when `<h
 
 ## Storage
 
-`localStorage` keys `weirdmode.mode`, `weirdmode.bg` and `weirdmode.hold` only, both wrapped so private browsing cannot break the page. Loading the file twice is safe: the second copy does nothing.
+`localStorage` keys `weirdmode.mode`, `weirdmode.bg`, `weirdmode.hold`, `weirdmode.parts` (the parts turned off) and `weirdmode.pins` (the picks from the full view) only, all wrapped so private browsing cannot break the page. With `data-remember="off"` none of them is written. Loading the file twice is safe: the second copy does nothing.
 
 ## Comfort and performance
 

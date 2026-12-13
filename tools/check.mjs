@@ -96,6 +96,50 @@ const sampleTiles = (page, ids) => page.evaluate((ids) => ids.map((id) => {
 }), ids);
 const blank = (px) => { let lit = 0, mn = 255, mx = 0; for (let i = 0; i < px.length; i += 4) { if (px[i + 3] > 200) lit++; for (let k = 0; k < 3; k++) { mn = Math.min(mn, px[i + k]); mx = Math.max(mx, px[i + k]); } } return !(lit / (px.length / 4) > 0.9 && mx - mn > 20); };
 
+// The home page no longer has a background grid of its own: the standard controls replaced it.
+// The checks of the live-thumbnail API build the same grid on the home page through
+// weirdmode.thumbnails(), as any site could: the 30 that cycle, the rest, then the seasonal ones.
+const addTileBench = (page) => page.evaluate(() => {
+  const wm = window.weirdmode, sec = document.createElement("section");
+  sec.id = "bench"; sec.className = "card";
+  sec.innerHTML = "<style>#bench ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px}" +
+    "#bench .tile{display:flex;flex-direction:column;width:100%;padding:0;border:2px solid #999;border-radius:12px;background:none;min-height:0}" +
+    "#bench canvas{display:block;width:100%;height:auto;aspect-ratio:16/10}</style>" +
+    '<h3>Backgrounds</h3><ul id="cycle"></ul><h3>More</h3><ul id="more"></ul><h3>Seasonal</h3><ul id="seasonal"></ul>';
+  document.querySelector("main").appendChild(sec);
+  const seasonal = wm.seasonal, rest = wm.backgrounds.filter((id) => wm.picks.indexOf(id) < 0 && seasonal.indexOf(id) < 0), items = [];
+  const add = (list, id) => {
+    const li = document.createElement("li"), b = document.createElement("button"), c = document.createElement("canvas");
+    b.type = "button"; b.className = "tile"; b.setAttribute("data-id", id);
+    c.width = 160; c.height = 100;
+    b.appendChild(c); li.appendChild(b); document.getElementById(list).appendChild(li);
+    items.push({ canvas: c, id });
+  };
+  wm.picks.forEach((id) => add("cycle", id));
+  rest.forEach((id) => add("more", id));
+  seasonal.forEach((id) => add("seasonal", id));
+  window.demoTiles = wm.thumbnails(items, {
+    ondraw: (c) => c.parentNode.setAttribute("data-drawn", "yes"),
+    onfail: (c) => c.parentNode.setAttribute("data-drawn", "no")
+  });
+});
+
+// The standard controls live in a shadow root on #weirdmode-controls.
+const ctlState = (page) => page.evaluate(() => {
+  const h = document.getElementById("weirdmode-controls"), R = h && h.shadowRoot;
+  const q = (s) => R && R.querySelector(s);
+  let a = document.activeElement;
+  while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
+  return {
+    level: weirdmode.controls.level, mode: weirdmode.get(), host: !!h,
+    side: !!q(".wm-side") && !q(".wm-side").hidden, full: !!q(".wm-full") && !q(".wm-full").hidden,
+    now: q(".wm-now") ? q(".wm-now").textContent : null,
+    marked: R ? [...R.querySelectorAll("[data-act=bg][aria-current=true]")].map((b) => b.getAttribute("data-id")) : [],
+    active: a ? (a.id || a.getAttribute("data-act") || a.className || a.tagName) : null,
+    lock: !!document.getElementById("weirdmode-lock")
+  };
+});
+
 function watchErrors(page) {
   const errors = [];
   // The features page names one picture that does not exist, on purpose; its 404 is expected.
@@ -228,6 +272,7 @@ try {
     report(after[2] === bgName, "b. reload keeps the same background", bgName + " -> " + after[2]);
 
     await page.evaluate(() => window.weirdmode.set("normal"));
+    await addTileBench(page);
     const gone = await page.evaluate(() => [!!document.getElementById("weirdmode-canvas"), !!document.getElementById("weirdmode-style"), document.querySelectorAll("#weirdmode-canvas").length, window.weirdmode.state]);
     report(!gone[0] && !gone[1] && gone[2] === 0, "b. set normal removes the canvas and the injected style", "canvas " + gone[0] + ", style " + gone[1]);
     const onScreen = await gridOff(page, 1100);
@@ -324,6 +369,7 @@ try {
     const lit = s1 ? s1.filter((v) => v > 20).length / s1.length : 0;
     report(lit > 0.2, "d. the still frame is a picture, not blank", (lit * 100).toFixed(0) + "% of samples lit");
     await page.screenshot({ path: join(shots, "d-reduced-motion.png") });
+    await addTileBench(page);
     await page.locator("#cycle").scrollIntoViewIfNeeded();
     await page.waitForFunction(() => document.querySelectorAll("#cycle .tile[data-drawn]").length >= 6, null, { timeout: 10000 }).catch(() => {});
     await sleep(800);
@@ -344,6 +390,7 @@ try {
     const page = await ctx.newPage();
     for (const m of ["normal", "weird"]) {
       await page.goto(DEMO + "?weirdmode=" + m, { waitUntil: "load" });
+      await addTileBench(page);
       await sleep(300);
       const r = await page.evaluate(() => {
         const b = document.getElementById("weirdmode-switch").getBoundingClientRect();
@@ -360,9 +407,9 @@ try {
       return { cols: lefts.size, over };
     });
     report(cols.cols >= 2 && cols.cols <= 3 && cols.over === 0, "e. 375 px: tiles two or three per row, none off screen", cols.cols + " per row, " + cols.over + " off screen");
-    await page.locator("#try").scrollIntoViewIfNeeded();
+    await page.locator("#controls").scrollIntoViewIfNeeded();
     await sleep(400);
-    await page.screenshot({ path: join(shots, "e-375-try-it.png") });
+    await page.screenshot({ path: join(shots, "e-375-controls-section.png") });
     await ctx.close();
   }
 
@@ -381,7 +428,9 @@ try {
     await ctx.close();
   }
 
-  // g: the demo's "Try it" panel.
+  // g: every background draws as a live tile, and the home page's standard controls drive the
+  // backgrounds: pick one in the full view, Next and Previous in the sidebar, "Change by
+  // itself", and the page's own Normal | Weird buttons.
   {
     const ctx = await browser.newContext({ viewport: { width: 1000, height: 800 } });
     await ctx.addInitScript(RAF_COUNTER);
@@ -389,16 +438,14 @@ try {
     const errors = watchErrors(page);
     await page.goto(DEMO + "?weirdmode-interval=1.5", { waitUntil: "load" });
     await sleep(200);
-    const marked = () => page.evaluate(() => [...document.querySelectorAll(".tile[aria-current=true]")].map((t) => t.getAttribute("data-id")));
-    const status = () => page.evaluate(() => document.getElementById("status").textContent);
-    const panel = () => page.evaluate(() => ({ mode: weirdmode.get(), cur: weirdmode.current(), marked: [...document.querySelectorAll(".tile[aria-current=true]")].map((t) => t.getAttribute("data-id")), status: document.getElementById("status").textContent, name: weirdmode.current() && weirdmode.names[weirdmode.current()] }));
+    await addTileBench(page);
 
     const tileCount = await page.locator(".tile").count();
     const firstCycle = await page.evaluate(() => [...document.querySelectorAll("#cycle .tile")].map((t) => t.getAttribute("data-id")).join() === weirdmode.picks.join()
       && [...document.querySelectorAll("#seasonal .tile")].map((t) => t.getAttribute("data-id")).join() === weirdmode.seasonal.join());
-    report(tileCount === 57 && firstCycle, "g. 57 tiles: the 30 that cycle first, the 17 seasonal ones last", tileCount + " tiles");
-    let m0 = await marked(), st0 = await status();
-    report(m0.length === 0 && /^Weird is off/.test(st0), "g. in Normal no tile is marked and the status says off", m0.length + " marked, \"" + st0 + "\"");
+    report(tileCount === 57 && firstCycle, "g. 57 backgrounds: the 30 that cycle first, the 17 seasonal ones last", tileCount + " tiles");
+    const c0 = await ctlState(page);
+    report(c0.mode === "normal" && c0.level === "switch" && !c0.host, "g. in Normal the controls are closed and not in the page", JSON.stringify({ level: c0.level, host: c0.host }));
 
     // Previews: bring every tile near the screen, wait for all to be drawn.
     for (let k = 0; k < tileCount; k += 6) { await page.locator(".tile").nth(k).scrollIntoViewIfNeeded(); await sleep(400); }
@@ -421,51 +468,65 @@ try {
     const q2 = await page.evaluate(() => [weirdmode.get(), !!document.getElementById("weirdmode-canvas")]);
     report(gOff === 0 && q1 === 0 && q2[0] === "normal" && !q2[1], "g. after the tiles, Normal with the grid off screen has no canvas and no animation frames", "calls over 700 ms: " + q1);
     await page.setViewportSize({ width: 1000, height: 800 });
+    await page.evaluate(() => { demoTiles.stop(); document.getElementById("bench").remove(); });
 
-    await page.locator('.tile[data-id="lava-lamp"]').click();
+    // The page's "Open the full view" button turns Weird on; a tile there shows and keeps one.
+    await page.locator('main [data-weirdmode-controls="full"]').click();
+    await sleep(400);
+    await page.locator('#weirdmode-controls [data-act=bg][data-id="lava-lamp"]').click();
     await sleep(300);
-    let p = await panel();
-    report(p.mode === "weird" && p.cur === "lava-lamp" && p.marked.join() === "lava-lamp" && p.status === "Showing: Lava Lamp", "g. tapping a tile turns Weird on, marks only that tile, status names it", JSON.stringify(p));
+    let p = await ctlState(page);
+    const cur = await page.evaluate(() => [weirdmode.current(), weirdmode.holding]);
+    report(p.mode === "weird" && p.level === "full" && cur[0] === "lava-lamp" && cur[1] === true && p.marked.join() === "lava-lamp", "g. full view: a page button turns Weird on; a tile shows that background, marks only it and holds it", JSON.stringify({ cur: cur[0], holding: cur[1], marked: p.marked }));
 
-    await page.locator("[data-weirdmode-next]").click();
+    // Back to the sidebar: it names the background; Next and Previous move it.
+    await page.locator("#weirdmode-controls [data-act=back]").click();
+    await sleep(200);
+    p = await ctlState(page);
+    report(p.level === "sidebar" && p.now === "Showing: Lava Lamp", "g. Back goes to the sidebar, which names the background", p.level + ", \"" + p.now + "\"");
+    await page.locator("#weirdmode-controls [data-act=next]").click();
     await sleep(300);
-    let p2 = await panel();
-    report(p2.cur !== "lava-lamp" && p2.marked.length === 1 && p2.marked[0] === p2.cur && p2.status === "Showing: " + p2.name, "g. Next changes the marked tile and the status", "lava-lamp -> " + p2.marked.join());
-    await page.locator("[data-weirdmode-prev]").click();
+    const p2 = await ctlState(page), n2 = await page.evaluate(() => [weirdmode.current(), weirdmode.names[weirdmode.current()]]);
+    report(n2[0] !== "lava-lamp" && p2.now === "Showing: " + n2[1], "g. Next changes the background and the sidebar follows", "lava-lamp -> " + n2[0]);
+    await page.locator("#weirdmode-controls [data-act=prev]").click();
     await sleep(300);
-    let p3 = await panel();
-    report(p3.cur === "lava-lamp" && p3.marked.join() === "lava-lamp", "g. Previous goes back", p2.cur + " -> " + p3.cur);
+    const n3 = await page.evaluate(() => weirdmode.current());
+    report(n3 === "lava-lamp", "g. Previous goes back", n2[0] + " -> " + n3);
 
-    // Automatic change, with a 1.5 s interval from the URL.
-    const before = p3.cur;
+    // "Change by itself" on: the background changes by itself (1.5 s interval from the URL).
+    const auto = page.locator("#weirdmode-controls [data-auto]");
+    if ((await auto.getAttribute("aria-checked")) !== "true") await auto.click();
+    const before = n3;
     const moved = await page.waitForFunction((b) => weirdmode.current() !== b, before, { timeout: 6000 }).then(() => true, () => false);
-    let p4 = await panel();
-    report(moved && p4.marked.length === 1 && p4.marked[0] === p4.cur, "g. without hold the background changes by itself, and the mark follows", before + " -> " + p4.cur);
-    await page.locator("#hold").check();
+    await sleep(100);
+    const p4 = await ctlState(page), n4 = await page.evaluate(() => [weirdmode.current(), weirdmode.names[weirdmode.current()]]);
+    report(moved && p4.now === "Showing: " + n4[1], "g. with \"Change by itself\" on the background changes by itself, and the sidebar follows", before + " -> " + n4[0]);
+    await auto.click();
     const held = await page.evaluate(() => [weirdmode.holding, localStorage.getItem("weirdmode.hold")]);
     const heldOn = await page.evaluate(() => weirdmode.current());
     await sleep(5000);
     const heldAfter = await page.evaluate(() => weirdmode.current());
-    report(held[0] === true && held[1] === "1" && heldAfter === heldOn, "g. \"Stay on this one\" holds the background for 5 s", heldOn + " -> " + heldAfter + ", saved " + held[1]);
+    report(held[0] === true && held[1] === "1" && heldAfter === heldOn, "g. \"Change by itself\" off holds the background for 5 s", heldOn + " -> " + heldAfter + ", saved " + held[1]);
     await page.reload({ waitUntil: "load" });
     await sleep(300);
-    const kept = await page.evaluate(() => [weirdmode.holding, document.getElementById("hold").checked]);
-    report(kept[0] && kept[1], "g. hold is remembered and the checkbox shows it after reload", kept.join(","));
-    await page.locator("#hold").uncheck();
+    await page.evaluate(() => weirdmode.controls.open("sidebar"));
+    const kept = await page.evaluate(() => [weirdmode.holding, document.getElementById("weirdmode-controls").shadowRoot.querySelector("[data-auto]").getAttribute("aria-checked")]);
+    report(kept[0] && kept[1] === "false", "g. hold is remembered and the sidebar shows it after reload", kept.join(","));
+    await page.locator("#weirdmode-controls [data-auto]").click();
 
-    // Off with the big switch, from the keyboard.
+    // Off with the page's big Normal button, from the keyboard: the controls close.
     await page.locator(".big button.normal").focus();
     await page.keyboard.press("Space");
     await sleep(200);
-    let p5 = await panel();
+    const p5 = await ctlState(page);
     const pressed = await page.evaluate(() => [...document.querySelectorAll(".big button")].map((b) => b.getAttribute("aria-pressed")).join());
-    report(p5.mode === "normal" && p5.marked.length === 0 && /^Weird is off/.test(p5.status) && pressed === "true,false", "g. the big switch turns Weird off from the keyboard; no tile marked; status off", pressed + ", \"" + p5.status + "\"");
-    await page.locator("[data-weirdmode-shuffle]").click();
+    report(p5.mode === "normal" && !p5.host && p5.level === "switch" && pressed === "true,false", "g. the page's Normal button turns Weird off from the keyboard and closes the controls", pressed + ", host " + p5.host);
+    await page.evaluate(() => weirdmode.shuffle());
     await sleep(300);
-    let p6 = await panel();
-    report(p6.mode === "weird" && p6.marked.length === 1 && p6.marked[0] === p6.cur, "g. Shuffle from Normal turns Weird on", p6.cur);
-    await page.locator("#try").scrollIntoViewIfNeeded();
-    await page.screenshot({ path: join(shots, "g-try-it-weird.png") });
+    const p6 = await page.evaluate(() => [weirdmode.get(), weirdmode.current()]);
+    report(p6[0] === "weird" && !!p6[1], "g. shuffle() from Normal turns Weird on", p6.join(", "));
+    await page.locator("#controls").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(shots, "g-controls-section-weird.png") });
     const glG = await page.evaluate(() => window.__gl);
     report(glG <= 2, "g. no more than 2 WebGL contexts on the page", glG + " context(s) since the last reload");
     report(errors.length === 0, "g. no console errors", errors.join(" | "));
@@ -478,6 +539,10 @@ try {
     const page = await ctx.newPage();
     const errors = watchErrors(page);
     await page.goto(DEMO, { waitUntil: "load" });
+    await addTileBench(page);
+    // The bench sits at the end of the page, so give it room below to scroll #cycle to the top
+    // with #more still far off screen.
+    await page.evaluate(() => { const g = document.createElement("div"); g.style.height = "1600px"; const m = document.getElementById("more"); m.parentNode.insertBefore(g, m); document.getElementById("bench").style.paddingBottom = "1600px"; });
     await page.evaluate(() => document.getElementById("cycle").scrollIntoView({ block: "start" }));
     await sleep(1500);
     // On-screen tiles of both kinds: the first eight of the cycle include shaders and 2D ones.
@@ -702,8 +767,8 @@ try {
     report(html0 === html1, "j. Normal again: document.body.innerHTML identical to load", html0 === html1 ? html0.length + " characters" : "first difference at " + at + ": " + JSON.stringify(html1.slice(Math.max(0, at - 40), at + 60)));
     report(!n1.featureStyle && !n1.fontLink && !n1.strip && !n1.rotating && n1.timers === 0 && !n1.title, "j. Normal again: no injected style, no fonts link, no strip, zero timers", JSON.stringify({ style: n1.featureStyle, fonts: n1.fontLink, timers: n1.timers }));
     report(await page.evaluate(() => [...document.querySelectorAll("canvas")].length === 0), "j. Normal again: no canvas on the page");
-    const store = await page.evaluate(() => Object.keys(localStorage).filter((k) => ["weirdmode.mode", "weirdmode.bg", "weirdmode.hold"].indexOf(k) < 0));
-    report(store.length === 0, "j. no storage keys beyond the existing three", store.join(","));
+    const store = await page.evaluate(() => Object.keys(localStorage).filter((k) => ["weirdmode.mode", "weirdmode.bg", "weirdmode.hold", "weirdmode.parts", "weirdmode.pins"].indexOf(k) < 0));
+    report(store.length === 0, "j. no storage keys beyond the five documented ones", store.join(","));
     report(errors.length === 0, "j. no console errors", errors.join(" | "));
     await ctx.close();
   }
@@ -1056,6 +1121,289 @@ try {
       report(r[0] <= r[1] && snap === snap2, "s. ticker: the last line scrolls clear, body " + name + "; Normal puts it back", "text ends " + r[0] + ", strip at " + r[1] + "; " + snap + " -> " + snap2);
       await ctx.close();
     }
+  }
+  // ---------------------------------------------------------------------------------------
+  // t: the standard controls on test/controls.html, which uses every part and has a page
+  // button for each level. The script tag's options can be changed as the page is served.
+  // ---------------------------------------------------------------------------------------
+  const CONTROLS = BASE + "test/controls.html";
+  async function controlsPage(ctx, attrs) {
+    if (attrs) {
+      await ctx.route(/\/test\/controls\.html/, async (route) => {
+        const res = await route.fetch();
+        const a = Object.entries(attrs).map(([k, v]) => " " + k + '="' + v + '"').join("");
+        const body = (await res.text()).replace('<script src="../weirdmode.js" id="weirdmode-script"', '<script src="../weirdmode.js" id="weirdmode-script"' + a);
+        await route.fulfill({ response: res, body, headers: Object.assign({}, res.headers(), { "content-type": "text/html" }) });
+      });
+    }
+    const page = await ctx.newPage();
+    const errors = watchErrors(page);
+    await page.addInitScript(() => { window.__ev = []; for (const t of ["parts", "controls", "pin"]) document.addEventListener("weirdmode:" + t, (e) => window.__ev.push([t, e.detail])); });
+    await page.goto(CONTROLS, { waitUntil: "load" });
+    await sleep(200);
+    return { page, errors };
+  }
+  const partsDom = (page) => page.evaluate(() => ({
+    title: document.getElementById("title").getAttribute("data-weirdmode-style"),
+    tag: document.getElementById("tag").textContent,
+    pic: document.getElementById("pic").getAttribute("src"),
+    ticker: !!document.getElementById("weirdmode-ticker"),
+    canvas: !!document.getElementById("weirdmode-canvas"),
+    behind: !!document.getElementById("weirdmode-style"),
+    panel: !!document.getElementById("weirdmode-panel")
+  }));
+  const setBtn = (page) => page.evaluate(() => { const b = document.getElementById("weirdmode-switch").shadowRoot.querySelector(".wm-set"); return { shown: !!b && !b.hidden && b.getClientRects().length > 0, expanded: b && b.getAttribute("aria-expanded"), label: b && b.getAttribute("aria-label") }; });
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const { page, errors } = await controlsPage(ctx);
+
+    // Level 1: the settings button is there only in Weird.
+    const s0 = await setBtn(page);
+    await page.locator("#b-weird").click();
+    await sleep(400);
+    const s1 = await setBtn(page);
+    report(!s0.shown && s1.shown && s1.label === "Weird mode settings", "t. the switch's settings button shows only in Weird", "normal " + s0.shown + ", weird " + s1.shown);
+
+    // Level 2 by the switch's button; Esc closes it and focus goes back.
+    await page.locator("#weirdmode-switch .wm-set").click();
+    await sleep(300);
+    let c = await ctlState(page);
+    const exp1 = (await setBtn(page)).expanded;
+    report(c.level === "sidebar" && c.side && !c.full && /wm-side/.test(c.active) && exp1 === "true", "t. level 2: the settings button opens the sidebar, moves focus into it, aria-expanded=true", JSON.stringify({ level: c.level, active: c.active, expanded: exp1 }));
+    await page.keyboard.press("Escape");
+    await sleep(200);
+    c = await ctlState(page);
+    report(c.level === "switch" && !c.host && /wm-set/.test(c.active), "t. Esc closes the sidebar and focus returns to the settings button", JSON.stringify({ level: c.level, active: c.active }));
+    // By its close button.
+    await page.locator("#weirdmode-switch .wm-set").click();
+    await sleep(200);
+    await page.locator("#weirdmode-controls .wm-side [data-act=close]").click();
+    await sleep(200);
+    c = await ctlState(page);
+    report(c.level === "switch" && !c.host, "t. the sidebar's close button closes it", c.level);
+    // By the API.
+    const api = await page.evaluate(() => { const a = weirdmode.controls.open("sidebar"); const b = weirdmode.controls.level; const m = weirdmode.controls.max; weirdmode.controls.close(); return [a, b, m, weirdmode.controls.level, !!document.getElementById("weirdmode-controls")]; });
+    report(api[0] === "sidebar" && api[1] === "sidebar" && api[2] === "full" && api[3] === "switch" && !api[4], "t. controls.open/close/level/max from script", api.join(","));
+    // By a page button, from Normal: Weird first; the button gets aria-expanded; Esc returns focus to it.
+    await page.evaluate(() => weirdmode.set("normal"));
+    await page.locator("#b-sidebar").click();
+    await sleep(300);
+    c = await ctlState(page);
+    const pe = await page.evaluate(() => [document.getElementById("b-sidebar").getAttribute("aria-expanded"), document.getElementById("b-full").getAttribute("aria-expanded")]);
+    report(c.mode === "weird" && c.level === "sidebar" && pe[0] === "true" && pe[1] === "false", "t. a page button opens the sidebar from Normal, turning Weird on; aria-expanded follows", JSON.stringify({ mode: c.mode, expanded: pe }));
+    await page.keyboard.press("Escape");
+    await sleep(200);
+    c = await ctlState(page);
+    const pe2 = await page.evaluate(() => document.getElementById("b-sidebar").getAttribute("aria-expanded"));
+    report(c.level === "switch" && c.active === "b-sidebar" && pe2 === "false", "t. Esc after a page button: focus returns to that button", JSON.stringify({ active: c.active, expanded: pe2 }));
+    await page.locator("#b-sidebar").click();
+    await sleep(200);
+    await page.locator("#b-close").click();
+    await sleep(200);
+    report((await ctlState(page)).level === "switch", "t. a data-weirdmode-controls=\"close\" button closes the controls");
+    const ev = await page.evaluate(() => window.__ev.filter((e) => e[0] === "controls").map((e) => e[1].level));
+    report(ev.length >= 8 && ev[0] === "sidebar" && ev[1] === "switch", "t. weirdmode:controls fires with the level", ev.join(" "));
+
+    // Each part switch turns its part off at once and back on, seen on the page.
+    await page.evaluate(() => weirdmode.controls.open("sidebar"));
+    await sleep(300);
+    const on0 = await partsDom(page);
+    const used = await page.evaluate(() => weirdmode.parts.used());
+    const switches = await page.evaluate(() => [...document.getElementById("weirdmode-controls").shadowRoot.querySelectorAll(".wm-side [data-part]")].map((b) => b.getAttribute("data-part") + ":" + b.getAttribute("role")));
+    report(used.join() === "backgrounds,seasonal,titles,taglines,pictures,ticker" && switches.length === used.length && switches.every((x) => /:switch$/.test(x)),
+      "t. the sidebar has a role=switch for each part the page uses", switches.join(" "));
+    report(!!on0.title && on0.tag !== "The original tagline." && on0.pic !== "../demo/cat-happy.svg" && on0.ticker && on0.canvas && on0.behind && on0.panel, "t. Weird with every part on", JSON.stringify(on0));
+    const offCheck = {
+      titles: (d) => d.title === null, taglines: (d) => d.tag === "The original tagline.", pictures: (d) => d.pic === "../demo/cat-happy.svg",
+      ticker: (d) => !d.ticker, backgrounds: (d) => !d.canvas && !d.behind && !d.panel
+    };
+    for (const part of Object.keys(offCheck)) {
+      const sw = page.locator('#weirdmode-controls .wm-side [data-part="' + part + '"]');
+      await sw.click();
+      await sleep(150);
+      const off = await partsDom(page), aOff = await sw.getAttribute("aria-checked");
+      await sw.click();
+      await sleep(400);
+      const on = await partsDom(page), aOn = await sw.getAttribute("aria-checked");
+      report(offCheck[part](off) && !offCheck[part](on) && aOff === "false" && aOn === "true", "t. the " + part + " switch turns it off (Normal state) and back on", JSON.stringify({ off: aOff, on: aOn }));
+    }
+    const pev = await page.evaluate(() => window.__ev.filter((e) => e[0] === "parts").map((e) => e[1].part + "=" + e[1].on));
+    report(pev.length === 10 && pev[0] === "titles=false" && pev[1] === "titles=true", "t. weirdmode:parts fires for each change", pev.join(" "));
+    await page.screenshot({ path: join(shots, "t-sidebar-1280.png") });
+
+    // Saved state survives a reload.
+    await page.locator('#weirdmode-controls .wm-side [data-part="ticker"]').click();
+    await page.evaluate(() => weirdmode.pin("taglines", "Two lines"));
+    await sleep(200);
+    const store = await page.evaluate(() => [localStorage.getItem("weirdmode.parts"), localStorage.getItem("weirdmode.pins")]);
+    await page.reload({ waitUntil: "load" });
+    await sleep(400);
+    const r = await partsDom(page), rs = await page.evaluate(() => [weirdmode.get(), weirdmode.parts.get("ticker"), weirdmode.pins().taglines]);
+    report(rs[0] === "weird" && rs[1] === false && !r.ticker && r.tag === "Two lines" && rs[2] === "Two lines" && /ticker/.test(store[0] || "") && /Two lines/.test(store[1] || ""),
+      "t. a part turned off and a pin are saved and come back after a reload", JSON.stringify({ parts: store[0], pins: store[1], tag: r.tag }));
+    await page.evaluate(() => { weirdmode.parts.set("ticker", true); weirdmode.pin("taglines", null); });
+
+    // Level 3: the full view.
+    await page.locator("#b-full").click();
+    await sleep(800);
+    c = await ctlState(page);
+    const modal = await page.evaluate(() => { const f = document.getElementById("weirdmode-controls").shadowRoot.querySelector(".wm-full"); return [f.getAttribute("role"), f.getAttribute("aria-modal"), document.getElementById("b-full").getAttribute("aria-expanded")]; });
+    report(c.level === "full" && c.full && !c.side && c.lock && modal.join() === "dialog,true,true", "t. level 3: a page button opens the full view, a modal dialog; the page behind does not scroll", JSON.stringify({ level: c.level, lock: c.lock, modal }));
+    const secs = () => page.evaluate(() => [...document.getElementById("weirdmode-controls").shadowRoot.querySelectorAll("[data-act=sec]")].map((b) => { const body = b.getRootNode().getElementById(b.getAttribute("aria-controls")); return b.getAttribute("data-sec") + ":" + b.getAttribute("aria-expanded") + ":" + (body ? !body.hidden : "none"); }));
+    const sec0 = await secs();
+    await page.locator('#weirdmode-controls [data-act=sec][data-sec="titles"]').click();
+    await page.locator('#weirdmode-controls [data-act=sec][data-sec="backgrounds"]').click();
+    await sleep(150);
+    const sec1 = await secs();
+    report(sec0.indexOf("backgrounds:true:true") >= 0 && sec0.indexOf("titles:false:false") >= 0 && sec1.indexOf("titles:true:true") >= 0 && sec1.indexOf("backgrounds:false:false") >= 0,
+      "t. level 3: sections expand and collapse", sec0.join(" ") + " -> " + sec1.join(" "));
+    await page.locator('#weirdmode-controls [data-act=sec][data-sec="backgrounds"]').click();
+    await sleep(1200);
+    const drawn = await page.evaluate(() => [...document.getElementById("weirdmode-controls").shadowRoot.querySelectorAll("[data-act=bg] canvas")].slice(0, 6).map((c) => {
+      if (!c.width) return false;
+      const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let mn = 255, mx = 0;
+      for (let i = 0; i < d.length; i += 16) { mn = Math.min(mn, d[i]); mx = Math.max(mx, d[i]); }
+      return mx - mn > 20;
+    }));
+    report(drawn.filter(Boolean).length >= 4, "t. level 3: background tiles on screen show live pictures", drawn.join(","));
+    await page.locator('#weirdmode-controls [data-act=bg][data-id="matrix-rain"]').click();
+    await sleep(300);
+    const bg = await page.evaluate(() => [weirdmode.current(), weirdmode.holding, weirdmode.pins().backgrounds]);
+    c = await ctlState(page);
+    report(bg[0] === "matrix-rain" && bg[1] === true && bg[2] === "matrix-rain" && c.marked.join() === "matrix-rain", "t. level 3: a background tile shows it, holds it and is marked", bg.join(","));
+    await page.locator('#weirdmode-controls [data-act=title][data-v="7"]').click();
+    await page.evaluate(() => weirdmode.rotate());
+    await sleep(200);
+    const t7 = await page.evaluate(() => [document.getElementById("title").getAttribute("data-weirdmode-style"), weirdmode.pins().titles,
+      document.getElementById("weirdmode-controls").shadowRoot.querySelector('[data-act=title][data-v="7"]').getAttribute("aria-pressed")]);
+    report(t7[0] === "7" && t7[1] === 7 && t7[2] === "true", "t. level 3: a title style pins every title, through a rotate", t7.join(","));
+    await page.locator('#weirdmode-controls [data-act=title][data-v=""]').click();
+    await page.locator('#weirdmode-controls [data-act=bg][data-id=""]').click();
+    await sleep(200);
+    const un = await page.evaluate(() => [weirdmode.pins().titles, weirdmode.pins().backgrounds, weirdmode.holding]);
+    const pinEv = await page.evaluate(() => window.__ev.filter((e) => e[0] === "pin").map((e) => e[1].part + "=" + e[1].value));
+    report(un[0] === null && un[1] === null && un[2] === false, "t. level 3: Rotate and Surprise me unpin, and backgrounds change by themselves again", un.join(","));
+    report(pinEv.indexOf("titles=7") >= 0 && pinEv.indexOf("titles=null") >= 0, "t. weirdmode:pin fires", pinEv.join(" "));
+    // Focus stays inside while the full view is open.
+    let inside = true;
+    for (let k = 0; k < 120; k++) {
+      await page.keyboard.press("Tab");
+      const a = await page.evaluate(() => document.activeElement && document.activeElement.id);
+      if (a !== "weirdmode-controls") { inside = false; break; }
+    }
+    report(inside, "t. level 3: Tab keeps focus inside the full view");
+    await page.screenshot({ path: join(shots, "t-full-1280.png") });
+    await page.keyboard.press("Escape");
+    await sleep(200);
+    c = await ctlState(page);
+    report(c.level === "switch" && !c.host && !c.lock && c.active === "b-full", "t. Esc closes the full view, frees the page and returns focus to its button", JSON.stringify({ level: c.level, active: c.active, lock: c.lock }));
+
+    // Normal leaves nothing of the controls behind.
+    await page.evaluate(() => weirdmode.controls.open("full"));
+    await sleep(300);
+    await page.evaluate(() => weirdmode.set("normal"));
+    await sleep(300);
+    const left = await page.evaluate(() => ({
+      host: !!document.getElementById("weirdmode-controls"),
+      wm: [...document.querySelectorAll("*")].filter((e) => [...e.classList].some((k) => /^wm-/.test(k))).length,
+      styles: [...document.querySelectorAll("style[id^=weirdmode]")].map((s) => s.id),
+      level: weirdmode.controls.level
+    }));
+    report(!left.host && left.wm === 0 && left.styles.length === 0 && left.level === "switch", "t. Normal closes the controls and leaves no wm- element and no weirdmode style", JSON.stringify(left));
+    report(errors.length === 0, "t. no console errors", errors.join(" | "));
+    await ctx.close();
+  }
+
+  // t: nothing saved with data-remember="off".
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+    const { page, errors } = await controlsPage(ctx, { "data-remember": "off" });
+    await page.evaluate(() => { weirdmode.set("weird"); weirdmode.parts.set("ticker", false); weirdmode.pin("titles", 3); });
+    await sleep(200);
+    const keys = await page.evaluate(() => Object.keys(localStorage).filter((k) => /^weirdmode/.test(k)));
+    await page.reload({ waitUntil: "load" });
+    await sleep(200);
+    const after = await page.evaluate(() => [weirdmode.parts.get("ticker"), weirdmode.pins().titles]);
+    report(keys.length === 0 && after[0] === true && after[1] === null, "t. data-remember=\"off\": parts and pins are not saved", JSON.stringify({ keys, after }));
+    report(errors.length === 0, "t. no console errors", errors.join(" | "));
+    await ctx.close();
+  }
+
+  // t: the caps.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+    const { page, errors } = await controlsPage(ctx, { "data-controls": "switch" });
+    await page.evaluate(() => weirdmode.set("weird"));
+    await sleep(200);
+    const s = await setBtn(page);
+    const opened = await page.evaluate(() => [weirdmode.controls.open("sidebar"), weirdmode.controls.open("full"), weirdmode.controls.max]);
+    await page.locator("#b-sidebar").click();
+    await sleep(200);
+    const c = await ctlState(page);
+    report(!s.shown && opened.join() === "switch,switch,switch" && !c.host, "t. data-controls=\"switch\": no settings button, nothing opens", JSON.stringify({ shown: s.shown, opened, host: c.host }));
+    report(errors.length === 0, "t. no console errors", errors.join(" | "));
+    await ctx.close();
+    const ctx2 = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+    const b = await controlsPage(ctx2, { "data-controls": "sidebar" });
+    const o2 = await b.page.evaluate(() => [weirdmode.controls.open("full"), weirdmode.controls.open("sidebar"), weirdmode.controls.open("full"),
+      document.getElementById("weirdmode-controls").shadowRoot.querySelectorAll("[data-act=full]").length]);
+    report(o2[0] === "switch" && o2[1] === "sidebar" && o2[2] === "sidebar" && o2[3] === 0, "t. data-controls=\"sidebar\": the sidebar opens, the full view does not, no \"Choose exactly\"", o2.join(","));
+    report(b.errors.length === 0, "t. no console errors", b.errors.join(" | "));
+    await ctx2.close();
+  }
+
+  // t: phone width: the sidebar is a bottom sheet; the full view fills the screen.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    const { page, errors } = await controlsPage(ctx);
+    await page.evaluate(() => { weirdmode.set("weird"); weirdmode.controls.open("sidebar"); });
+    await sleep(500);
+    const r = await page.evaluate(() => {
+      const b = document.getElementById("weirdmode-controls").shadowRoot.querySelector(".wm-side").getBoundingClientRect();
+      return { l: Math.round(b.left), r: Math.round(b.right), b: Math.round(b.bottom), t: Math.round(b.top), vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
+    });
+    report(r.l === 0 && r.r === r.vw && r.b === r.vh && r.t > 0 && r.sw <= r.cw, "t. 390 px: the sidebar is a bottom sheet, no sideways scroll", JSON.stringify(r));
+    await page.screenshot({ path: join(shots, "t-sidebar-390.png") });
+    await page.evaluate(() => weirdmode.controls.open("full"));
+    await sleep(1200);
+    const f = await page.evaluate(() => {
+      const b = document.getElementById("weirdmode-controls").shadowRoot.querySelector(".wm-full").getBoundingClientRect();
+      return { w: Math.round(b.width), h: Math.round(b.height), vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
+    });
+    report(f.w === f.vw && f.h === f.vh && f.sw <= f.cw, "t. 390 px: the full view fills the screen, no sideways scroll", JSON.stringify(f));
+    await page.screenshot({ path: join(shots, "t-full-390.png") });
+    report(errors.length === 0, "t. no console errors", errors.join(" | "));
+    await ctx.close();
+  }
+
+  // Screenshots for review: the home page, and the sidebar on the blog page in its light theme.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    await page.goto(DEMO + "?weirdmode=weird", { waitUntil: "load" });
+    await sleep(1200);
+    await page.screenshot({ path: join(shots, "u-home-weird-1280.png") });
+    await page.evaluate(() => weirdmode.controls.open("sidebar"));
+    await sleep(500);
+    await page.screenshot({ path: join(shots, "u-home-sidebar-1280.png") });
+    await page.evaluate(() => weirdmode.controls.open("full"));
+    await sleep(1500);
+    await page.screenshot({ path: join(shots, "u-home-full-1280.png") });
+    await ctx.close();
+    const ctx2 = await browser.newContext({ viewport: { width: 1000, height: 760 } });
+    const { page: blog, errors } = await blogPage(ctx2, null, "?weirdmode=weird");
+    await setTheme(blog, "light");
+    await blog.evaluate(() => weirdmode.controls.open("sidebar"));
+    await sleep(600);
+    const light = await blog.evaluate(() => document.getElementById("weirdmode-controls").shadowRoot.querySelector(".wm-c").classList.contains("wm-dark"));
+    await blog.screenshot({ path: join(shots, "u-blog-sidebar-light.png") });
+    await setTheme(blog, "dark");
+    await sleep(700);
+    const darkNow = await blog.evaluate(() => document.getElementById("weirdmode-controls").shadowRoot.querySelector(".wm-c").classList.contains("wm-dark"));
+    report(!light && darkNow, "u. the sidebar follows the site's light and dark theme", light + " -> " + darkNow);
+    await blog.screenshot({ path: join(shots, "u-blog-sidebar-dark.png") });
+    report(errors.length === 0, "u. no console errors", errors.join(" | "));
+    await ctx2.close();
   }
 } catch (e) {
   report(false, "check script crashed", e && e.stack ? e.stack.split("\n").slice(0, 3).join(" / ") : String(e));
