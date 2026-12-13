@@ -36,13 +36,17 @@
   .big button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
   .big button.weird[aria-pressed="true"] { background: var(--rainbow); color: #1d1a2f; }
   .big button[aria-pressed="false"]:hover { background: var(--code); }
+  /* The switch with the two buttons that open the sidebar and the full view */
+  .bigrow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .bigrow .big { flex: 1 1 280px; }
+  .bigrow .opt { min-height: 44px; }
 
   /* Header */
   .head { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; align-items: center; }
   .head .pic { grid-row: span 2; width: 88px; height: 88px; display: block; border-radius: 18px; }
   .head h1 { font-size: 40px; margin: 0; }
   .head .tagline { margin: 0; font-weight: 700; font-size: 17px; }
-  .head .intro, .head .big, .head .install { grid-column: 1 / -1; }
+  .head .intro, .head .bigrow, .head .install { grid-column: 1 / -1; }
   .head .intro { margin: 10px 0 4px; }
   .head .install { margin: 4px 0 0; }
   .found { grid-column: 1 / -1; margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--code); font-weight: 600; }
@@ -74,6 +78,8 @@
      the 1x1 placeholder stays hidden. The [hidden] rule keeps them hidden in Normal. */
   [hidden] { display: none !important; }
   .head .pic { object-fit: contain; }
+  /* Hex pictures have transparent corners: no cream card behind them, so they sit on a light or a dark page. */
+  html[data-weirdmode="weird"] .head img.pic[data-weirdmode-tilt] { background: transparent; border: 0; border-radius: 0; box-shadow: none; }
   .orange-banner, .orange-char, .orange-scene, .orange-footer { display: block; height: auto; object-fit: contain; min-width: 0; }
   /* A fixed 4:1 box, so a wider or narrower header letterboxes instead of moving the page. */
   .orange-banner { grid-column: 1 / -1; width: 100%; aspect-ratio: 4 / 1; max-height: 180px; margin: 0 0 6px; }
@@ -103,9 +109,13 @@
     <h1 data-weirdmode-title=""><span data-weirdmode-title-accent>weird</span>mode</h1>
     <p class="tagline" data-weirdmode-taglines="Your website has been far too serious. We can help. | Now with one hundred percent more wobble. | The buttons still work. They just look happier. | Business in the front, party in the background. | Every page deserves a dance break. | Approved by nobody, enjoyed by everybody.">A Normal | Weird switch for your web pages.</p>
     <p class="soft intro">One script line gives any page a Normal | Weird switch. Weird adds moving backgrounds and playful titles, taglines and pictures. Normal puts everything back exactly as it was.</p>
-    <div class="big" role="group" aria-label="Weird mode">
-      <button type="button" class="normal" data-weirdmode-set="normal" aria-pressed="true">Normal</button>
-      <button type="button" class="weird" data-weirdmode-set="weird" aria-pressed="false">Weird</button>
+    <div class="bigrow">
+      <div class="big" role="group" aria-label="Weird mode">
+        <button type="button" class="normal" data-weirdmode-set="normal" aria-pressed="true">Normal</button>
+        <button type="button" class="weird" data-weirdmode-set="weird" aria-pressed="false">Weird</button>
+      </div>
+      <button type="button" class="opt" data-weirdmode-controls="sidebar" title="Open the sidebar: some options">Some options</button>
+      <button type="button" class="opt" data-weirdmode-controls="full" title="Open the full view: all the options">All the options</button>
     </div>
     <div class="install">
       <pre id="line"></pre>

@@ -478,7 +478,7 @@ try {
     await page.evaluate(() => { demoTiles.stop(); document.getElementById("bench").remove(); });
 
     // The page's "Open the full view" button turns Weird on; a tile there shows and keeps one.
-    await page.locator('main [data-weirdmode-controls="full"]').click();
+    await page.locator('main .row [data-weirdmode-controls="full"]').click();
     await sleep(400);
     await page.locator('#weirdmode-controls [data-act=bg][data-id="lava-lamp"]').click();
     await sleep(300);
