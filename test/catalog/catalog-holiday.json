@@ -1,0 +1,548 @@
+{
+ "format": "weirdmode-catalog",
+ "version": 1,
+ "name": "orange-holiday-fixture",
+ "title": "Holiday test fixture",
+ "home": "https://jwildfire.github.io/hexmachine/",
+ "updated": "2026-12-13",
+ "credit": "Orange the cat, from the Hex Machine",
+ "license": "MIT",
+ "types": {
+  "character": "Characters",
+  "background": "Background pictures",
+  "hex": "Hexes",
+  "header": "Headers",
+  "footer": "Footers",
+  "scene": "Scenes",
+  "legacy": "Classic Orange"
+ },
+ "assets": [
+  {
+   "id": "pose-sit",
+   "type": "character",
+   "name": "Sitting",
+   "alt": "Orange the cat sitting.",
+   "public": true,
+   "file": "sprites/pose-sit.png",
+   "width": 300,
+   "height": 330,
+   "bytes": 47906,
+   "sha256": "a4540ce467b32cce475a4bac3bed8d47497859ece7fcbd714c1bb379779ea483",
+   "added": "2026-12-13",
+   "tags": [
+    "pose"
+   ],
+   "on": "any",
+   "crop": [
+    78,
+    82,
+    222,
+    287
+   ]
+  },
+  {
+   "id": "bg-nap",
+   "type": "background",
+   "name": "Nap (fixture stand-in)",
+   "alt": "Orange asleep.",
+   "public": true,
+   "file": "gifs/nap.gif",
+   "width": 281,
+   "height": 165,
+   "bytes": 155189,
+   "sha256": "f68bc50b71ddb8039970145a75d4a65219e2439f19f3d9aad0c201c6266ca5f2",
+   "frames": 8,
+   "ms": 4000,
+   "loop": true,
+   "added": "2026-12-13",
+   "tags": [
+    "fixture"
+   ],
+   "on": "light"
+  },
+  {
+   "id": "hex-sit-crown",
+   "type": "hex",
+   "name": "The champion",
+   "alt": "Orange in a crown and medal, on a kraft hex sticker.",
+   "public": true,
+   "file": "stickers/sit-crown.png",
+   "width": 256,
+   "height": 290,
+   "bytes": 76654,
+   "sha256": "6b4e8db031f48fbd53da9b3a33fa5f55ae34753d689dff1b116013427c32d92c",
+   "added": "2026-12-13",
+   "tags": [
+    "kraft",
+    "sit"
+   ],
+   "on": "any",
+   "dark": {
+    "file": "stickers/sleep-space.png",
+    "width": 256,
+    "height": 290,
+    "bytes": 88636,
+    "sha256": "db964c0a7a5b695a37d4a94e718434f12b191534ce1f3e7acfc8b0f2e82513a0"
+   }
+  },
+  {
+   "id": "header-menorah",
+   "type": "header",
+   "name": "Menorah (fixture stand-in)",
+   "alt": "Orange lighting the candles of a menorah.",
+   "public": true,
+   "file": "gifs/menorah.gif",
+   "width": 500,
+   "height": 240,
+   "bytes": 352839,
+   "sha256": "0ba7cd9c9660e910fd0381cbf5e07a7bf51f4841e2915cf273e46441cb842c25",
+   "frames": 12,
+   "ms": 8550,
+   "loop": true,
+   "added": "2026-12-13",
+   "tags": [
+    "holiday",
+    "fixture"
+   ],
+   "on": "any",
+   "months": [
+    12
+   ]
+  },
+  {
+   "id": "gif-hacker-small",
+   "type": "footer",
+   "name": "Hacker, small",
+   "alt": "Orange in a hoodie, typing at an old computer.",
+   "public": true,
+   "file": "gifs/hacker-small.gif",
+   "width": 504,
+   "height": 135,
+   "bytes": 79418,
+   "sha256": "f1a51dfa7a6000f9f9261bafb35c157d8d660ad830ebb229ac03d5a100827c6b",
+   "frames": 8,
+   "ms": 800,
+   "loop": true,
+   "added": "2026-12-13",
+   "tags": [
+    "footer"
+   ],
+   "on": "any"
+  },
+  {
+   "id": "gif-high-five-once",
+   "type": "footer",
+   "name": "High five, once",
+   "alt": "Orange at an old computer gives a high five, one time.",
+   "public": true,
+   "file": "gifs/high-five-once.gif",
+   "width": 504,
+   "height": 135,
+   "bytes": 955731,
+   "sha256": "cd2aa0b0b2445accedcdc5428bcf2e00e0608ee612301bdd4cc3cb99cd8a3ef1",
+   "frames": 76,
+   "ms": 11030,
+   "loop": false,
+   "added": "2026-12-13",
+   "tags": [
+    "footer",
+    "plays-once"
+   ],
+   "on": "any"
+  },
+  {
+   "id": "gif-walk",
+   "type": "scene",
+   "name": "Walk",
+   "alt": "Orange out for a stroll.",
+   "public": true,
+   "file": "gifs/walk.gif",
+   "width": 303,
+   "height": 178,
+   "bytes": 145067,
+   "sha256": "bc90aa761aeeed8277c21f9fca88dfd1b9fec2b3a03a32206e25499e69677c84",
+   "frames": 8,
+   "ms": 960,
+   "loop": true,
+   "added": "2026-12-13",
+   "tags": [
+    "scene"
+   ],
+   "on": "any"
+  },
+  {
+   "id": "legacy-cutout",
+   "type": "legacy",
+   "name": "The original cut-out",
+   "alt": "The first drawing of Orange the cat, head tilted.",
+   "public": true,
+   "file": "orange-cutout.png",
+   "width": 355,
+   "height": 360,
+   "bytes": 181546,
+   "sha256": "8ab37bdf58835efcce9e6bece9976516bf9f2d2c4e7a544d6cb2f3f10a399243",
+   "added": "2026-12-13",
+   "tags": [
+    "classic"
+   ],
+   "on": "any"
+  },
+  {
+   "id": "holiday-character-1",
+   "type": "character",
+   "name": "Holiday character: Snow",
+   "alt": "A placeholder character picture for the holiday pack.",
+   "public": true,
+   "file": "holiday/character-1.png",
+   "width": 48,
+   "height": 52,
+   "bytes": 268,
+   "sha256": "0f89abfe3434a737dec3907dd5fed41c1886952b14359bea080447a99e8c8df0",
+   "added": "2026-12-13",
+   "tags": [
+    "holiday",
+    "fixture"
+   ],
+   "on": "any",
+   "months": [
+    6
+   ]
+  },
+  {
+   "id": "holiday-character-2",
+   "type": "character",
+   "name": "Holiday character: Lights",
+   "alt": "A placeholder character picture for the holiday pack.",
+   "public": true,
+   "file": "holiday/character-2.png",
+   "width": 48,
+   "height": 52,
+   "bytes": 275,
+   "sha256": "d2729461bff3acd2fd673a12ff17e7da7a9732021b2f129f34ee93e3c118fad5",
+   "added": "2026-12-13",
+   "tags": [
+    "holiday",
+    "fixture"
+   ],
+   "on": "any",
+   "months": [
+    6
+   ]
+  },
+  {
+   "id": "holiday-character-3",
+   "type": "character",
+   "name": "Holiday character: New Year",
+   "alt": "A placeholder character picture for the holiday pack.",
+   "public": true,
+   "file": "holiday/character-3.png",
+   "width": 48,
+   "height": 52,
+   "bytes": 273,
+   "sha256": "a58899238f9731a58e9182593ebb223fd9f988b45ca8cb18367c96b7bfd1e01b",
+   "added": "2026-12-13",
+   "tags": [
+    "holiday",
+    "fixture"
+   ],
+   "on": "any",
+   "months": [
+    6
+   ]
+  },
+  {
+   "id": "holiday-hex-1",
+   "type": "hex",
+   "name": "Holiday hex: Snow",
+   "alt": "A placeholder hex picture for the holiday pack.",
+   "public": true,
+   "file": "holiday/hex-1.png",
+   "width": 48,
+   "height": 56,
+   "bytes": 272,
+   "sha256": "c93eb0b9bfa472dfe8814cd1b801f30d7cac7c4338f9ecf59280beef075e343a",
+   "added": "2026-12-13",
+   "tags": [
+    "holiday",
+    "fixture"
+   ],
+   "on": "any",
+   "months": [
+    6
+   ]
+  },
+  {
+   "id": "holiday-hex-2",
+   "type": "hex",
+   "name": "Holiday hex: Lights",
+   "alt": "A placeholder hex picture for the holiday pack.",
+   "public": true,
+   "file": "holiday/hex-2.png",
+   "width": 48,
+   "height": 56,
+   "bytes": 275,
+   "sha256": "a6f735cc1e1ee11a9a43090a8ec496d3de1161ff02cf3ff2267042d5451480ca",
+   "added": "2026-12-13",
+   "tags": [
+    "holiday",
+    "fixture"
+   ],
+   "on": "any",
+   "months": [
+    6
+   ]
+  },
+  {
+   "id": "holiday-hex-3",
+   "type": "hex",
+   "name": "Holiday hex: New Year",
+   "alt": "A placeholder hex picture for the holiday pack.",
+   "public": true,
+   "file": "holiday/hex-3.png",
+   "width": 48,
+   "height": 56,
+   "bytes": 276,
+   "sha256": "64b1992f9d6d3e991d323447fc87a9a82f05cb4a2ef534ab07d17c6a67ad376f",
+   "added": "2026-12-13",
+   "tags": [
+    "holiday",
+    "fixture"
+   ],
+   "on": "any",
+   "months": [
+    6
+   ]
+  },
+  {
+   "id": "holiday-header-1",
+   "type": "header",
+   "name": "Holiday header: Snow",
+   "alt": "A placeholder header picture for the holiday pack.",
+   "public": true,
+   "file": "holiday/header-1.png",
+   "width": 96,
+   "height": 24,
+   "bytes": 220,
+   "sha256": "3ad1b4e6ca92630051833b579c6aade43bf42d02c51ff938861e0cde2cf640ca",
+   "added": "2026-12-13",
+   "tags": [
+    "holiday",
+    "fixture"
+   ],
+   "on": "any",
+   "months": [
+    6
+   ]
+  },
+  {
+   "id": "holiday-header-2",
+   "type": "header",
+   "name": "Holiday header: Lights",
+   "alt": "A placeholder header picture for the holiday pack.",
+   "public": true,
+   "file": "holiday/header-2.png",
+   "width": 96,
+   "height": 24,
+   "bytes": 224,
+   "sha256": "7b87e2b8f1de45873fdc37f13135a415525315bb7800555f24ddff462a719b8b",
+   "added": "2026-12-13",
+   "tags": [
+    "holiday",
+    "fixture"
+   ],
+   "on": "any",
+   "months": [
+    6
+   ]
+  },
+  {
+   "id": "holiday-header-3",
+   "type": "header",
+   "name": "Holiday header: New Year",
+   "alt": "A placeholder header picture for the holiday pack.",
+   "public": true,
+   "file": "holiday/header-3.png",
+   "width": 96,
+   "height": 24,
+   "bytes": 224,
+   "sha256": "c3f59e2287ffed379b69ca5ef32f831491e57ddf930d93b0f1299b26a80704c9",
+   "added": "2026-12-13",
+   "tags": [
+    "holiday",
+    "fixture"
+   ],
+   "on": "any",
+   "months": [
+    6
+   ]
+  },
+  {
+   "id": "holiday-footer-1",
+   "type": "footer",
+   "name": "Holiday footer: Snow",
+   "alt": "A placeholder footer picture for the holiday pack.",
+   "public": true,
+   "file": "holiday/footer-1.png",
+   "width": 96,
+   "height": 24,
+   "bytes": 220,
+   "sha256": "3ad1b4e6ca92630051833b579c6aade43bf42d02c51ff938861e0cde2cf640ca",
+   "added": "2026-12-13",
+   "tags": [
+    "holiday",
+    "fixture"
+   ],
+   "on": "any",
+   "months": [
+    6
+   ]
+  },
+  {
+   "id": "holiday-footer-2",
+   "type": "footer",
+   "name": "Holiday footer: Lights",
+   "alt": "A placeholder footer picture for the holiday pack.",
+   "public": true,
+   "file": "holiday/footer-2.png",
+   "width": 96,
+   "height": 24,
+   "bytes": 224,
+   "sha256": "7b87e2b8f1de45873fdc37f13135a415525315bb7800555f24ddff462a719b8b",
+   "added": "2026-12-13",
+   "tags": [
+    "holiday",
+    "fixture"
+   ],
+   "on": "any",
+   "months": [
+    6
+   ]
+  },
+  {
+   "id": "holiday-footer-3",
+   "type": "footer",
+   "name": "Holiday footer: New Year",
+   "alt": "A placeholder footer picture for the holiday pack.",
+   "public": true,
+   "file": "holiday/footer-3.png",
+   "width": 96,
+   "height": 24,
+   "bytes": 224,
+   "sha256": "c3f59e2287ffed379b69ca5ef32f831491e57ddf930d93b0f1299b26a80704c9",
+   "added": "2026-12-13",
+   "tags": [
+    "holiday",
+    "fixture"
+   ],
+   "on": "any",
+   "months": [
+    6
+   ]
+  },
+  {
+   "id": "holiday-scene-1",
+   "type": "scene",
+   "name": "Holiday scene: Snow",
+   "alt": "A placeholder scene picture for the holiday pack.",
+   "public": true,
+   "file": "holiday/scene-1.png",
+   "width": 80,
+   "height": 48,
+   "bytes": 280,
+   "sha256": "ebc91ceb86ee2b0bb95e4192ed09d232465ed9cd958f9ca901d33a2d1b5cde42",
+   "added": "2026-12-13",
+   "tags": [
+    "holiday",
+    "fixture"
+   ],
+   "on": "any",
+   "months": [
+    6
+   ]
+  },
+  {
+   "id": "holiday-scene-2",
+   "type": "scene",
+   "name": "Holiday scene: Lights",
+   "alt": "A placeholder scene picture for the holiday pack.",
+   "public": true,
+   "file": "holiday/scene-2.png",
+   "width": 80,
+   "height": 48,
+   "bytes": 282,
+   "sha256": "53553804a8a7298aa5da292d977a360c9c25fd0d61280d0284b823793d61bb41",
+   "added": "2026-12-13",
+   "tags": [
+    "holiday",
+    "fixture"
+   ],
+   "on": "any",
+   "months": [
+    6
+   ]
+  },
+  {
+   "id": "holiday-scene-3",
+   "type": "scene",
+   "name": "Holiday scene: New Year",
+   "alt": "A placeholder scene picture for the holiday pack.",
+   "public": true,
+   "file": "holiday/scene-3.png",
+   "width": 80,
+   "height": 48,
+   "bytes": 284,
+   "sha256": "6f68fde464e1ca6ed49d8fe964a6d29525baadf02ad836e8b4265ebc8efee7e1",
+   "added": "2026-12-13",
+   "tags": [
+    "holiday",
+    "fixture"
+   ],
+   "on": "any",
+   "months": [
+    6
+   ]
+  },
+  {
+   "id": "holiday-background-1",
+   "type": "background",
+   "name": "Holiday background: Snow",
+   "alt": "A placeholder background picture for the holiday pack.",
+   "public": true,
+   "file": "holiday/background-1.png",
+   "width": 64,
+   "height": 40,
+   "bytes": 263,
+   "sha256": "37ecce1df686d2adacca6ae658d29a4a84bff962f9fd8c05298cb2f8fc0fd277",
+   "added": "2026-12-13",
+   "tags": [
+    "holiday",
+    "fixture"
+   ],
+   "on": "any",
+   "months": [
+    6
+   ]
+  },
+  {
+   "id": "holiday-background-2",
+   "type": "background",
+   "name": "Holiday background: Lights",
+   "alt": "A placeholder background picture for the holiday pack.",
+   "public": true,
+   "file": "holiday/background-2.png",
+   "width": 64,
+   "height": 40,
+   "bytes": 264,
+   "sha256": "7d231041731a4e3f199a7f26387cb97019197507d9fcea1841e9fa9d28e067a7",
+   "added": "2026-12-13",
+   "tags": [
+    "holiday",
+    "fixture"
+   ],
+   "on": "any",
+   "months": [
+    6
+   ]
+  }
+ ]
+}

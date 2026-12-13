@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>weirdmode</title>
-<script src="weirdmode.js?v=0.7.0" id="weirdmode-script" data-seasonal="on" data-catalog="orange"></script>
+<script src="weirdmode.js?v=0.8.0" id="weirdmode-script" data-seasonal="on" data-catalog="orange"></script>
 <style>
   :root { --bg: #f4f1ea; --card: rgba(255, 253, 246, .96); --ink: #1d1a2f; --soft: #57536b; --line: #d9d3c4; --accent: #3a5bd9; --code: #efeae0; --tile: #ebe6da;
     --rainbow: linear-gradient(90deg, #ff5f6d, #ffc371, #7dff6b, #3fd8ff, #b48cff); }
@@ -35,6 +35,7 @@
   .big button { flex: 1; min-height: 54px; border: 0; border-radius: 999px; font-size: 20px; font-weight: 800; }
   .big button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
   .big button.weird[aria-pressed="true"] { background: var(--rainbow); color: #1d1a2f; }
+  .row button[data-weirdmode-pack][aria-pressed="true"] { background: var(--ink); color: var(--bg); }
   .big button[aria-pressed="false"]:hover { background: var(--code); }
   /* The switch with the two buttons that open the sidebar and the full view */
   .bigrow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
@@ -160,6 +161,16 @@
     </ol>
     <h3>On your own site</h3>
     <p>Your choices are remembered on each visitor's browser. To keep things simple, cap the controls on the script tag: <code>data-controls="switch"</code> shows only the switch, <code>data-controls="sidebar"</code> stops at the sidebar. Any button with <code>data-weirdmode-controls="sidebar"</code> or <code>"full"</code> opens them from your page. The README lists every option.</p>
+    <p>To start every visitor on a theme, add <code>data-pack="holiday"</code> to the script tag; any button with <code>data-weirdmode-pack="holiday"</code> or <code>"all"</code> switches it from your page.</p>
+  </section>
+
+  <section class="card" aria-labelledby="themes">
+    <h2 id="themes">Themes</h2>
+    <p>A theme narrows every part of Weird to things that belong together. Holiday has winter backgrounds, festive title styles, its own taglines and ticker lines, and Hex Machine pictures tagged for the holidays. All brings back everything. The sidebar and the full view have the same choice.</p>
+    <div class="row" role="group" aria-label="Themes">
+      <button type="button" data-weirdmode-pack="holiday" aria-pressed="false">Try Holiday</button>
+      <button type="button" data-weirdmode-pack="all" aria-pressed="true">Back to All</button>
+    </div>
   </section>
 
   <section class="card" aria-labelledby="hexmachine">

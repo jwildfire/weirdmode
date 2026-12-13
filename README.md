@@ -47,6 +47,7 @@ All optional, as attributes on the script tag.
 | `data-fonts` | `off`: no Google Fonts request; titles use system fonts | on |
 | `data-seasonal` | `on`: seasonal backgrounds take turns in their months | off |
 | `data-controls` | `switch`, `sidebar` or `full`: the highest level of the [standard controls](#controls) visitors can open | `full` |
+| `data-pack` | `holiday`: every visitor starts with this pack until they choose another. See [Packs](#packs). | none (All) |
 
 For example, a page that should simply be weird, with the switch only there to turn it off, and nothing saved:
 
@@ -67,12 +68,15 @@ Your own buttons, anywhere on the page:
 <button data-weirdmode-controls="sidebar">Settings</button>
 <button data-weirdmode-controls="full">Choose exactly</button>
 <button data-weirdmode-controls="close">Close the controls</button>
+<button data-weirdmode-pack="holiday">Holiday</button>
+<button data-weirdmode-pack="all">Everything</button>
 ```
 
 Kept in step with the mode:
 - `[data-weirdmode-set]` buttons get `aria-pressed="true"` on the one for the current mode, `"false"` on the other.
 - `[data-weirdmode-toggle]` buttons get `aria-pressed="true"` in Weird and `"false"` in Normal.
 - `[data-weirdmode-hold]` checkboxes get `checked`.
+- `[data-weirdmode-pack]` buttons get `aria-pressed="true"` on the one for the pack in use (`all` when none is).
 
 Previous, Next and Shuffle turn Weird on first when it is off. So do the `data-weirdmode-controls` buttons, which also get `aria-expanded` while their level is open.
 
@@ -111,7 +115,10 @@ weirdmode.dark              // true when the page is judged (or set by data-them
 weirdmode.controls.open("sidebar") // or "full"; turns Weird on first. See Controls.
 weirdmode.parts.set("ticker", false) // turn one part off (saved); see Controls
 weirdmode.pin("titles", 7)  // always this title style; null lets it change again
-weirdmode.version           // "0.7.0"
+weirdmode.pack()            // the pack in use, or null for All; see Packs
+weirdmode.pack("holiday")   // choose one (saved); null or "all" for All
+weirdmode.packs             // what each pack holds
+weirdmode.version           // "0.8.0"
 weirdmode.state             // "normal", "running", "still", "hidden" or "paused"
 
 document.addEventListener("weirdmode:change", e => e.detail.mode);
@@ -122,6 +129,7 @@ document.addEventListener("weirdmode:theme", e => e.detail.dark);
 document.addEventListener("weirdmode:parts", e => [e.detail.part, e.detail.on]);
 document.addEventListener("weirdmode:pin", e => [e.detail.part, e.detail.value]);
 document.addEventListener("weirdmode:controls", e => e.detail.level);
+document.addEventListener("weirdmode:pack", e => e.detail.pack);
 ```
 
 `<html data-weirdmode="normal">` or `"weird"` is set in both modes as soon as the script runs, before the page paints when the script is in `<head>`. It is a supported hook: style anything off it, your own switch included.
@@ -195,7 +203,41 @@ weirdmode.pin("titles", null)        // change by itself again
 weirdmode.pins()                     // { backgrounds, titles, taglines, pictures }
 ```
 
+The sidebar and the full view also have a Themes choice near the top: All, or one of the [packs](#packs). In the full view, choosing a pack narrows every section to what is in it.
+
 The controls sit in their own shadow root, follow the page's light or dark look, work from the keyboard, and respect reduced motion.
+
+## Packs
+
+A pack narrows every part of Weird to things that belong together. The controls call packs "Themes"; in code and in this README they are packs, and "theme" keeps meaning the page's light or dark look.
+
+```html
+<script src="weirdmode.js" data-pack="holiday"></script>
+```
+
+```js
+weirdmode.pack()            // "holiday", or null for All
+weirdmode.pack("holiday")   // saved as weirdmode.pack; fires weirdmode:pack
+weirdmode.pack(null)        // All again ("all" and "" work too)
+weirdmode.packs             // { holiday: { label, backgrounds, titles, taglines, ticker } }
+```
+
+With no pack (All) everything behaves exactly as before. With one:
+
+- Backgrounds: only the pack's backgrounds cycle, in any month, and seasonal turns stop. Picking one in the controls is not saved as the chosen background while a pack is on.
+- Titles: only the pack's title styles. A pinned style outside the pack is set aside until the pack is off.
+- Taglines: the pack's own lines stand in for the page's, in every tagline element. The page's text comes back exactly when the pack is off, in Normal, or when the part is off.
+- Ticker: the pack's own lines stand in for the ticker's items, using the same element as your first item. Your items come back exactly when the pack is off, in Normal, or when the part is off.
+- Catalog pictures: for each picture type, only the catalog's pictures whose `tags` include the pack's name, in any month. A type with fewer than three tagged pictures shows its usual pictures instead, so a slot is never empty. Nothing else is fetched; the catalog format is unchanged.
+- Your own picture lists (`data-weirdmode-images`) are not changed.
+
+The visitor's choice is saved like the other controls and wins over `data-pack`. An unknown name means All, with one line in the console. Normal leaves nothing behind.
+
+Holiday ("Holiday" in the controls) is winter, the end-of-year holidays and New Year:
+- the eleven winter seasonal backgrounds (Blizzard Warp, Twinkle Wires, Candy Cane Swirl, Kaleidoflake, Aurora Pines, Ornament Drift and the five quilts);
+- title styles 4, 8, 9, 14 and 19 (red on white, icy, cream, green, snow and gold);
+- five taglines and five ticker lines of its own;
+- catalog pictures tagged `holiday`.
 
 ## Page features
 
@@ -450,7 +492,7 @@ Because the values are `var()` references, they switch with your theme: when `<h
 
 ## Storage
 
-`localStorage` keys `weirdmode.mode`, `weirdmode.bg`, `weirdmode.hold`, `weirdmode.parts` (the parts turned off) and `weirdmode.pins` (the picks from the full view) only (catalog parts and pins are saved there too, as `catalog:<type>`; the catalog itself is never stored), all wrapped so private browsing cannot break the page. With `data-remember="off"` none of them is written. Loading the file twice is safe: the second copy does nothing.
+`localStorage` keys `weirdmode.mode`, `weirdmode.bg`, `weirdmode.hold`, `weirdmode.parts` (the parts turned off) `weirdmode.pins` (the picks from the full view) and `weirdmode.pack` (the Themes choice, written only once a visitor makes one) only (catalog parts and pins are saved there too, as `catalog:<type>`; the catalog itself is never stored), all wrapped so private browsing cannot break the page. With `data-remember="off"` none of them is written. Loading the file twice is safe: the second copy does nothing.
 
 ## Comfort and performance
 
@@ -477,7 +519,7 @@ python3 -m http.server 4897 --bind 127.0.0.1
 node tools/check.mjs http://127.0.0.1:4897/
 ```
 
-`tools/check-catalog.mjs` checks pictures from a catalog against `test/catalog.html`, using the copy of the fixture catalog in `test/catalog/` (made with `tools/pull-catalog.mjs`); `tools/check-sticker.mjs` checks the sticker sheet. Both take the same address.
+`tools/check-catalog.mjs` checks pictures from a catalog against `test/catalog.html`, using the copy of the fixture catalog in `test/catalog/` (made with `tools/pull-catalog.mjs`); `tools/check-sticker.mjs` checks the sticker sheet; `tools/check-packs.mjs` checks packs and the Themes control, with the holiday fixture `test/catalog/catalog-holiday.json` (code-drawn placeholders, made with `tools/make-holiday-fixture.mjs`). All take the same address.
 
 The home page (`index.html`) uses `data-catalog="orange"`. In the checks, requests to the Hex Machine's address are answered from the same fixture in `test/catalog/`, so no check reaches the network. `tools/check-catalog.mjs` checks the home page's slots, switches, gallery and offline behavior (checks w1 to w7). One separate run reads the real public catalog. It needs the network, and it is not part of the offline checks:
 

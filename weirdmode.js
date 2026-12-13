@@ -1,4 +1,4 @@
-/*! weirdmode 0.7.0 | https://github.com/jwildfire/weirdmode */
+/*! weirdmode 0.8.0 | https://github.com/jwildfire/weirdmode */
 /* Weird mode for any web page: a Normal | Weird switch, and in Weird a set of animated
  * backgrounds (forty in all, thirty in the cycle, plus seventeen seasonal ones), and page
  * features you opt into by attribute. One file, no dependencies, no build step.
@@ -20,6 +20,7 @@
  *   data-seasonal="on"                 seasonal backgrounds take turns in their months (default off)
  *   data-controls="switch|sidebar|full" the most the standard controls offer (default full)
  *   data-catalog="orange|<address>"     a picture catalog for source:catalog slots (see README)
+ *   data-pack="holiday"                a pack every visitor starts with (default none: All)
  *
  * Standard controls, three levels: 1 the switch; 2 a sidebar (in Weird, the switch's settings
  * button) with Previous, Next, Shuffle and an on/off switch per part; 3 a full view with a
@@ -42,11 +43,14 @@
  *        number 1-19 (every title), taglines a line's text, pictures a list entry or "source:name".
  *      next, prev, shuffle, show and controls.open turn Weird on when it is off.
  *      catalog(source, base) .catalogState catalogAssets(type); parts and pins "catalog:<type>".
+ *      pack() pack(name|null) .packs: a pack narrows every part of Weird to things that belong
+ *        together (the controls call packs "Themes"); catalog pictures join by tag.
  * Events on document: "weirdmode:change" (detail.mode), "weirdmode:background" (detail.id, .name),
  *      "weirdmode:hold" (detail.holding), "weirdmode:rotate" (detail.count, .title),
  *      "weirdmode:theme" (detail.dark), "weirdmode:ready" (detail.version),
  *      "weirdmode:parts" (detail.part, .on), "weirdmode:controls" (detail.level),
- *      "weirdmode:pin" (detail.part, .value), "weirdmode:catalog" (detail = catalogState).
+ *      "weirdmode:pin" (detail.part, .value), "weirdmode:catalog" (detail = catalogState),
+ *      "weirdmode:pack" (detail.pack, null for All).
  * Attribute: <html data-weirdmode="normal|weird">, set in both modes as soon as the script runs.
  * Page features, active in Weird only, put back exactly in Normal:
  *   [data-weirdmode-title="" | "1".."19"]  a title style (empty rotates); child [data-weirdmode-title-accent]
@@ -56,16 +60,17 @@
  *   [data-weirdmode-only="weird|normal"]    shown in that mode only
  * Page buttons: [data-weirdmode-set="normal|weird"] [data-weirdmode-toggle] (both get aria-pressed)
  *               [data-weirdmode-next] [data-weirdmode-prev] [data-weirdmode-shuffle]; checkbox [data-weirdmode-hold];
- *               [data-weirdmode-controls="sidebar|full|close"] (gets aria-expanded).
+ *               [data-weirdmode-controls="sidebar|full|close"] (gets aria-expanded);
+ *               [data-weirdmode-pack="holiday|all"] (gets aria-pressed; a pack turns Weird on).
  * Reading panel variables: --weirdmode-panel-bg, --weirdmode-panel-radius, --weirdmode-panel-padding,
  *               --weirdmode-panel-shadow.
  * Saved: localStorage "weirdmode.mode", "weirdmode.bg", "weirdmode.hold", "weirdmode.parts"
- *      (the parts turned off) and "weirdmode.pins" (titles, taglines, pictures).
+ *      (the parts turned off), "weirdmode.pins" (titles, taglines, pictures) and "weirdmode.pack".
  * URL: ?weirdmode=weird|normal (this page view only; not saved), ?weirdmode-bg=<id>,
  *      ?weirdmode-interval=<seconds>, ?weirdmode-rotate=<seconds>, ?weirdmode-season=<month 1-12>,
  *      ?weirdmode-seasonal=<id>, ?weirdmode-seasonal-interval=<seconds>, ?weirdmode-seasonal-only=1.
  * Console: one console.info line when a shader background is asked for and WebGL is missing, and
- *      one when a catalog cannot be used.
+ *      one when a catalog cannot be used, and one when a pack name is unknown (All is used).
  *
  * Comfort rules every background follows: colors change smoothly, no pixel swings between
  * bright and dark faster than about twice a second, and nothing flashes. Under
@@ -1805,7 +1810,7 @@
   // ---------------------------------------------------------------------------------------
   // Options, from the script tag that loaded this file
   // ---------------------------------------------------------------------------------------
-  var VERSION = "0.7.0";
+  var VERSION = "0.8.0";
   var root = doc.documentElement;
   var me = doc.currentScript;
   if (!me) {
@@ -1877,6 +1882,31 @@
       for (var k in p) if (Object.prototype.hasOwnProperty.call(p, k) && isCatPart(k) && typeof p[k] === "string" && p[k]) PINS[k] = p[k];
     }
   })();
+
+  // Packs narrow each part of Weird to things that belong together: existing backgrounds and title
+  // styles, and taglines and ticker lines of their own. Catalog pictures join by tag (the name).
+  // The controls say "Themes"; in this file "theme" means the light or dark look.
+  var PACKS_LABEL = "Themes", PACK_KEY = "weirdmode.pack";
+  var PACKS = {
+    holiday: { label: "Holiday",
+      backgrounds: ["blizzard-warp", "twinkle-wires", "candy-cane-swirl", "kaleidoflake", "aurora-pines", "ornament-drift",
+        "quilt-stars", "quilt-cabin", "quilt-pinwheels", "quilt-geese", "quilt-trees"],
+      titles: [4, 8, 9, 14, 19],
+      taglines: ["Happy holidays. The background is wearing a sweater.", "Now with seasonal levels of sparkle.",
+        "Snow is falling. The buttons still work.", "Out with the old year, in with the wobble.", "Warm cocoa for your web page."],
+      ticker: ["Happy holidays from weirdmode", "Snow on the screen, never in your boots", "Eleven winter backgrounds, no shoveling",
+        "Normal still puts every page back, even in December", "Happy New Year from the wobble department"] }
+  };
+  // "" is All. An unknown name is All, with one line in the console.
+  function packName(n) {
+    n = n == null ? "" : String(n);
+    if (n === "" || n === "all" || own(PACKS, n)) return n === "all" ? "" : n;
+    if (win.console && console.info) console.info('weirdmode: no pack named "' + n.slice(0, 40) + '"; showing All');
+    return "";
+  }
+  var PACK = load(PACK_KEY);
+  PACK = packName(PACK !== null ? PACK : opt("data-pack"));
+  function packList(k) { return PACK ? PACKS[PACK][k] : null; }
 
   // A per-type catalog part or pin name: "catalog:<type>".
   function isCatPart(n) { return typeof n === "string" && /^catalog:[a-z][a-z0-9-]{0,23}$/.test(n); }
@@ -2033,10 +2063,14 @@
   function setAttr(el, n, v) { if (v === null || v === undefined) el.removeAttribute(n); else el.setAttribute(n, v); }
   var featuresOn = false, rotTimer = 0, rotCount = 0;
   var titleStyle = 1 + ((Math.random() * NSTYLES) | 0);
+  if (PACK) titleStyle = PACKS[PACK].titles[(Math.random() * 5) | 0];
 
   // Titles.
+  // A pinned style outside the pack is set aside while the pack is on.
+  function titlePin() { var L = packList("titles"); return L && L.indexOf(PINS.titles) < 0 ? undefined : PINS.titles; }
+  function nextStyle() { var L = packList("titles"); titleStyle = L ? L[(L.indexOf(titleStyle) + 1) % L.length] : 1 + (titleStyle % NSTYLES); }
   function titleFor(el) {
-    var pin = PINS.titles <= NSTYLES ? PINS.titles : parseInt(el.getAttribute("data-weirdmode-title"), 10);
+    var p = titlePin(), pin = p <= NSTYLES ? p : parseInt(el.getAttribute("data-weirdmode-title"), 10);
     return pin >= 1 && pin <= NSTYLES ? pin : titleStyle;
   }
   function drawTitles() {
@@ -2058,12 +2092,15 @@
       else if (r.attr) r.list = list;
     });
   }
+  // A pack's lines stand in for the page's while it is on.
+  function tagList(r) { return packList("taglines") || r.list; }
   function showTag(r, step) {
-    if (OFF.taglines || !r.list.length || !inPage(r.el)) return;
-    var p = PINS.taglines != null ? r.list.indexOf(PINS.taglines) : -1;
-    if (p >= 0) r.i = p; else if (r.i < 0) r.i = (Math.random() * r.list.length) | 0; else r.i = (r.i + step) % r.list.length;
+    var L = tagList(r);
+    if (OFF.taglines || !L.length || !inPage(r.el)) return;
+    var p = PINS.taglines != null ? L.indexOf(PINS.taglines) : -1;
+    if (p >= 0) r.i = p; else if (r.i < 0) r.i = (Math.random() * L.length) | 0; else r.i = (r.i + step) % L.length;
     if (!r.nodes) r.nodes = toArray(r.el.childNodes);
-    r.el.textContent = r.list[r.i];
+    r.el.textContent = L[r.i];
   }
   function restoreTag(r) {
     if (!r.nodes) return;
@@ -2407,13 +2444,22 @@
     if (CAT.state !== "ready") return [];
     var types = catSlotTypes(r).filter(function (t) { return partOn("catalog:" + t); }), pinned = [];
     types.forEach(function (t) { var p = PINS["catalog:" + t], a = p != null ? catHas(t, p) : null; if (a) pinned.push(a); });
-    if (pinned.length) return pinned;
     var dk = pageDark(), month = new Date().getMonth() + 1;
-    return CAT_ASSETS.filter(function (a) {
-      if (types.indexOf(a.type) < 0) return false;
-      if (dk ? !(a.dark || a.on !== "light") : a.on === "dark") return false;
-      return !a.months || a.months.indexOf(month) >= 0;
+    function fits(a) { return types.indexOf(a.type) >= 0 && !(dk ? !(a.dark || a.on !== "light") : a.on === "dark"); }
+    function now(a) { return !a.months || a.months.indexOf(month) >= 0; }
+    if (!PACK) return pinned.length ? pinned : CAT_ASSETS.filter(function (a) { return fits(a) && now(a); });
+    // With a pack: per type, its tagged pictures in any month, or all of the type if under three.
+    var pool = [];
+    types.forEach(function (t) {
+      var fit = CAT_ASSETS.filter(function (a) { return a.type === t && fits(a); });
+      pool = pool.concat(catTagged(fit) || fit.filter(now));
     });
+    pinned = pinned.filter(function (a) { return pool.indexOf(a) >= 0; });
+    return pinned.length ? pinned : pool;
+  }
+  function catTagged(list) {
+    var p = list.filter(function (a) { return a.tags.indexOf(PACK) >= 0; });
+    return PACK && p.length >= 3 ? p : null;
   }
   function catalogPick(index, request) {
     var r = imgRec(request && request.element);
@@ -2469,7 +2515,13 @@
     if (tick || OFF.ticker) return;
     var el = doc.querySelector("[data-weirdmode-ticker]");
     if (!el || !el.parentNode || !el.children.length) return;
-    var still = prefersReduced();
+    var still = prefersReduced(), kids = null, lines = packList("ticker"), tag = el.children[0].tagName;
+    // A pack's lines stand in for the element's own, kept aside.
+    if (lines) {
+      kids = toArray(el.childNodes);
+      el.textContent = "";
+      lines.forEach(function (x) { var n = doc.createElement(tag); n.textContent = x; el.appendChild(n); });
+    }
     var mark0 = doc.createComment("weirdmode-ticker");
     el.parentNode.insertBefore(mark0, el);
     var strip = doc.createElement("div");
@@ -2497,7 +2549,7 @@
     root.appendChild(strip);
     // About 50 pixels a second, whatever the length of the lines.
     if (!still) track.style.animationDuration = Math.max(12, Math.round(track.scrollWidth / 2 / 50)) + "s";
-    tick = { el: el, mark: mark0, strip: strip, track: track, copy: copy, style: style };
+    tick = { el: el, mark: mark0, strip: strip, track: track, copy: copy, style: style, kids: kids };
     fitTicker();
     win.addEventListener("resize", fitTicker);
   }
@@ -2506,6 +2558,7 @@
     var t = tick;
     tick = null;
     win.removeEventListener("resize", fitTicker);
+    if (t.kids) { t.el.textContent = ""; t.kids.forEach(function (n) { t.el.appendChild(n); }); }
     if (t.mark.parentNode) { t.mark.parentNode.insertBefore(t.el, t.mark); t.mark.parentNode.removeChild(t.mark); }
     if (t.strip.parentNode) t.strip.parentNode.removeChild(t.strip);
   }
@@ -2549,10 +2602,11 @@
   // The shared timer.
   function rotating() {
     if (!OFF.taglines && TAGS.some(function (r) {
-      return r.list.length > 1 && inPage(r.el) && !(PINS.taglines != null && r.list.indexOf(PINS.taglines) >= 0);
+      var L = tagList(r);
+      return L.length > 1 && inPage(r.el) && !(PINS.taglines != null && L.indexOf(PINS.taglines) >= 0);
     })) return true;
     if (!OFF.pictures && IMGS.some(function (r) { return inPage(r.el) && !imgPin(r) && (r.list.length > 1 || liveSource(r)); })) return true;
-    return !OFF.titles && PINS.titles == null && qsa("[data-weirdmode-title]").some(function (el) { return titleFor(el) === titleStyle; });
+    return !OFF.titles && titlePin() == null && qsa("[data-weirdmode-title]").some(function (el) { return titleFor(el) === titleStyle; });
   }
   function syncTimer() {
     var want = featuresOn && !prefersReduced() && rotating();
@@ -2562,7 +2616,7 @@
   function rotate() {
     if (!featuresOn) return false;
     scanTags(); scanImgs();
-    titleStyle = 1 + (titleStyle % NSTYLES);
+    nextStyle();
     drawTitles();
     TAGS.forEach(function (r) { showTag(r, 1); });
     IMGS.forEach(function (r) { if (!imgPin(r)) stepImg(r); });
@@ -2619,12 +2673,13 @@
   var order = null, idx = 0, eng = null;
 
   function pickOrder() {
-    order = PICKS.filter(function (id) { return BY_ID[id]; });
+    var pk = packList("backgrounds");
+    order = (pk || PICKS).filter(function (id) { return BY_ID[id]; });
     if (!hasGL()) {
       order = order.filter(function (id) { return BY_ID[id].kind === "2d"; });
       if (!order.length) order = LIST.filter(function (d) { return d.kind === "2d" && !d.seasonal; }).map(function (d) { return d.id; });
     }
-    if (wantBg && (BY_ID[wantBg].kind === "2d" || hasGL())) {
+    if (wantBg && (!pk || pk.indexOf(wantBg) >= 0) && (BY_ID[wantBg].kind === "2d" || hasGL())) {
       if (order.indexOf(wantBg) < 0) order.unshift(wantBg);
       idx = order.indexOf(wantBg);
     } else {
@@ -2873,7 +2928,7 @@
       return null;
     }
     function label() {
-      if (cur && !cur.turn) save(BG_KEY, cur.id);
+      if (cur && !cur.turn && !PACK) save(BG_KEY, cur.id);
       syncSwitch();
       if (cur) fire("weirdmode:background", { id: cur.id, name: cur.name, seasonal: cur.seasonal });
     }
@@ -2905,7 +2960,7 @@
     }
     // The automatic change: a seasonal turn after each main one, when the layer is on.
     function auto() {
-      if (SEASON_IDS.length && !OFF.seasonal && (SEASON_ONLY || !cur.turn)) {
+      if (SEASON_IDS.length && !OFF.seasonal && !PACK && (SEASON_ONLY || !cur.turn)) {
         if (old) { old.dispose(); old = null; fade = 1; }
         return swapTo(makeTurn(), FADE);
       }
@@ -2976,7 +3031,7 @@
     }
 
     size();
-    cur = SEASON_WANT && SEASON_IDS.length && !OFF.seasonal ? makeTurn() : null;
+    cur = SEASON_WANT && SEASON_IDS.length && !OFF.seasonal && !PACK ? makeTurn() : null;
     if (!cur) cur = make(idx);
     // A shader background asked for in the address that cannot be drawn: say so, once.
     if (urlBg && BY_ID[urlBg].kind === "gl" && !(cur && cur.turn) && (!cur || cur.id !== urlBg)) noteGL(urlBg, cur && cur.id);
@@ -3127,6 +3182,8 @@
         var lv = cbs[i].getAttribute("data-weirdmode-controls");
         if (lv === "sidebar" || lv === "full") cbs[i].setAttribute("aria-expanded", String(ctlLevel === lv));
       }
+      var pks = doc.querySelectorAll("[data-weirdmode-pack]");
+      for (i = 0; i < pks.length; i++) pks[i].setAttribute("aria-pressed", String(pks[i].getAttribute("data-weirdmode-pack").replace(/^all$/, "") === PACK));
     }
     syncControls();
   }
@@ -3336,13 +3393,19 @@
     return '<div class="wm-head"><h2 id="wm-side-h">Weird mode</h2>' +
       '<button type="button" class="wm-x" data-act="close" aria-label="Close settings">' + ICON_X + "</button></div>" +
       '<div class="wm-seg" role="group" aria-label="Mode"><button type="button" data-act="normal" aria-pressed="false">Normal</button>' +
-      '<button type="button" class="wm-w" data-act="weird" aria-pressed="false">Weird</button></div>' +
+      '<button type="button" class="wm-w" data-act="weird" aria-pressed="false">Weird</button></div>' + packSeg() +
       '<p class="wm-now" aria-live="polite"></p>' +
       '<div class="wm-row"><button type="button" class="wm-btn" data-act="prev">Previous</button>' +
       '<button type="button" class="wm-btn" data-act="next">Next</button><button type="button" class="wm-btn" data-act="shuffle">Shuffle</button></div>' +
       "<h3>Parts</h3>" + used.map(function (n) { return partTg(n); }).join("") +
       "<h3>Behavior</h3>" + tg("data-auto", "Change by itself") +
       (MAX === "full" ? '<button type="button" class="wm-btn wm-wide" data-act="full">Choose exactly…</button>' : "");
+  }
+  function packSeg() {
+    return "<h3>" + PACKS_LABEL + '</h3><div class="wm-seg" role="group" aria-label="' + PACKS_LABEL + '">' +
+      [""].concat(Object.keys(PACKS)).map(function (n) {
+        return '<button type="button" data-act="pack" data-v="' + n + '" aria-pressed="false">' + (n ? esc(PACKS[n].label) : "All") + "</button>";
+      }).join("") + "</div>";
   }
   function secId(n) { return "wm-s-" + String(n).replace(/[^a-z0-9-]/g, "_"); }
   function section(n, body, open, extra) {
@@ -3357,7 +3420,7 @@
     var dk = pageDark(), still = prefersReduced(), label = esc(partLabel("catalog:" + t)), et = esc(t);
     return '<div class="wm-grid"><button type="button" class="wm-tile" data-act="cat" data-type="' + et + '" data-v="" aria-pressed="false">' +
       '<span class="wm-face">?</span><span>Rotate</span></button>' +
-      CAT_ASSETS.filter(function (a) { return a.type === t; }).map(function (a) {
+      (function (l) { return catTagged(l) || l; })(CAT_ASSETS.filter(function (a) { return a.type === t; })).map(function (a) {
         var v = dk && a.dark ? a.dark : a, pic = v.still || (v.frames && still ? null : v.file);
         return '<button type="button" class="wm-tile" data-act="cat" data-type="' + et + '" data-v="' + esc(a.id) + '" aria-pressed="false">' +
           (pic ? '<img alt="" loading="lazy" decoding="async" src="' + esc(pic) + '">' : '<span class="wm-face">' + label + "</span>") +
@@ -3371,19 +3434,20 @@
   }
   function fullHtml() {
     var used = partsUsed(), out = [];
-    var main = PICKS.concat(LIST.filter(function (d) { return !d.seasonal && PICKS.indexOf(d.id) < 0; }).map(function (d) { return d.id; }));
+    var main = packList("backgrounds") || PICKS.concat(LIST.filter(function (d) { return !d.seasonal && PICKS.indexOf(d.id) < 0; }).map(function (d) { return d.id; }));
     out.push(section("backgrounds",
       '<div class="wm-grid"><button type="button" class="wm-tile" data-act="bg" data-id="" aria-pressed="false">' +
         '<span class="wm-face">?</span><span>Surprise me</span></button>' +
-        main.map(function (id) { return BY_ID[id] ? bgTile(BY_ID[id]) : ""; }).join("") + "</div>" +
+        main.map(function (id) { return BY_ID[id] ? bgTile(BY_ID[id]) : ""; }).join("") + "</div>" + (PACK ? "" :
       '<div class="wm-sh"><h4 class="wm-dis">Seasonal</h4>' + (used.indexOf("seasonal") >= 0 ? partTg("seasonal", true) : "") + "</div>" +
       "<p><small>" + (SEASON_IDS.length ? "These take turns in their months." : "Shown only when you choose one here.") + "</small></p>" +
-      '<div class="wm-grid">' + SEASONAL.map(bgTile).join("") + "</div>", true));
+      '<div class="wm-grid">' + SEASONAL.map(bgTile).join("") + "</div>"), true));
     if (used.indexOf("titles") >= 0) {
       var t0 = doc.querySelector("[data-weirdmode-title]"), text = t0 ? String(t0.textContent).replace(/\s+/g, " ").replace(/^ | $/g, "") : "";
       text = esc((text || "Weird").slice(0, 28));
       var tiles = ['<button type="button" class="wm-tile" data-act="title" data-v="" aria-pressed="false"><span class="wm-face">Aa</span><span>Rotate</span></button>'];
       TITLE_STYLES.forEach(function (s, i) {
+        if (PACK && packList("titles").indexOf(i + 1) < 0) return;
         var css = 'font-family:"' + s[0] + '",' + s[1] + ";color:" + s[2] + ";-webkit-text-stroke:" + s[3] + ";text-shadow:" + s[4] +
           ";paint-order:stroke fill;" + (s[6] || "");
         tiles.push('<button type="button" class="wm-tile wm-tt" data-act="title" data-v="' + (i + 1) + '" aria-pressed="false">' +
@@ -3396,7 +3460,7 @@
       out.push(section("taglines", tags.map(function (r, k) {
         return (tags.length > 1 ? "<h4>Tagline " + (k + 1) + "</h4>" : "") + '<div class="wm-lines">' +
           '<button type="button" class="wm-line" data-act="tag" data-v="" aria-pressed="false">Rotate</button>' +
-          r.list.map(function (x) { return '<button type="button" class="wm-line" data-act="tag" data-v="' + esc(x) + '" aria-pressed="false">' + esc(x) + "</button>"; }).join("") +
+          tagList(r).map(function (x) { return '<button type="button" class="wm-line" data-act="tag" data-v="' + esc(x) + '" aria-pressed="false">' + esc(x) + "</button>"; }).join("") +
           "</div>";
       }).join("")));
     }
@@ -3425,7 +3489,9 @@
     return '<div class="wm-head"><button type="button" class="wm-btn" data-act="back">Back</button>' +
       '<h2 id="wm-full-h">Choose exactly</h2>' +
       '<button type="button" class="wm-x" data-act="close" aria-label="Close">' + ICON_X + "</button></div>" +
-      '<div class="wm-body">' + out.join("") + "</div>";
+      '<div class="wm-body">' + packSeg() + "<p><small>" + (PACK ? "Only what is in " + esc(PACKS[PACK].label) +
+        " is shown below: its backgrounds, title styles, taglines, ticker lines and pictures. All shows everything." :
+        "All: everything is shown below. A theme narrows each part to things that belong together.") + "</small></p>" + out.join("") + "</div>";
   }
 
   function buildControls() {
@@ -3470,6 +3536,7 @@
     else if (a === "back") openControls("sidebar");
     else if (a === "full") openControls("full");
     else if (a === "normal" || a === "weird") set(a);
+    else if (a === "pack") setPack(v);
     else if (a === "next") next();
     else if (a === "prev") prev();
     else if (a === "shuffle") shuffle();
@@ -3576,6 +3643,7 @@
     var pv = { title: PINS.titles == null ? "" : String(PINS.titles), tag: PINS.taglines == null ? "" : PINS.taglines,
       pic: PINS.pictures == null ? "" : PINS.pictures };
     function each(sel, fn) { var l = R.querySelectorAll(sel); for (var j = 0; j < l.length; j++) fn(l[j]); }
+    each("[data-act=pack]", function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-v") === PACK)); });
     each("[data-act=normal]", function (b) { b.setAttribute("aria-pressed", String(!weird)); });
     each("[data-act=weird]", function (b) { b.setAttribute("aria-pressed", String(weird)); });
     each("[data-part]", function (b) { b.setAttribute("aria-checked", String(partOn(b.getAttribute("data-part")))); });
@@ -3639,7 +3707,7 @@
     i = ((i % order.length) + order.length) % order.length;
     if (eng) { eng.next(i); return current(); }
     idx = i;
-    save(BG_KEY, order[i]);
+    if (!PACK) save(BG_KEY, order[i]);
     if (OFF.backgrounds) setPart("backgrounds", true);
     set("weird");
     return current() || order[i];
@@ -3673,6 +3741,36 @@
     syncSwitch();
     fire("weirdmode:hold", { holding: holding });
     return holding;
+  }
+
+  // Choose a pack ("" or "all" for All).
+  function setPack(n) {
+    n = packName(n);
+    save(PACK_KEY, n);
+    if (n === PACK) return PACK;
+    PACK = n;
+    var L = packList("titles");
+    if (L && L.indexOf(titleStyle) < 0) nextStyle();
+    order = null;
+    if (mode === "weird" && ready) {
+      pickOrder();
+      if (eng) eng.next(idx);
+      if (featuresOn) {
+        drawTitles();
+        scanTags(); TAGS.forEach(function (r) { r.i = -1; showTag(r, 0); });
+        if (tick) { unmountTicker(); mountTicker(); }
+        catRepick();
+        syncTimer();
+      }
+    }
+    if (ctl && ctlLevel === "full") {
+      var f = deepActive(), refocus = f && f.getAttribute && f.getAttribute("data-act") === "pack";
+      catRebuild();
+      if (refocus) ctl.root.querySelector('[data-act=pack][data-v="' + PACK + '"]').focus();
+    }
+    syncSwitch();
+    fire("weirdmode:pack", { pack: PACK || null });
+    return PACK;
   }
 
   // One still frame of a background, drawn into a canvas the page owns. No animation loop is
@@ -3948,6 +4046,7 @@
     },
     pin: pin,
     pins: pins,
+    pack: function (n) { return (arguments.length ? setPack(n) : PACK) || null; },
     catalog: catalog,
     catalogAssets: function (type) {
       if (CAT.state !== "ready") return [];
@@ -3970,6 +4069,7 @@
   } });
   Object.defineProperty(api, "panelSelector", { get: function () { return PANEL; } });
   Object.defineProperty(api, "catalogState", { get: catalogState });
+  Object.defineProperty(api, "packs", { get: function () { return JSON.parse(JSON.stringify(PACKS)); } });
   win.weirdmode = api;
   if (CAT_ATTR && CAT_ATTR !== "off") catalog(CAT_ATTR);
 
@@ -3982,6 +4082,8 @@
     if (t.closest("[data-weirdmode-toggle]")) { toggle(); return; }
     if (t.closest("[data-weirdmode-next]")) { next(); return; }
     if (t.closest("[data-weirdmode-prev]")) { prev(); return; }
+    var pb = t.closest("[data-weirdmode-pack]");
+    if (pb) { if (setPack(pb.getAttribute("data-weirdmode-pack"))) set("weird"); return; }
     var cb = t.closest("[data-weirdmode-controls]");
     if (cb) {
       var lv = cb.getAttribute("data-weirdmode-controls");
