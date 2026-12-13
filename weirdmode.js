@@ -1,4 +1,4 @@
-/*! weirdmode 0.5.0 | https://github.com/jwildfire/weirdmode */
+/*! weirdmode 0.5.1 | https://github.com/jwildfire/weirdmode */
 /* Weird mode for any web page: a Normal | Weird switch, and in Weird a set of animated
  * backgrounds (forty in all, thirty in the cycle, plus seventeen seasonal ones), and page
  * features you opt into by attribute. One file, no dependencies, no build step.
@@ -1789,7 +1789,7 @@
   // ---------------------------------------------------------------------------------------
   // Options, from the script tag that loaded this file
   // ---------------------------------------------------------------------------------------
-  var VERSION = "0.5.0";
+  var VERSION = "0.5.1";
   var root = doc.documentElement;
   var me = doc.currentScript;
   if (!me) {
@@ -2101,8 +2101,9 @@
   function imgRequest(r, name) {
     var b = r.el.getBoundingClientRect(), dpr = Math.min(win.devicePixelRatio || 1, 2);
     var size = Math.round(Math.max(b.width, b.height, 32) * dpr);
+    var cap = function (n) { return Math.min(Math.round(Math.max(n, 1) * dpr), 2048); };
     return { index: r.si, seed: (Math.random() * 2147483647) | 0, kind: (r.kinds && r.kinds[name]) || "",
-      size: Math.min(size, 512), element: r.el };
+      size: Math.min(size, 512), width: cap(b.width), height: cap(b.height), element: r.el };
   }
   function stepImg(r) {
     if (!featuresOn || !inPage(r.el)) return;
@@ -2139,7 +2140,7 @@
   }
   var images = {
     // fn(index, request) returns an address, a canvas, or a promise of either. Pass null to remove.
-    // request is { index, seed, kind, size, element }; "source:name:kind" in the list sets kind.
+    // request is { index, seed, kind, size, width, height, element }; "source:name:kind" in the list sets kind.
     source: function (name, fn) {
       name = String(name || "");
       if (!name) return false;

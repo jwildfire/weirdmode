@@ -103,7 +103,7 @@ weirdmode.images.source("name", fn)
 weirdmode.panel("main.post") // set or change the reading panel; null turns it off; returns the selector in use
 weirdmode.panelSelector     // the selector in use, or null
 weirdmode.dark              // true when the page is judged (or set by data-theme) dark
-weirdmode.version           // "0.5.0"
+weirdmode.version           // "0.5.1"
 weirdmode.state             // "normal", "running", "still", "hidden" or "paused"
 
 document.addEventListener("weirdmode:change", e => e.detail.mode);
@@ -200,7 +200,7 @@ weirdmode.images.source("doodles", function (i) {
 <img src="doodle.png" alt="A doodle" data-weirdmode-images="source:doodles, doodle-1.png, doodle-2.png">
 ```
 
-The function is called as `fn(index, request)`, where `request` is `{ index, seed, kind, size, element }`: `kind` is whatever follows a second colon (`source:doodles:round` gives `"round"`), and `size` is the picture's longest side on screen in device pixels. It returns an address, a canvas, or a promise of either. A script that loads before weirdmode can wait for the `weirdmode:ready` event on `document` and register then.
+The function is called as `fn(index, request)`, where `request` is `{ index, seed, kind, size, width, height, element }`: `kind` is whatever follows a second colon (`source:doodles:round` gives `"round"`), `size` is the picture's longest side on screen in device pixels (at most 512), and `width` and `height` are its box in device pixels (at most 2048 each), for wide pictures such as a banner. It returns an address, a canvas, or a promise of either. A script that loads before weirdmode can wait for the `weirdmode:ready` event on `document` and register then.
 
 A `source:name` entry wins once that source is registered, even if it is registered after the page has loaded; until then the plain addresses in the list are used.
 
