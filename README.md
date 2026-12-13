@@ -77,11 +77,12 @@ weirdmode.show("lava-lamp") // a particular one
 weirdmode.hold(true)        // stay on this background: no automatic change (saved)
 weirdmode.holding           // true or false
 weirdmode.preview(canvas, "lava-lamp") // draw one still frame into your own canvas; true if drawn
+weirdmode.thumbnails([{ canvas, id: "lava-lamp" }, ...], options) // live tiles; see below
 weirdmode.current()         // id now showing, or null in Normal
 weirdmode.backgrounds       // all forty ids
 weirdmode.picks             // the thirty that cycle
 weirdmode.names             // id -> display name
-weirdmode.version           // "0.2.0"
+weirdmode.version           // "0.3.0"
 weirdmode.state             // "normal", "running", "still", "hidden" or "paused"
 
 document.addEventListener("weirdmode:change", e => e.detail.mode);
@@ -91,7 +92,32 @@ document.addEventListener("weirdmode:hold", e => e.detail.holding);
 
 CSS can hang off the attribute: `html[data-weirdmode="weird"] .panel { ... }`.
 
-`preview` sizes the picture to the canvas's `width` and `height`, leaves no animation running, and hands the shared WebGL context back to the browser shortly after the last preview (unless Weird is running). Without WebGL it returns `false` for the shader backgrounds; the demo then shows a plain colored tile.
+`preview` sizes the picture to the canvas's `width` and `height`, leaves no animation running, and hands the shared WebGL context back to the browser shortly after the last preview (unless Weird or thumbnails are running). Without WebGL it returns `false` for the shader backgrounds.
+
+### Live thumbnails
+
+```js
+const tiles = weirdmode.thumbnails(
+  [{ canvas: c1, id: "lava-lamp" }, { canvas: c2, id: "matrix-rain" }],
+  { ondraw(canvas, id) {}, onfail(canvas, id) {} }
+);
+tiles.add([{ canvas: c3, id: "tie-dye" }]);
+tiles.remove(c1);
+tiles.stop();                // stops the loop and frees everything
+tiles.fps; tiles.state;      // 12 (6 or 0 after slowing down); "running", "still", "idle", "hidden" or "stopped"
+```
+
+Each canvas shows its background running, in Normal and in Weird. The library sizes each canvas to its box on screen (device pixel ratio capped at 2, longest side at most `maxSize`, default 320; pass `fit: false` to keep your own `width` and `height`).
+
+What it costs, and the limits it keeps:
+
+- One loop for all tiles. Only tiles on screen draw (IntersectionObserver); a tile scrolled away keeps its last picture and costs nothing.
+- About 12 frames a second per tile (`fps`, at most 30), and only a few tiles per animation frame, so no one frame draws them all.
+- Shader tiles share the one WebGL context the page background uses: each is drawn there and copied into its own canvas. A page never has more than one weirdmode WebGL context.
+- Nothing runs while the tab is hidden, or when no tile is on screen.
+- Under `prefers-reduced-motion: reduce` each tile gets one still picture and no loop.
+- If drawing the tiles takes more than a fifth of the main thread (`budget`, default 0.2) for two stretches of 1.5 s, the rate halves; if it stays slow, the tiles become stills.
+- A tile that fails to draw is tried once more two seconds later; then `onfail` is called. Shader tiles need WebGL.
 
 Storage: `localStorage` keys `weirdmode.mode`, `weirdmode.bg` and `weirdmode.hold` only, both wrapped so private browsing cannot break the page. Loading the file twice is safe: the second copy does nothing.
 
@@ -106,7 +132,8 @@ Storage: `localStorage` keys `weirdmode.mode`, `weirdmode.bg` and `weirdmode.hol
 ## Limits
 
 - It runs only on pages whose owner adds the script line. Sites with a strict Content Security Policy must allow the script's address.
-- Reduced motion gives a still picture, by design.
+- Reduced motion gives a still picture, by design, for the page background and the thumbnails.
+- Thumbnails are small and low frame rate on purpose; they are a picker, not a second background.
 - `over` tints images and videos too, and on pages with both very light and very dark areas the blend is chosen for the middle of the screen.
 
 ## Checks
@@ -137,7 +164,7 @@ What GameOn's pages would change, old name to new:
 | `?bg=<id>` | `?weirdmode-bg=<id>` |
 | `?bgInterval=<seconds>` | `?weirdmode-interval=<seconds>` or `data-interval` |
 | localStorage `gameon.arcade.mode` | `weirdmode.mode` (a one-time copy keeps players' choice) |
-| `window.GameOnBackgrounds` (`list`, `picks`, `runner`, `preview`) | `weirdmode.backgrounds`, `.picks`, `.names`, `.current()`, `.preview(canvas, id)` (one still frame, not a live preview) |
+| `window.GameOnBackgrounds` (`list`, `picks`, `runner`, `preview`) | `weirdmode.backgrounds`, `.picks`, `.names`, `.current()`, `.thumbnails([{canvas, id}])` (live tiles) or `.preview(canvas, id)` (one still frame) |
 | `.gob-canvas`, `.gob-ctl` corner control (name, next, shuffle) | `#weirdmode-canvas`; next and shuffle via `data-weirdmode-next` / `data-weirdmode-shuffle` buttons, or the floating switch's Next button |
 | `<html data-bg>`, `data-bg-state` | `weirdmode.current()`, `weirdmode.state`, event `weirdmode:background` |
 

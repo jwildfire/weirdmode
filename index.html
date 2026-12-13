@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>weirdmode</title>
-<script src="weirdmode.js"></script>
+<script src="weirdmode.js?v=0.3.0" id="weirdmode-script"></script>
 <style>
   :root { --bg: #f4f1ea; --card: rgba(255, 253, 246, .96); --ink: #1d1a2f; --soft: #57536b; --line: #d9d3c4; --accent: #3a5bd9; --code: #efeae0; --tile: #ebe6da;
     --rainbow: linear-gradient(90deg, #ff5f6d, #ffc371, #7dff6b, #3fd8ff, #b48cff); }
@@ -55,6 +55,7 @@
   .tile[aria-current="true"] .badge { display: block; }
   @media (prefers-color-scheme: dark) { .tile .badge { color: #15131f; } }
   .more-note { margin: -4px 0 8px; font-size: 14px; }
+  #reload { margin: 18px 0 0; padding: 10px 12px; border: 2px solid var(--ink); border-radius: 10px; font-weight: 700; }
 </style>
 </head>
 <body>
@@ -82,11 +83,14 @@
       <p class="soft hold-note">Otherwise the background changes by itself about every half minute.</p>
     </div>
 
-    <h3 id="cycle-h">Backgrounds</h3>
-    <ul class="grid" id="cycle" aria-labelledby="cycle-h"></ul>
-    <h3 id="more-h">More</h3>
-    <p class="soft more-note">Not in the automatic cycle. Pick one to show it.</p>
-    <ul class="grid" id="more" aria-labelledby="more-h"></ul>
+    <p id="reload" hidden>Your browser kept an older copy of weirdmode.js. Reload the page to see the backgrounds.</p>
+    <div id="pickers">
+      <h3 id="cycle-h">Backgrounds</h3>
+      <ul class="grid" id="cycle" aria-labelledby="cycle-h"></ul>
+      <h3 id="more-h">More</h3>
+      <p class="soft more-note">Not in the automatic cycle. Pick one to show it.</p>
+      <ul class="grid" id="more" aria-labelledby="more-h"></ul>
+    </div>
   </section>
 
   <section class="card" aria-labelledby="own">
@@ -115,8 +119,25 @@
   var wm = window.weirdmode, status = document.getElementById("status");
   if (!wm) { status.textContent = "weirdmode.js did not load."; return; }
 
+  // The script tag asks for a version (weirdmode.js?v=...). A browser that kept an older copy
+  // gets one sentence asking to reload, not a grid of tiles that cannot draw.
+  function parts(v) { return String(v || "0").split(".").map(function (x) { return parseInt(x, 10) || 0; }); }
+  function older(a, b) {
+    a = parts(a); b = parts(b);
+    for (var i = 0; i < 3; i++) if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) < (b[i] || 0);
+    return false;
+  }
+  var tag = document.getElementById("weirdmode-script");
+  var want = (/[?&]v=([0-9.]+)/.exec(tag ? tag.getAttribute("src") : "") || [])[1] || "0";
+  if (older(wm.version, want) || typeof wm.thumbnails !== "function" || typeof wm.show !== "function") {
+    document.getElementById("pickers").hidden = true;
+    document.getElementById("reload").hidden = false;
+    status.textContent = "";
+    return;
+  }
+
   // Tiles: the cycle first, then the rest.
-  var tiles = {}, queue = [];
+  var tiles = {};
   var rest = wm.backgrounds.filter(function (id) { return wm.picks.indexOf(id) < 0; });
   function addTile(list, id, n) {
     var li = document.createElement("li");
@@ -142,31 +163,13 @@
   wm.picks.forEach(function (id) { addTile(document.getElementById("cycle"), id, n++); });
   rest.forEach(function (id) { addTile(document.getElementById("more"), id, n++); });
 
-  // Pictures are drawn lazily, one tile at a time, only as tiles come near the screen.
-  var busy = false;
-  function later(f) { if (window.requestIdleCallback) requestIdleCallback(f, { timeout: 300 }); else setTimeout(f, 30); }
-  function pump() {
-    if (busy || !queue.length) return;
-    busy = true;
-    later(function () {
-      var b = queue.shift(), id = b.getAttribute("data-id"), ok = false;
-      try { ok = wm.preview(b.querySelector("canvas"), id); } catch (e) { ok = false; }
-      b.setAttribute("data-drawn", ok ? "yes" : "no");
-      if (!ok) b.classList.add("plain");
-      busy = false;
-      pump();
-    });
-  }
-  function want(b) { if (!b.hasAttribute("data-drawn") && queue.indexOf(b) < 0) { queue.push(b); pump(); } }
-  var all = Object.keys(tiles).map(function (id) { return tiles[id]; });
-  if (window.IntersectionObserver) {
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); want(e.target); } });
-    }, { rootMargin: "200px 0px" });
-    all.forEach(function (b) { io.observe(b); });
-  } else {
-    all.forEach(want);
-  }
+  // Every tile on screen shows its background running. The library draws only tiles in
+  // view, a few per frame, and shows stills under reduced motion.
+  var items = Object.keys(tiles).map(function (id) { return { canvas: tiles[id].querySelector("canvas"), id: id }; });
+  window.demoTiles = wm.thumbnails(items, {
+    ondraw: function (canvas) { canvas.parentNode.setAttribute("data-drawn", "yes"); },
+    onfail: function (canvas) { canvas.parentNode.setAttribute("data-drawn", "no"); canvas.parentNode.classList.add("plain"); }
+  });
 
   // One status line and one marked tile, always true.
   function sync() {

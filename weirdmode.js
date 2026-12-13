@@ -1,4 +1,4 @@
-/*! weirdmode 0.2.0 | https://github.com/jwildfire/weirdmode */
+/*! weirdmode 0.3.0 | https://github.com/jwildfire/weirdmode */
 /* Weird mode for any web page: a Normal | Weird switch, and in Weird a set of animated
  * backgrounds (forty in all, thirty in the cycle). One file, no dependencies, no build step.
  *
@@ -15,6 +15,10 @@
  *
  * API: window.weirdmode.get() set("normal"|"weird") toggle() next() prev() shuffle() show(id)
  *      hold(true|false) preview(canvas, id) current()
+ *      thumbnails([{canvas, id}, ...], {fps, maxSize, fit, budget, ondraw, onfail})
+ *        -> { add(items), remove(canvas), stop(), fps, state, frames }: live tiles. Only tiles on
+ *        screen draw, about 12 fps each, a few per frame, through the one shared WebGL context;
+ *        nothing runs when the tab is hidden; stills under reduced motion or on slow devices.
  *      .backgrounds (ids) .picks (ids that cycle) .names .holding .version .state .frames
  *      next, prev, shuffle and show turn Weird on when it is off.
  * Events on document: "weirdmode:change" (detail.mode), "weirdmode:background" (detail.id, .name),
@@ -46,6 +50,7 @@
   // copied to its 2D target. One context for the whole page, however many tiles.
   // ---------------------------------------------------------------------------------------
   var GL = null; // null: not tried yet; false: unavailable
+  var thumbsAlive = 0; // live thumbnails() controllers, which keep the context
   var VERT = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
   var HEAD = [
     "#ifdef GL_FRAGMENT_PRECISION_HIGH",
@@ -79,15 +84,17 @@
       gl.bindBuffer(gl.ARRAY_BUFFER, buf);
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
       var G0 = { canvas: c, gl: gl, programs: {}, lost: false };
-      c.addEventListener("webglcontextlost", function (e) { e.preventDefault(); G0.lost = true; }, false);
+      // A lost context is dropped at once; the next draw asks for a fresh one.
+      c.addEventListener("webglcontextlost", function (e) { e.preventDefault(); G0.lost = true; if (GL === G0) GL = null; }, false);
       GL = G0;
     } catch (e) { GL = false; }
     return GL || null;
   }
 
-  // Back to Normal: hand the GPU context back to the browser. The next Weird start makes a new one.
+  // Nothing drawing any more: hand the GPU context back to the browser. The next draw makes a
+  // new one. Kept while Weird runs or any thumbnails are alive.
   function releaseGL() {
-    if (!GL) return;
+    if (!GL || eng || thumbsAlive > 0) return;
     try {
       var ext = GL.gl.getExtension("WEBGL_lose_context");
       if (ext) ext.loseContext();
@@ -1158,6 +1165,13 @@
       if (!G || G.lost) return null;
       var prog = program(G, def);
       if (!prog) return null;
+      // The shared context can be lost or handed back; each paint asks for the current one.
+      var current = function () {
+        var g = sharedGL();
+        if (!g || g.lost) return false;
+        if (g !== G) { G = g; prog = program(G, def); }
+        return !!prog;
+      };
       var scale = opts.glScale || 0.5, gw, gh;
       self.resize = function (w, h) {
         W = w; H = h;
@@ -1167,7 +1181,7 @@
       self.resize(W, H);
       self.paint = function (ctx, dt, alpha) {
         t += dt;
-        if (G.lost) return;
+        if (!current()) return false;
         var gl = G.gl, c = G.canvas;
         if (c.width < gw || c.height < gh) { c.width = Math.max(c.width, gw); c.height = Math.max(c.height, gh); }
         gl.viewport(0, 0, gw, gh);
@@ -1180,8 +1194,9 @@
         ctx.globalAlpha = alpha;
         ctx.drawImage(c, 0, c.height - gh, gw, gh, 0, 0, W, H);
         ctx.globalAlpha = 1;
+        return true;
       };
-      self.still = function (ctx) { t = def.still || 14; self.paint(ctx, 0, 1); };
+      self.still = function (ctx) { t = def.still || 14; return self.paint(ctx, 0, 1); };
       self.dispose = function () {};
       return self;
     }
@@ -1207,8 +1222,9 @@
       ctx.globalAlpha = alpha;
       ctx.drawImage(buf, 0, 0, W, H);
       ctx.globalAlpha = 1;
+      return true;
     };
-    self.still = function (ctx) { start(def.still || 6); self.paint(ctx, 0, 1); };
+    self.still = function (ctx) { start(def.still || 6); return self.paint(ctx, 0, 1); };
     self.dispose = function () { if (inst) inst.dispose(); inst = null; buf.width = buf.height = 1; };
     return self;
   }
@@ -1222,7 +1238,7 @@
   // ---------------------------------------------------------------------------------------
   // Options, from the script tag that loaded this file
   // ---------------------------------------------------------------------------------------
-  var VERSION = "0.2.0";
+  var VERSION = "0.3.0";
   var root = doc.documentElement;
   var me = doc.currentScript;
   if (!me) {
@@ -1669,14 +1685,225 @@
     try { p = painter(id, w, h, { glScale: 1, res2d: 1.5 }); } catch (e) { p = null; }
     var ok = false;
     if (p) {
-      try { p.still(ctx); ok = true; } catch (e) { ok = false; }
+      try { ok = p.still(ctx); } catch (e) { ok = false; }
       p.dispose();
     }
     if (BY_ID[id].kind === "gl") {
       clearTimeout(previewTimer);
-      previewTimer = setTimeout(function () { previewTimer = 0; if (!eng) releaseGL(); }, 1500);
+      previewTimer = setTimeout(function () { previewTimer = 0; releaseGL(); }, 1500);
     }
-    return ok;
+    return ok === true;
+  }
+
+  // Live thumbnails: small running copies of backgrounds in canvases the page owns. One loop
+  // for all of them; only tiles on screen draw, each about 12 times a second, a few per frame;
+  // shader tiles share the one WebGL context. Nothing runs while the tab is hidden or when no
+  // tile is on screen. Under reduced motion each tile gets one still picture. If drawing takes
+  // too long the rate halves, then the tiles fall back to stills. A tile that fails is tried
+  // once more after two seconds before options.onfail is called.
+  function thumbnails(items, o) {
+    o = o || {};
+    var FPS = Math.max(1, Math.min(30, +o.fps || 12));
+    var MAX = Math.max(32, +o.maxSize || 320);
+    var BUDGET = Math.max(0.02, +o.budget || 0.2); // share of the main thread the tiles may use
+    var FIT = o.fit !== false;
+    var onfail = typeof o.onfail === "function" ? o.onfail : null;
+    var ondraw = typeof o.ondraw === "function" ? o.ondraw : null;
+    var mqReduce = win.matchMedia ? win.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    var now0 = win.performance && win.performance.now ? function () { return win.performance.now(); } : function () { return Date.now(); };
+    var tiles = [], raf = 0, stopped = false, cursor = 0, level = 0, fps = FPS;
+    var work = 0, workFrom = 0, over = 0, resizeTimer = 0, timers = [];
+    var io = win.IntersectionObserver ? new win.IntersectionObserver(onSeen) : null;
+    thumbsAlive++;
+
+    function reduced() { return !!(mqReduce && mqReduce.matches); }
+    function still() { return reduced() || level >= 2; }
+    function find(canvas) {
+      for (var i = 0; i < tiles.length; i++) if (tiles[i].canvas === canvas) return tiles[i];
+      return null;
+    }
+    function fit(T) {
+      if (!FIT) return;
+      var r = T.canvas.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) return;
+      var d = Math.min(2, win.devicePixelRatio || 1), w = r.width * d, h = r.height * d;
+      var k = Math.min(1, MAX / Math.max(w, h));
+      w = Math.max(16, Math.round(w * k)); h = Math.max(16, Math.round(h * k));
+      if (w === T.canvas.width && h === T.canvas.height) return;
+      T.canvas.width = w; T.canvas.height = h;
+      if (T.p) T.p.resize(w, h);
+      T.stillDone = false;
+    }
+    function dispose(T) {
+      if (T.p) { try { T.p.dispose(); } catch (e) {} T.p = null; }
+    }
+    function later(ms) {
+      var id = setTimeout(function () { timers.splice(timers.indexOf(id), 1); wake(); }, ms);
+      timers.push(id);
+    }
+    function fail(T, now) {
+      dispose(T);
+      T.failed++;
+      if (T.failed < 2) { T.retryAt = now + 2000; later(2050); return; }
+      T.dead = true;
+      if (onfail) { try { onfail(T.canvas, T.id); } catch (e) {} }
+    }
+    function create(T, now) {
+      T.retryAt = 0;
+      fit(T);
+      var p = null;
+      try { p = painter(T.id, T.canvas.width, T.canvas.height, { glScale: 1, res2d: 1 }); } catch (e) { p = null; }
+      if (!p) { fail(T, now); return false; }
+      T.p = p; T.last = 0; T.ctx = T.ctx || T.canvas.getContext("2d");
+      return true;
+    }
+    function drawOne(T, now, asStill) {
+      var ok = false;
+      try {
+        if (asStill) ok = T.p.still(T.ctx);
+        else {
+          var dt = T.last ? (now - T.last) / 1000 : 0;
+          ok = T.p.paint(T.ctx, Math.min(T.p.kind === "2d" ? 0.1 : 0.5, dt), 1);
+        }
+      } catch (e) { ok = false; }
+      T.last = now;
+      if (ok !== true) { fail(T, now); return; }
+      T.failed = 0;
+      if (asStill) T.stillDone = true;
+      if (!T.drawn) { T.drawn = true; if (ondraw) { try { ondraw(T.canvas, T.id); } catch (e) {} } }
+    }
+    function due(T, now) {
+      return T.seen && !T.dead && !(T.retryAt && now < T.retryAt);
+    }
+    function needed() {
+      var now = now0(), s = still();
+      for (var i = 0; i < tiles.length; i++) if (due(tiles[i], now) && (!s || !tiles[i].stillDone)) return true;
+      return false;
+    }
+    function wake() {
+      if (stopped || raf || doc.hidden || !needed()) return;
+      workFrom = 0;
+      raf = win.requestAnimationFrame(tick);
+    }
+    function account(ms, now) {
+      if (!workFrom) { workFrom = now; work = 0; return; }
+      work += ms;
+      if (now - workFrom < 1500) return;
+      C.load = work / (now - workFrom);
+      over = C.load > BUDGET ? over + 1 : 0;
+      // Two slow stretches in a row: halve the rate; two more: stills.
+      if (over >= 2 && level < 2) {
+        over = 0;
+        level++;
+        fps = Math.max(1, Math.round(FPS / 2));
+        if (level >= 2) for (var i = 0; i < tiles.length; i++) tiles[i].stillDone = false;
+      }
+      workFrom = now; work = 0;
+    }
+    function tick(now) {
+      raf = 0;
+      if (stopped || doc.hidden) return;
+      now = now0();
+      var s = still(), n = tiles.length, seen = 0, drew = 0, made = 0, spent = 0, i, k, T;
+      for (i = 0; i < n; i++) if (due(tiles[i], now)) seen++;
+      var max = s ? 2 : Math.max(1, Math.ceil(seen * fps / 60) + 1), gap = 1000 / fps - 4;
+      for (k = 0; k < n && drew < max; k++) {
+        i = (cursor + k) % n; T = tiles[i];
+        if (!due(T, now)) continue;
+        if (s ? T.stillDone : (T.last && now - T.last < gap)) continue;
+        if (!T.p) {
+          if (made) continue; // at most one new painter a frame
+          made++;
+          if (!create(T, now)) continue;
+        }
+        var t0 = now0(), first = !T.drawn || !T.last;
+        drawOne(T, now, s);
+        // A tile's first frame pays one-off costs (shader compile, warm-up): not counted.
+        if (!first) spent += now0() - t0;
+        drew++;
+        cursor = i + 1;
+      }
+      if (n) cursor %= n;
+      if (drew) C.frames++;
+      if (!s) account(spent, now);
+      if (!stopped && !doc.hidden && needed()) raf = win.requestAnimationFrame(tick);
+    }
+    function onSeen(entries) {
+      for (var i = 0; i < entries.length; i++) {
+        var T = find(entries[i].target);
+        if (!T) continue;
+        T.seen = entries[i].isIntersecting;
+        if (T.seen) T.last = 0;
+      }
+      wake();
+    }
+    function onVisible() {
+      if (doc.hidden) { if (raf) win.cancelAnimationFrame(raf); raf = 0; return; }
+      for (var i = 0; i < tiles.length; i++) tiles[i].last = 0;
+      wake();
+    }
+    function onReduce() {
+      for (var i = 0; i < tiles.length; i++) { tiles[i].stillDone = false; tiles[i].last = 0; }
+      wake();
+    }
+    function onResize() {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(function () {
+        resizeTimer = 0;
+        for (var i = 0; i < tiles.length; i++) if (tiles[i].p) fit(tiles[i]);
+        wake();
+      }, 200);
+    }
+
+    function add(list) {
+      if (stopped) return C;
+      list = list && list.length != null ? list : [list];
+      for (var i = 0; i < list.length; i++) {
+        var it = list[i];
+        if (!it || !it.canvas || !it.canvas.getContext || !BY_ID[it.id] || find(it.canvas)) continue;
+        var T = { canvas: it.canvas, id: it.id, ctx: null, p: null, seen: !io, last: 0, failed: 0, retryAt: 0, drawn: false, stillDone: false, dead: false };
+        tiles.push(T);
+        if (io) io.observe(T.canvas);
+      }
+      wake();
+      return C;
+    }
+    function remove(canvas) {
+      var T = find(canvas);
+      if (!T) return C;
+      if (io) io.unobserve(canvas);
+      dispose(T);
+      tiles.splice(tiles.indexOf(T), 1);
+      return C;
+    }
+    function stop() {
+      if (stopped) return;
+      stopped = true;
+      if (raf) win.cancelAnimationFrame(raf);
+      raf = 0;
+      clearTimeout(resizeTimer);
+      for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
+      timers = [];
+      if (io) io.disconnect();
+      doc.removeEventListener("visibilitychange", onVisible);
+      win.removeEventListener("resize", onResize);
+      if (mqReduce) { if (mqReduce.removeEventListener) mqReduce.removeEventListener("change", onReduce); else if (mqReduce.removeListener) mqReduce.removeListener(onReduce); }
+      for (i = 0; i < tiles.length; i++) dispose(tiles[i]);
+      tiles = [];
+      thumbsAlive--;
+      releaseGL();
+    }
+
+    var C = { frames: 0, load: 0, add: add, remove: remove, stop: stop };
+    Object.defineProperty(C, "fps", { get: function () { return stopped ? 0 : still() ? 0 : fps; } });
+    Object.defineProperty(C, "state", { get: function () {
+      return stopped ? "stopped" : doc.hidden ? "hidden" : raf ? (still() ? "still" : "running") : "idle";
+    } });
+    doc.addEventListener("visibilitychange", onVisible);
+    win.addEventListener("resize", onResize);
+    if (mqReduce) { if (mqReduce.addEventListener) mqReduce.addEventListener("change", onReduce); else if (mqReduce.addListener) mqReduce.addListener(onReduce); }
+    add(items || []);
+    return C;
   }
 
   var api = {
@@ -1690,6 +1917,7 @@
     show: show,
     hold: hold,
     preview: preview,
+    thumbnails: thumbnails,
     current: current,
     backgrounds: LIST.map(function (d) { return d.id; }),
     picks: PICKS.slice(),

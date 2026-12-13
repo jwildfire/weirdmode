@@ -41,12 +41,52 @@ function report(ok, name, detail) {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Count requestAnimationFrame calls, to prove the animation has really stopped.
+// Count requestAnimationFrame calls, to prove the animation has really stopped, and the
+// canvases that get a WebGL context, to prove the tiles share one.
 const RAF_COUNTER = () => {
   window.__raf = 0;
+  window.__gl = 0;
   const raf = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (f) => { window.__raf++; return raf(f); };
+  const seen = new WeakSet(), get = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (type, o) {
+    const c = get.call(this, type, o);
+    if (c && /webgl/.test(String(type)) && !seen.has(this)) { seen.add(this); window.__gl++; }
+    return c;
+  };
 };
+
+// Pretend the tab is hidden (or visible again): what a browser does when the tab is switched.
+const setHidden = (page, hidden) => page.evaluate((h) => {
+  Object.defineProperty(document, "hidden", { configurable: true, get: () => h });
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => (h ? "hidden" : "visible") });
+  document.dispatchEvent(new Event("visibilitychange"));
+}, hidden);
+
+// rAF calls over a stretch of time.
+async function framesOver(page, ms) {
+  const a = await page.evaluate(() => window.__raf);
+  await sleep(ms);
+  return (await page.evaluate(() => window.__raf)) - a;
+}
+
+// Scroll the demo so that no tile is on screen: a short window at the top of the page.
+async function gridOff(page, width) {
+  await page.setViewportSize({ width, height: 380 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await sleep(250);
+  return page.evaluate(() => [...document.querySelectorAll(".tile canvas")].filter((c) => { const r = c.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; }).length);
+}
+
+// A sample of pixels from each named tile canvas.
+const sampleTiles = (page, ids) => page.evaluate((ids) => ids.map((id) => {
+  const c = document.querySelector('.tile[data-id="' + id + '"] canvas');
+  const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+  const out = [];
+  for (let i = 0; i < d.length; i += 4 * 37) out.push(d[i], d[i + 1], d[i + 2], d[i + 3]);
+  return out;
+}), ids);
+const blank = (px) => { let lit = 0, mn = 255, mx = 0; for (let i = 0; i < px.length; i += 4) { if (px[i + 3] > 200) lit++; for (let k = 0; k < 3; k++) { mn = Math.min(mn, px[i + k]); mx = Math.max(mx, px[i + k]); } } return !(lit / (px.length / 4) > 0.9 && mx - mn > 20); };
 
 function watchErrors(page) {
   const errors = [];
@@ -138,10 +178,11 @@ try {
     report(sw === 1 && swButtons === 2, "a. floating switch present with two aria-pressed buttons");
     const mode0 = await page.evaluate(() => [document.documentElement.getAttribute("data-weirdmode"), window.weirdmode.get()]);
     report(mode0[0] === "normal" && mode0[1] === "normal", "a. default mode is normal", mode0.join(","));
-    const r0 = await page.evaluate(() => window.__raf);
     await sleep(500);
-    const r1 = await page.evaluate(() => [window.__raf, !!document.getElementById("weirdmode-canvas")]);
-    report(r1[0] === r0 && r0 === 0 && !r1[1], "a. no canvas and no animation frames in normal", "rAF calls " + r1[0]);
+    const r1 = await page.evaluate(() => [!!document.getElementById("weirdmode-canvas"), window.weirdmode.frames, window.weirdmode.state]);
+    report(!r1[0] && r1[1] === 0 && r1[2] === "normal", "a. normal: no full-page canvas, no background frames", "canvas " + r1[0] + ", frames " + r1[1]);
+    const ver = await page.evaluate(() => [(/[?&]v=([0-9.]+)/.exec(document.getElementById("weirdmode-script").getAttribute("src")) || [])[1], window.weirdmode.version]);
+    report(ver[0] === ver[1], "a. the script version in index.html matches the library", "index.html ?v=" + ver[0] + ", weirdmode.version " + ver[1]);
     await page.screenshot({ path: join(shots, "a-demo-normal.png") });
 
     // Keyboard: Tab to the switch's Weird button and press Enter.
@@ -170,11 +211,10 @@ try {
     await page.evaluate(() => window.weirdmode.set("normal"));
     const gone = await page.evaluate(() => [!!document.getElementById("weirdmode-canvas"), !!document.getElementById("weirdmode-style"), document.querySelectorAll("#weirdmode-canvas").length, window.weirdmode.state]);
     report(!gone[0] && !gone[1] && gone[2] === 0, "b. set normal removes the canvas and the injected style", "canvas " + gone[0] + ", style " + gone[1]);
-    await sleep(150);
-    const q0 = await page.evaluate(() => window.__raf);
-    await sleep(700);
-    const q1 = await page.evaluate(() => [window.__raf, window.weirdmode.frames, window.weirdmode.state]);
-    report(q1[0] === q0, "b. requestAnimationFrame calls stop in normal", "calls over 700 ms: " + (q1[0] - q0) + ", state " + q1[2]);
+    const onScreen = await gridOff(page, 1100);
+    const qOff = await framesOver(page, 700);
+    report(onScreen === 0 && qOff === 0, "b. normal with the tile grid off screen: no animation frames", "tiles on screen " + onScreen + ", calls over 700 ms: " + qOff);
+    await page.setViewportSize({ width: 1100, height: 800 });
     const bodyBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     report(bodyBg !== "rgba(0, 0, 0, 0)", "b. page background restored in normal", bodyBg);
     report(errors.length === 0, "b. no console errors during weird and back", errors.join(" | "));
@@ -252,6 +292,7 @@ try {
   // d: reduced motion shows a still frame.
   {
     const ctx = await browser.newContext({ viewport: { width: 900, height: 700 }, reducedMotion: "reduce" });
+    await ctx.addInitScript(RAF_COUNTER);
     const page = await ctx.newPage();
     const errors = watchErrors(page);
     await page.goto(DEMO + "?weirdmode=weird", { waitUntil: "load" });
@@ -264,6 +305,16 @@ try {
     const lit = s1 ? s1.filter((v) => v > 20).length / s1.length : 0;
     report(lit > 0.2, "d. the still frame is a picture, not blank", (lit * 100).toFixed(0) + "% of samples lit");
     await page.screenshot({ path: join(shots, "d-reduced-motion.png") });
+    await page.locator("#cycle").scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => document.querySelectorAll("#cycle .tile[data-drawn]").length >= 6, null, { timeout: 10000 }).catch(() => {});
+    await sleep(800);
+    const ids = await page.evaluate(() => [...document.querySelectorAll("#cycle .tile[data-drawn=yes]")].slice(0, 6).map((t) => t.getAttribute("data-id")));
+    const t1 = await sampleTiles(page, ids);
+    const dFrames = await framesOver(page, 800);
+    const t2 = await sampleTiles(page, ids);
+    const still = t1.every((a, i) => changed(a, t2[i]) === 0), notBlank = t1.filter((a) => !blank(a)).length;
+    report(ids.length === 6 && still && notBlank === 6 && dFrames === 0, "d. reduced motion: tiles are still pictures, not blank, and nothing loops",
+      notBlank + " of " + ids.length + " not blank, unchanged " + still + ", rAF calls over 800 ms " + dFrames);
     report(errors.length === 0, "d. no console errors", errors.join(" | "));
     await ctx.close();
   }
@@ -330,7 +381,7 @@ try {
     report(m0.length === 0 && /^Weird is off/.test(st0), "g. in Normal no tile is marked and the status says off", m0.length + " marked, \"" + st0 + "\"");
 
     // Previews: bring every tile near the screen, wait for all to be drawn.
-    for (let k = 0; k < tileCount; k += 6) await page.locator(".tile").nth(k).scrollIntoViewIfNeeded();
+    for (let k = 0; k < tileCount; k += 6) { await page.locator(".tile").nth(k).scrollIntoViewIfNeeded(); await sleep(400); }
     await page.locator(".tile").nth(tileCount - 1).scrollIntoViewIfNeeded();
     await page.waitForFunction(() => document.querySelectorAll(".tile[data-drawn]").length === 40, null, { timeout: 60000 }).catch(() => {});
     const pics = await page.evaluate(() => [...document.querySelectorAll(".tile")].map((t) => {
@@ -345,11 +396,11 @@ try {
     const good = pics.filter((p) => p.ok).length;
     report(good >= 30, "g. at least 30 tiles show a picture", good + " of 40 drawn and not blank" + (good < 40 ? "; blank: " + pics.filter((p) => !p.ok).map((p) => p.id + "(" + p.drawn + ")").join(" ") : ""));
     await page.screenshot({ path: join(shots, "g-tiles.png"), fullPage: true });
-    await sleep(2000); // the shared WebGL context is handed back 1.5 s after the last preview
-    const q0 = await page.evaluate(() => window.__raf);
-    await sleep(700);
-    const q1 = await page.evaluate(() => [window.__raf, weirdmode.get(), !!document.getElementById("weirdmode-canvas")]);
-    report(q1[0] === q0 && q1[1] === "normal" && !q1[2], "g. after previews, Normal has no canvas and no animation frames", "calls over 700 ms: " + (q1[0] - q0));
+    const gOff = await gridOff(page, 1000);
+    const q1 = await framesOver(page, 700);
+    const q2 = await page.evaluate(() => [weirdmode.get(), !!document.getElementById("weirdmode-canvas")]);
+    report(gOff === 0 && q1 === 0 && q2[0] === "normal" && !q2[1], "g. after the tiles, Normal with the grid off screen has no canvas and no animation frames", "calls over 700 ms: " + q1);
+    await page.setViewportSize({ width: 1000, height: 800 });
 
     await page.locator('.tile[data-id="lava-lamp"]').click();
     await sleep(300);
@@ -395,7 +446,111 @@ try {
     report(p6.mode === "weird" && p6.marked.length === 1 && p6.marked[0] === p6.cur, "g. Shuffle from Normal turns Weird on", p6.cur);
     await page.locator("#try").scrollIntoViewIfNeeded();
     await page.screenshot({ path: join(shots, "g-try-it-weird.png") });
+    const glG = await page.evaluate(() => window.__gl);
+    report(glG <= 2, "g. no more than 2 WebGL contexts on the page", glG + " context(s) since the last reload");
     report(errors.length === 0, "g. no console errors", errors.join(" | "));
+    await ctx.close();
+  }
+  // h: live tiles on the demo.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1000, height: 560 } });
+    await ctx.addInitScript(RAF_COUNTER);
+    const page = await ctx.newPage();
+    const errors = watchErrors(page);
+    await page.goto(DEMO, { waitUntil: "load" });
+    await page.evaluate(() => document.getElementById("cycle").scrollIntoView({ block: "start" }));
+    await sleep(1500);
+    // On-screen tiles of both kinds: the first eight of the cycle include shaders and 2D ones.
+    const kinds = await page.evaluate(() => {
+      const on = [...document.querySelectorAll("#cycle .tile")].filter((t) => { const r = t.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+      return on.slice(0, 8).map((t) => t.getAttribute("data-id"));
+    });
+    const glIds = ["rainbow-plasma", "kaleidoscope", "lava-lamp", "hex-disco", "liquid-marble"];
+    const twoD = ["matrix-rain", "rainbow-rain", "warp-speed"];
+    const hasGl = kinds.some((id) => glIds.includes(id)), has2d = kinds.some((id) => twoD.includes(id));
+    const a1 = await sampleTiles(page, kinds);
+    await sleep(1000);
+    const a2 = await sampleTiles(page, kinds);
+    const moving = kinds.filter((id, i) => changed(a1[i], a2[i]) > a1[i].length * 0.02);
+    report(kinds.length >= 6 && hasGl && has2d && moving.length === kinds.length, "h. tiles on screen animate: pixels change over 1 s, shader and 2D tiles both",
+      moving.length + " of " + kinds.length + " moving (" + kinds.join(" ") + ")" + (moving.length < kinds.length ? "; still: " + kinds.filter((id) => !moving.includes(id)).join(" ") : ""));
+
+    // A tile far below the screen has not been drawn at all.
+    const far = await page.evaluate(() => {
+      const t = document.querySelector("#more .tile:last-of-type") || [...document.querySelectorAll("#more .tile")].pop();
+      const r = t.getBoundingClientRect();
+      return { id: t.getAttribute("data-id"), below: r.top > innerHeight, drawn: t.getAttribute("data-drawn") };
+    });
+    const farPx = (await sampleTiles(page, [far.id]))[0];
+    const untouched = farPx.every((v) => v === 0);
+    report(far.below && far.drawn === null && untouched, "h. a tile off screen does not draw", far.id + ": below " + far.below + ", drawn " + far.drawn + ", canvas empty " + untouched);
+    const st = await page.evaluate(() => [demoTiles.fps, demoTiles.state, demoTiles.load]);
+    console.log("INFO tile rate " + st[0] + " fps per tile, state " + st[1] + ", share of main thread spent on tiles " + (st[2] * 100).toFixed(1) + "%");
+
+    // Weird on: the page background and the tiles both keep moving.
+    await page.evaluate(() => weirdmode.set("weird"));
+    await sleep(800);
+    const b1 = await sampleTiles(page, kinds), e1 = await sampleCanvas(page);
+    await sleep(1000);
+    const b2 = await sampleTiles(page, kinds), e2 = await sampleCanvas(page);
+    const moving2 = kinds.filter((id, i) => changed(b1[i], b2[i]) > b1[i].length * 0.02).length;
+    report(moving2 === kinds.length && e1 && e2 && changed(e1, e2) > 0, "h. with Weird on, tiles still animate and the page background still changes",
+      moving2 + " of " + kinds.length + " tiles moving, background " + (e1 && e2 ? changed(e1, e2) + " samples changed" : "missing"));
+
+    // Cost: frames of the full-page background with the grid on screen and off.
+    const f0 = await page.evaluate(() => weirdmode.frames);
+    await sleep(3000);
+    const fpsOn = ((await page.evaluate(() => weirdmode.frames)) - f0) / 3;
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.setViewportSize({ width: 1000, height: 380 });
+    await sleep(300);
+    const f1 = await page.evaluate(() => weirdmode.frames);
+    await sleep(3000);
+    const fpsOff = ((await page.evaluate(() => weirdmode.frames)) - f1) / 3;
+    console.log("INFO full-page background: " + fpsOn.toFixed(1) + " fps with the grid on screen, " + fpsOff.toFixed(1) + " fps with it off (1000 x 560 vs 1000 x 380 window, headless Chromium)");
+    await page.setViewportSize({ width: 1000, height: 560 });
+    await page.evaluate(() => document.getElementById("cycle").scrollIntoView({ block: "start" }));
+    await sleep(500);
+
+    // A hidden tab: no frames at all, then everything starts again.
+    await setHidden(page, true);
+    const hidden = await framesOver(page, 800);
+    await setHidden(page, false);
+    const back = await framesOver(page, 500);
+    report(hidden === 0 && back > 0, "h. a hidden tab stops every frame, tiles and background; visible again, they resume", "calls while hidden " + hidden + ", after " + back);
+
+    // stop(): the tiles stop and free; back in Normal nothing runs, grid on screen or not.
+    await page.evaluate(() => { demoTiles.stop(); weirdmode.set("normal"); });
+    await sleep(200);
+    const stopped = await framesOver(page, 800);
+    const c1 = await sampleTiles(page, kinds.slice(0, 2));
+    await sleep(500);
+    const c2 = await sampleTiles(page, kinds.slice(0, 2));
+    report(stopped === 0 && changed(c1[0], c2[0]) === 0 && (await page.evaluate(() => demoTiles.state)) === "stopped", "h. stop() ends all tile frames", "calls over 800 ms " + stopped);
+    const glH = await page.evaluate(() => window.__gl);
+    report(glH <= 2, "h. no more than 2 WebGL contexts for the page", glH + " context(s) with tiles, Weird on and off");
+    await page.screenshot({ path: join(shots, "h-live-tiles.png") });
+    report(errors.length === 0, "h. no console errors", errors.join(" | "));
+    await ctx.close();
+  }
+
+  // i: a page with no picker, the library added in Normal: nothing animates at all.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+    await ctx.addInitScript(RAF_COUNTER);
+    const page = await ctx.newPage();
+    const errors = watchErrors(page);
+    await page.goto(PLAIN, { waitUntil: "load" });
+    await page.evaluate((src) => new Promise((ok) => {
+      const s = document.createElement("script");
+      s.src = src; s.setAttribute("data-remember", "off"); s.onload = ok; s.onerror = ok;
+      document.head.appendChild(s);
+    }), BASE + "weirdmode.js");
+    await sleep(300);
+    const n = await framesOver(page, 1000);
+    const st = await page.evaluate(() => [weirdmode.get(), document.querySelectorAll("canvas").length, window.__gl]);
+    report(n === 0 && st[0] === "normal" && st[1] === 0 && st[2] === 0, "i. a plain page in Normal: no canvas, no WebGL, no animation frames", "calls over 1 s " + n + ", canvases " + st[1] + ", WebGL " + st[2]);
+    report(errors.length === 0, "i. no console errors", errors.join(" | "));
     await ctx.close();
   }
 } catch (e) {
