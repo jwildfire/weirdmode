@@ -39,6 +39,7 @@ All optional, as attributes on the script tag.
 | `data-panel` | A CSS selector list, for example `main.post` or `article, .sidebar`. With the `behind` layer, in Weird, these elements get a reading panel: the page's own background color, rounded corners and a soft shadow. See [Text-heavy sites](#text-heavy-sites). | none |
 | `data-theme` | `light` or `dark`: tell weirdmode what the page is instead of letting it judge. See [Light and dark pages](#light-and-dark-pages). | judged |
 | `data-start` | `weird`: a first visit starts in Weird | Normal |
+| `data-catalog` | `orange` (the Hex Machine's catalog) or the address of a catalog file: pictures for `source:catalog` slots. See [Pictures from a catalog](#pictures-from-a-catalog). | none |
 | `data-pause` | A CSS selector. The animation holds while it matches (for example a game overlay that is open). | none |
 | `data-remember` | `off`: do not save anything (mode, background, hold, parts, pins) | saved |
 | `data-interval` | Seconds between automatic changes | 30 to 45, random |
@@ -110,7 +111,7 @@ weirdmode.dark              // true when the page is judged (or set by data-them
 weirdmode.controls.open("sidebar") // or "full"; turns Weird on first. See Controls.
 weirdmode.parts.set("ticker", false) // turn one part off (saved); see Controls
 weirdmode.pin("titles", 7)  // always this title style; null lets it change again
-weirdmode.version           // "0.6.0"
+weirdmode.version           // "0.7.0"
 weirdmode.state             // "normal", "running", "still", "hidden" or "paused"
 
 document.addEventListener("weirdmode:change", e => e.detail.mode);
@@ -252,6 +253,84 @@ The function is called as `fn(index, request)`, where `request` is `{ index, see
 
 A `source:name` entry wins once that source is registered, even if it is registered after the page has loaded; until then the plain addresses in the list are used.
 
+### Pictures from a catalog
+
+A catalog is a JSON file listing pictures (format `weirdmode-catalog`, version 1). The Hex Machine publishes one at `https://jwildfire.github.io/hexmachine/catalog-v1.json`: Orange the cat as characters, hexes, headers, footers and scenes. `data-catalog="orange"` is short for that address.
+
+```html
+<script src="weirdmode.js" data-catalog="orange"></script>
+<img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
+     data-weirdmode-images="source:catalog:footer" data-weirdmode-only="weird">
+<img src="logo.png" alt="Site logo" data-weirdmode-images="source:catalog:hex+character">
+```
+
+- A slot names the source `catalog`, then the types it takes, joined by `+`. No types means every type.
+- `data-catalog` takes `orange` or any address (resolved against the page). `""` or `off` means none.
+- Fetched once per page view, only in Weird, only when a catalog slot is on the page, after the page has loaded and gone idle; one request, 8-second timeout, at most 256 KB. Nothing is fetched in Normal and nothing is stored. Picture addresses can only be in the catalog's own folder or below.
+- Each asset is checked on its own; a bad one is dropped and the rest still work. Paths under a `custom` or `figures` folder, anything but PNG or GIF, and assets not marked `public` are refused.
+- A slot shows the assets of its types that are switched on and suit the page now: light or dark (an asset's dark variant is used on a dark page), and its months, if it lists any. When nothing fits, the slot goes back to its own picture. Under reduced motion an animated asset shows its still, or its first frame.
+- The picture carries `data-weirdmode-asset` and `data-weirdmode-asset-type`, and an `aria-label` from the asset's `alt`.
+- Each type is its own part, `catalog:<type>`: an indented switch under "Pictures" in the sidebar, and a gallery section in the full view to pin one asset or go back to Rotate. `weirdmode.parts.set("catalog:footer", false)` and `weirdmode.pin("catalog:footer", "gif-hacker-small")` do the same from script.
+- If anything goes wrong (bad address, network, timeout, an HTTP error, too large, not JSON, another version, no usable asset), the page looks exactly as it would without a catalog, and one `console.info` line says why.
+
+From script:
+
+```js
+weirdmode.catalog("orange");            // or an address, or a catalog object: weirdmode.catalog(obj, baseAddress)
+weirdmode.catalogState;                 // {state, url, count, dropped, types, error}
+weirdmode.catalogAssets("footer");      // copies of the kept assets, addresses resolved
+document.addEventListener("weirdmode:catalog", function (e) { /* e.detail is the state */ });
+```
+
+The first source set wins (the script tag's counts as set when the script runs); a later different one changes nothing. `state` is one of `off`, `waiting`, `loading`, `ready`, `empty`, `failed` and `unsupported`.
+
+For a blog, keep readers at the sidebar level and size the slots in your own CSS (weirdmode sets no size). The recipe below is the one checked end to end on a blog-shaped page:
+
+- The switch is on, so a reader can find Weird and turn it off again. With `data-switch="off"`, put your own `<button data-weirdmode-toggle>` and `<button data-weirdmode-controls="sidebar">` somewhere a reader sees them, or nobody reaches the pictures.
+- `data-panel` names every block of text, not only the post: the site header and footer too (Jekyll's minima theme calls them `.site-header` and `.site-footer`). Text left outside a panel sits straight on the moving background in Weird.
+- Leave about 72 pixels under the last text on the page (here, the footer's bottom margin), so the floating switch never covers it on a phone.
+- One slot per kind of picture you want: a header banner at the top of the post, an avatar from hexes with characters, a scene in the text, a footer at the end. Leave out any you do not want.
+
+```html
+<script src="/weirdmode/weirdmode.js" data-switch="on" data-layer="behind"
+        data-panel="header.site-header, main, footer.site-footer"
+        data-controls="sidebar" data-catalog="orange"></script>
+...
+<img class="orange-banner" alt=""
+     src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
+     data-weirdmode-images="source:catalog:header" data-weirdmode-only="weird">
+<img class="author" alt="The author" src="/assets/me.png"
+     data-weirdmode-images="source:catalog:hex+character">
+<img class="orange-scene" alt=""
+     src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
+     data-weirdmode-images="source:catalog:scene" data-weirdmode-only="weird">
+<img class="orange-footer" alt=""
+     src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
+     data-weirdmode-images="source:catalog:footer" data-weirdmode-only="weird">
+```
+
+The avatar keeps its own picture in Normal (no `data-weirdmode-only`); the other three show only in Weird.
+
+```css
+.orange-banner, .orange-scene, .orange-footer { display: block; width: 100%; max-width: 504px; height: auto; object-fit: contain; }
+.orange-banner:not([data-weirdmode-asset]), .orange-scene:not([data-weirdmode-asset]),
+.orange-footer:not([data-weirdmode-asset]) { display: none; }
+[hidden] { display: none !important; }
+.site-footer { margin-bottom: 72px; }
+```
+
+The second rule matters: until a catalog picture is in the slot (and whenever it goes back to its own picture, for example when the catalog cannot be reached or has nothing of that type), the 1×1 placeholder would otherwise stretch to a blank square 504 pixels high. Because the first rule gives the slots a `display` of their own, the `[hidden]` rule is needed too, or the slots show in Normal.
+
+### Assets from the Hex Machine
+
+New pictures reach every page with `data-catalog="orange"` without a weirdmode release: the Hex Machine adds the file and its catalog entry (marked `public`, with an `alt`), rebuilds `catalog-v1.json`, and publishes it. Pages pick it up within about ten minutes (the Pages cache).
+
+For an offline copy, or for the checks, `tools/pull-catalog.mjs` copies a catalog and its files from a local checkout of the hexmachine repository, checking every path, size and checksum first; it writes nothing if any check fails:
+
+```sh
+node tools/pull-catalog.mjs --from ../hexmachine --catalog ../hexmachine/catalog-v1.json --to catalog
+```
+
 ### One shared timer
 
 Titles, taglines and pictures all change on the same tick, every 12 seconds by default.
@@ -328,7 +407,7 @@ The panel rule is one injected `<style id="weirdmode-panel">` with zero specific
 
 ## Loading it late
 
-The script is about 160 KB (46 KB gzipped). Put in the `<head>` as shown above, it is ready before the first paint. If you load it with `defer` instead, a reader who chose Weird sees the Normal page for a moment on each visit, until the script arrives. One line in the head, before your stylesheets, closes most of that gap:
+The script is about 210 KB (60 KB gzipped). Put in the `<head>` as shown above, it is ready before the first paint. If you load it with `defer` instead, a reader who chose Weird sees the Normal page for a moment on each visit, until the script arrives. One line in the head, before your stylesheets, closes most of that gap:
 
 ```html
 <script>try{if(localStorage.getItem("weirdmode.mode")==="weird")document.documentElement.setAttribute("data-weirdmode","weird")}catch(e){}</script>
@@ -369,7 +448,7 @@ Because the values are `var()` references, they switch with your theme: when `<h
 
 ## Storage
 
-`localStorage` keys `weirdmode.mode`, `weirdmode.bg`, `weirdmode.hold`, `weirdmode.parts` (the parts turned off) and `weirdmode.pins` (the picks from the full view) only, all wrapped so private browsing cannot break the page. With `data-remember="off"` none of them is written. Loading the file twice is safe: the second copy does nothing.
+`localStorage` keys `weirdmode.mode`, `weirdmode.bg`, `weirdmode.hold`, `weirdmode.parts` (the parts turned off) and `weirdmode.pins` (the picks from the full view) only (catalog parts and pins are saved there too, as `catalog:<type>`; the catalog itself is never stored), all wrapped so private browsing cannot break the page. With `data-remember="off"` none of them is written. Loading the file twice is safe: the second copy does nothing.
 
 ## Comfort and performance
 
@@ -395,6 +474,8 @@ Serve this folder and run the browser checks (needs Playwright with Chromium):
 python3 -m http.server 4897 --bind 127.0.0.1
 node tools/check.mjs http://127.0.0.1:4897/
 ```
+
+`tools/check-catalog.mjs` checks pictures from a catalog against `test/catalog.html`, using the copy of the fixture catalog in `test/catalog/` (made with `tools/pull-catalog.mjs`); `tools/check-sticker.mjs` checks the sticker sheet. Both take the same address.
 
 If Playwright is installed somewhere else, set `WEIRDMODE_PLAYWRIGHT` to that `node_modules` folder. Screenshots go to `shots/`. `test/plain-site.html` is an ordinary page with no weirdmode on it; the checks add the script to it with `data-layer="over"`. `test/features.html` uses every page-feature attribute. `test/blog-like.html` is a text-heavy page with its own light and dark themes and a reading panel. The checks never contact Google Fonts: they answer those requests themselves with an empty stylesheet and only check whether a request was made.
 

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Catalog test page</title>
+<link rel="icon" href="data:,">
+<!-- Pictures from a catalog: one slot per catalog type, read from the fixture copy in catalog/
+     (made by tools/pull-catalog.mjs). For tools/check-catalog.mjs, which may rewrite the script
+     tag's options as the page is served. -->
+<style>
+  body { margin: 0; background: #ffffff; color: #222222; font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 36px; margin: 0 0 8px; }
+  .slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin: 16px 0; }
+  .slots figure { margin: 0; }
+  .slots img { display: block; width: 100%; height: 140px; object-fit: contain; background: #f3f0e8; border-radius: 8px; }
+  .slots figcaption { font-size: 13px; color: #555555; }
+  #slot-header, #slot-footer { width: 100%; max-width: 504px; height: auto; object-fit: contain; }
+  .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+  .buttons button { font: inherit; padding: 8px 12px; }
+</style>
+<script src="../weirdmode.js" id="weirdmode-script" data-catalog="catalog/catalog-v1.json" data-controls="full" data-switch="on" data-panel="main"></script>
+</head>
+<body>
+<main>
+  <img id="slot-header" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
+       data-weirdmode-images="source:catalog:header" data-weirdmode-only="weird">
+  <h1 id="title" data-weirdmode-title="">Catalog test</h1>
+  <p>This page shows pictures from a catalog in Weird. In Normal it is a plain page: the header
+    and footer pictures are hidden and nothing is fetched from the catalog.</p>
+  <div class="slots">
+    <figure><img id="slot-hex" src="catalog/orange-cutout.png" alt="Orange"
+      data-weirdmode-images="source:catalog:hex+character"><figcaption>Hex or character</figcaption></figure>
+    <figure><img id="slot-scene" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt=""
+      data-weirdmode-images="source:catalog:scene"><figcaption>Scene</figcaption></figure>
+    <figure><img id="slot-bg" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt=""
+      data-weirdmode-images="source:catalog:background"><figcaption>Background picture</figcaption></figure>
+    <figure><img id="slot-legacy" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt=""
+      data-weirdmode-images="source:catalog:legacy"><figcaption>Classic Orange</figcaption></figure>
+  </div>
+  <div class="buttons">
+    <button type="button" id="b-normal" data-weirdmode-set="normal">Normal</button>
+    <button type="button" id="b-weird" data-weirdmode-set="weird">Weird</button>
+    <button type="button" id="b-sidebar" data-weirdmode-controls="sidebar">Settings</button>
+    <button type="button" id="b-full" data-weirdmode-controls="full">Choose exactly</button>
+  </div>
+  <p>Some body text at the foot of the page, which must stay readable in both modes.</p>
+  <img id="slot-footer" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
+       data-weirdmode-images="source:catalog:footer" data-weirdmode-only="weird">
+</main>
+</body>
+</html>

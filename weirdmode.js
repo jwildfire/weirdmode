@@ -1,4 +1,4 @@
-/*! weirdmode 0.6.0 | https://github.com/jwildfire/weirdmode */
+/*! weirdmode 0.7.0 | https://github.com/jwildfire/weirdmode */
 /* Weird mode for any web page: a Normal | Weird switch, and in Weird a set of animated
  * backgrounds (forty in all, thirty in the cycle, plus seventeen seasonal ones), and page
  * features you opt into by attribute. One file, no dependencies, no build step.
@@ -19,6 +19,7 @@
  *   data-fonts="off"                   no Google Fonts request; titles use system fonts
  *   data-seasonal="on"                 seasonal backgrounds take turns in their months (default off)
  *   data-controls="switch|sidebar|full" the most the standard controls offer (default full)
+ *   data-catalog="orange|<address>"     a picture catalog for source:catalog slots (see README)
  *
  * Standard controls, three levels: 1 the switch; 2 a sidebar (in Weird, the switch's settings
  * button) with Previous, Next, Shuffle and an on/off switch per part; 3 a full view with a
@@ -40,11 +41,12 @@
  *      pin(part, value|null) pins(): backgrounds an id (shows and holds it), titles a style
  *        number 1-19 (every title), taglines a line's text, pictures a list entry or "source:name".
  *      next, prev, shuffle, show and controls.open turn Weird on when it is off.
+ *      catalog(source, base) .catalogState catalogAssets(type); parts and pins "catalog:<type>".
  * Events on document: "weirdmode:change" (detail.mode), "weirdmode:background" (detail.id, .name),
  *      "weirdmode:hold" (detail.holding), "weirdmode:rotate" (detail.count, .title),
  *      "weirdmode:theme" (detail.dark), "weirdmode:ready" (detail.version),
  *      "weirdmode:parts" (detail.part, .on), "weirdmode:controls" (detail.level),
- *      "weirdmode:pin" (detail.part, .value).
+ *      "weirdmode:pin" (detail.part, .value), "weirdmode:catalog" (detail = catalogState).
  * Attribute: <html data-weirdmode="normal|weird">, set in both modes as soon as the script runs.
  * Page features, active in Weird only, put back exactly in Normal:
  *   [data-weirdmode-title="" | "1".."19"]  a title style (empty rotates); child [data-weirdmode-title-accent]
@@ -62,7 +64,8 @@
  * URL: ?weirdmode=weird|normal (this page view only; not saved), ?weirdmode-bg=<id>,
  *      ?weirdmode-interval=<seconds>, ?weirdmode-rotate=<seconds>, ?weirdmode-season=<month 1-12>,
  *      ?weirdmode-seasonal=<id>, ?weirdmode-seasonal-interval=<seconds>, ?weirdmode-seasonal-only=1.
- * Console: one console.info line when a shader background is asked for and WebGL is missing.
+ * Console: one console.info line when a shader background is asked for and WebGL is missing, and
+ *      one when a catalog cannot be used.
  *
  * Comfort rules every background follows: colors change smoothly, no pixel swings between
  * bright and dark faster than about twice a second, and nothing flashes. Under
@@ -1802,7 +1805,7 @@
   // ---------------------------------------------------------------------------------------
   // Options, from the script tag that loaded this file
   // ---------------------------------------------------------------------------------------
-  var VERSION = "0.6.0";
+  var VERSION = "0.7.0";
   var root = doc.documentElement;
   var me = doc.currentScript;
   if (!me) {
@@ -1831,6 +1834,7 @@
     return s;
   }
   var PANEL = validSelector(opt("data-panel"));
+  var CAT_ATTR = opt("data-catalog");
 
   // ---------------------------------------------------------------------------------------
   // Mode: saved choice, URL, attribute on <html>
@@ -1865,13 +1869,17 @@
   (function () {
     var off = null, p = null;
     try { off = JSON.parse(load(PARTS_KEY) || "null"); p = JSON.parse(load(PINS_KEY) || "null"); } catch (e) {}
-    if (off && off.length) for (var i = 0; i < off.length; i++) if (PART_NAMES.indexOf(off[i]) >= 0) OFF[off[i]] = true;
+    if (off && off.length) for (var i = 0; i < off.length; i++) if (PART_NAMES.indexOf(off[i]) >= 0 || isCatPart(off[i])) OFF[off[i]] = true;
     if (p && typeof p === "object") {
       if (parseInt(p.titles, 10) >= 1) PINS.titles = parseInt(p.titles, 10);
       if (typeof p.taglines === "string") PINS.taglines = p.taglines;
       if (typeof p.pictures === "string") PINS.pictures = p.pictures;
+      for (var k in p) if (Object.prototype.hasOwnProperty.call(p, k) && isCatPart(k) && typeof p[k] === "string" && p[k]) PINS[k] = p[k];
     }
   })();
+
+  // A per-type catalog part or pin name: "catalog:<type>".
+  function isCatPart(n) { return typeof n === "string" && /^catalog:[a-z][a-z0-9-]{0,23}$/.test(n); }
 
   function param(name) {
     var m = new RegExp("[?&]" + name + "=([^&#]*)").exec(search);
@@ -2098,6 +2106,7 @@
       if (!r) { r = { el: el, list: p.list, sources: p.sources, kinds: p.kinds, i: -1, si: -1, using: null, token: 0, orig: null }; IMGS.push(r); }
       else { r.list = p.list; r.sources = p.sources; r.kinds = p.kinds; }
     });
+    catalogMaybeLoad();
   }
   function liveSource(r) {
     for (var i = 0; i < r.sources.length; i++) if (typeof SOURCES[r.sources[i]] === "function") return r.sources[i];
@@ -2123,6 +2132,7 @@
     r.token++;
     if (!r.orig) return;
     var el = r.el, o = r.orig;
+    el.removeAttribute("data-weirdmode-asset"); el.removeAttribute("data-weirdmode-asset-type");
     setAttr(el, "src", o.src); setAttr(el, "srcset", o.srcset); setAttr(el, "tabindex", o.tabindex);
     setAttr(el, "role", o.role); setAttr(el, "aria-label", o.label);
     r.orig = null;
@@ -2144,7 +2154,10 @@
   function stepImg(r) {
     if (!featuresOn || OFF.pictures || !inPage(r.el)) return;
     var token = ++r.token, tries = 0;
+    r.catPicks = {};
     var fixed = imgPin(r), name = fixed ? null : (imgPinSource(r) || liveSource(r));
+    // A catalog slot with nothing to show goes back to its own picture.
+    if (!fixed && name === "catalog" && !catPool(r).length) { releaseImg(r); return; }
     if (name !== r.using) { r.using = name; r.si = -1; }
     var count = fixed ? 1 : name ? 6 : r.list.length;
     if (!count) return;
@@ -2169,7 +2182,7 @@
       if (!url) { attempt(); return; }
       if (url === r.el.getAttribute("src") && tries < count) { attempt(); return; }
       var im = new Image();
-      im.onload = function () { if (token === r.token && featuresOn) r.el.setAttribute("src", url); };
+      im.onload = function () { if (token === r.token && featuresOn) { r.el.setAttribute("src", url); catMark(r, url); } };
       im.onerror = function () { attempt(); };
       im.src = url;
     }
@@ -2203,6 +2216,250 @@
     var r = imgTarget(e.target);
     if (r && r.orig && e.target === r.el) { e.preventDefault(); stepImg(r); }
   });
+
+  // Pictures from a catalog ("weirdmode-catalog" version 1, as the Hex Machine publishes). Fetched
+  // once per page view, in Weird only, after load, only when a slot names "catalog". Bad assets
+  // are dropped one by one. The source is registered only when ready, so a failure changes nothing.
+  var CAT_ORANGE = "https://jwildfire.github.io/hexmachine/catalog-v1.json";
+  var CAT_MAX_BYTES = 262144, CAT_MAX_ASSETS = 500;
+  var CAT_LABELS = { character: "Characters", background: "Background pictures", hex: "Hexes", header: "Headers",
+    footer: "Footers", scene: "Scenes", legacy: "Classic Orange" };
+  var RE_CAT_ID = /^[a-z0-9][a-z0-9-]{0,63}$/, RE_CAT_TYPE = /^[a-z][a-z0-9-]{0,23}$/;
+  var CAT = { state: "off", url: null, count: 0, dropped: 0, types: [], error: null, src: null,
+    labels: {}, credit: "", home: "" };
+  var CAT_ASSETS = [], CAT_BASE = 0, CAT_STILLS = {}, catSched = false;
+  function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+
+  function catalogState() {
+    return { state: CAT.state, url: CAT.url, count: CAT.count, dropped: CAT.dropped, types: CAT.types.slice(), error: CAT.error };
+  }
+  function catSet(state, error) {
+    CAT.state = state;
+    if (error !== undefined) CAT.error = error;
+    if ((state === "failed" || state === "unsupported" || state === "empty") && win.console && console.info) {
+      console.info("weirdmode: catalog " + (CAT.url || (typeof CAT.src === "string" ? CAT.src : "object")) +
+        " not used (" + state + ", " + CAT.error + ")");
+    }
+    fire("weirdmode:catalog", catalogState());
+  }
+  function absUrl(s) {
+    var a = doc.createElement("a");
+    a.href = s;
+    return { href: a.href, protocol: a.protocol };
+  }
+  // The path rule: lower-case segments, no custom or figures folder, .png or .gif (still: .png).
+  function catPathOk(p, still) {
+    if (typeof p !== "string" || !p || p.length > 120) return false;
+    var segs = p.split("/");
+    for (var i = 0; i < segs.length; i++) {
+      if (!/^[a-z0-9][a-z0-9._-]*$/.test(segs[i]) || segs[i] === "custom" || segs[i] === "figures") return false;
+    }
+    return still ? /\.png$/.test(p) : /\.(png|gif)$/.test(p);
+  }
+  function catInt(n, lo, hi) { return typeof n === "number" && n % 1 === 0 && n >= lo && n <= hi; }
+  function catText(x, n) {
+    if (typeof x !== "string") return null;
+    x = x.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/^\s+|\s+$/g, "");
+    return x ? x.slice(0, n) : null;
+  }
+  function catPicture(o, dir) {
+    if (!o || typeof o !== "object" || !catPathOk(o.file, false)) return null;
+    if (!catInt(o.width, 1, 4096) || !catInt(o.height, 1, 4096) || !catInt(o.bytes, 1, 1572864)) return null;
+    var out = { file: dir + o.file, width: o.width, height: o.height };
+    if (o.frames !== undefined) {
+      if (!catInt(o.frames, 2, 1e9) || !catInt(o.ms, 1, 1e12) || typeof o.loop !== "boolean") return null;
+      out.frames = o.frames; out.ms = o.ms; out.loop = o.loop;
+    }
+    if (o.still !== undefined && catPathOk(o.still, true)) out.still = dir + o.still;
+    return out;
+  }
+  function catRead(d, base) {
+    if (!d || typeof d !== "object" || d.format !== "weirdmode-catalog" || d.version !== 1) { catSet("unsupported", null); return; }
+    var types = d.types && typeof d.types === "object" && !(d.types instanceof Array) ? d.types : {};
+    if (!(d.assets instanceof Array)) { catSet("failed", "no-assets"); return; }
+    var dir = String(base).replace(/[?#].*$/, "").replace(/[^\/]*$/, "");
+    var seen = {}, kept = [], dropped = 0, order = [];
+    for (var i = 0; i < d.assets.length; i++) {
+      var a = d.assets[i], name, alt, pic, on;
+      if (kept.length >= CAT_MAX_ASSETS || !a || typeof a !== "object" ||
+          typeof a.id !== "string" || !RE_CAT_ID.test(a.id) || typeof a.type !== "string" || !RE_CAT_TYPE.test(a.type) ||
+          own(seen, a.id) || a.public !== true || !(name = catText(a.name, 60)) || !(alt = catText(a.alt, 200)) ||
+          !(pic = catPicture(a, dir))) { dropped++; continue; }
+      on = a.on === undefined ? "any" : a.on;
+      if (on !== "any" && on !== "light" && on !== "dark") { dropped++; continue; }
+      seen[a.id] = true;
+      var x = { id: a.id, type: a.type, name: name, alt: alt, file: pic.file, width: pic.width, height: pic.height, on: on, tags: [] };
+      if (pic.frames) { x.frames = pic.frames; x.ms = pic.ms; x.loop = pic.loop; }
+      if (pic.still) x.still = pic.still;
+      if (a.tags instanceof Array) a.tags.forEach(function (t) {
+        if (typeof t === "string" && /^[a-z0-9][a-z0-9-]{0,23}$/.test(t) && x.tags.indexOf(t) < 0 && x.tags.length < 8) x.tags.push(t);
+      });
+      if (a.months instanceof Array) {
+        var ms = a.months.filter(function (m) { return catInt(m, 1, 12); });
+        if (ms.length) x.months = ms;
+      }
+      if (a.dark !== undefined) { var dv = catPicture(a.dark, dir); if (dv) x.dark = dv; }
+      kept.push(x);
+      if (order.indexOf(x.type) < 0) order.push(x.type);
+    }
+    CAT_ASSETS = kept;
+    CAT.count = kept.length; CAT.dropped = dropped; CAT.types = order;
+    CAT.labels = {};
+    for (var t in types) if (own(types, t) && RE_CAT_TYPE.test(t) && catText(types[t], 32)) CAT.labels[t] = catText(types[t], 32);
+    CAT.credit = catText(d.credit, 120) || "";
+    CAT.home = typeof d.home === "string" && /^https:\/\/[^\s"<>]+$/.test(d.home) && d.home.length <= 200 ? d.home : "";
+    if (!kept.length) { catSet("empty", null); return; }
+    CAT_BASE = (Math.random() * 1000) | 0;
+    catSet("ready", null);
+    images.source("catalog", catalogPick);
+    catRebuild();
+  }
+  function catalog(source, base) {
+    if (source === undefined) return catalogState();
+    if (CAT.src !== null) {
+      if (source !== CAT.src && win.console && console.info) console.info("weirdmode: catalog already set; this one is not used");
+      return catalogState();
+    }
+    if (source === null || source === "" || source === "off") return catalogState();
+    CAT.src = source;
+    if (typeof source === "object") {
+      var b = absUrl(typeof base === "string" && base ? base : (doc.baseURI || win.location.href));
+      CAT.url = null;
+      catRead(source, b.href);
+      return catalogState();
+    }
+    var s = String(source), u = absUrl(s === "orange" ? CAT_ORANGE : s);
+    if (u.protocol !== "http:" && u.protocol !== "https:") { CAT.url = s; catSet("failed", "bad-url"); return catalogState(); }
+    CAT.url = u.href;
+    catSet("waiting", null);
+    catalogMaybeLoad();
+    return catalogState();
+  }
+  function catSlots() { return IMGS.filter(function (r) { return inPage(r.el) && r.sources.indexOf("catalog") >= 0; }); }
+  function catalogMaybeLoad() {
+    if (CAT.state !== "waiting" || catSched || !featuresOn || !catSlots().length) return;
+    catSched = true;
+    function idle() {
+      if (win.requestIdleCallback) win.requestIdleCallback(fetchNow, { timeout: 2000 }); else setTimeout(fetchNow, 200);
+    }
+    function fetchNow() {
+      catSched = false;
+      if (CAT.state === "waiting" && featuresOn && catSlots().length) catFetch();
+    }
+    if (doc.readyState === "complete") idle();
+    else win.addEventListener("load", function onLoad() { win.removeEventListener("load", onLoad); idle(); });
+  }
+  function catFetch() {
+    var x, done = false;
+    catSet("loading", null);
+    function end(err, text) {
+      if (done) return;
+      done = true;
+      if (err) { catSet("failed", err); return; }
+      var d;
+      try { d = JSON.parse(text); } catch (e) { catSet("failed", "not-json"); return; }
+      catRead(d, CAT.url);
+    }
+    try {
+      x = new XMLHttpRequest();
+      x.open("GET", CAT.url, true);
+      x.withCredentials = false;
+      x.timeout = 8000;
+      x.onprogress = function (e) { if (e.loaded > CAT_MAX_BYTES) { end("too-large"); try { x.abort(); } catch (er) {} } };
+      x.ontimeout = function () { end("timeout"); };
+      x.onerror = function () { end("network"); };
+      x.onabort = function () { end("network"); };
+      x.onload = function () {
+        if (x.status < 200 || x.status > 299) { end(x.status ? "http-" + x.status : "network"); return; }
+        var t = String(x.responseText || "");
+        if (t.length > CAT_MAX_BYTES) { end("too-large"); return; }
+        end(null, t);
+      };
+      x.send();
+    } catch (e) { end("network"); }
+  }
+  // A slot's types: "source:catalog:hex+character"; none named means all.
+  function catKinds(r) {
+    var out = [];
+    String((r.kinds && r.kinds.catalog) || "").split("+").forEach(function (w) {
+      w = w.replace(/^\s+|\s+$/g, "");
+      if (RE_CAT_TYPE.test(w) && out.indexOf(w) < 0) out.push(w);
+    });
+    return out;
+  }
+  function catSlotTypes(r) {
+    var k = catKinds(r);
+    return k.length ? k.filter(function (t) { return CAT.types.indexOf(t) >= 0; }) : CAT.types.slice();
+  }
+  function catUsedTypes() {
+    if (CAT.state !== "ready") return [];
+    var used = {};
+    catSlots().forEach(function (r) { catSlotTypes(r).forEach(function (t) { used[t] = true; }); });
+    return CAT.types.filter(function (t) { return used[t]; });
+  }
+  function catHas(type, id) {
+    for (var i = 0; i < CAT_ASSETS.length; i++) if (CAT_ASSETS[i].type === type && CAT_ASSETS[i].id === id) return CAT_ASSETS[i];
+    return null;
+  }
+  function pageDark() { return dark === null ? (THEME ? THEME === "dark" : !!measure(pageIsDarkRaw)) : dark; }
+  // A slot's pool: the pins of its types that are on, else what suits the theme and month.
+  function catPool(r) {
+    if (CAT.state !== "ready") return [];
+    var types = catSlotTypes(r).filter(function (t) { return partOn("catalog:" + t); }), pinned = [];
+    types.forEach(function (t) { var p = PINS["catalog:" + t], a = p != null ? catHas(t, p) : null; if (a) pinned.push(a); });
+    if (pinned.length) return pinned;
+    var dk = pageDark(), month = new Date().getMonth() + 1;
+    return CAT_ASSETS.filter(function (a) {
+      if (types.indexOf(a.type) < 0) return false;
+      if (dk ? !(a.dark || a.on !== "light") : a.on === "dark") return false;
+      return !a.months || a.months.indexOf(month) >= 0;
+    });
+  }
+  function catalogPick(index, request) {
+    var r = imgRec(request && request.element);
+    if (!r) return null;
+    var pool = catPool(r);
+    if (!pool.length) return null;
+    var a = pool[(CAT_BASE + Math.max(catSlots().indexOf(r), 0) + index) % pool.length];
+    var v = pageDark() && a.dark ? a.dark : a, info = { id: a.id, type: a.type, alt: a.alt };
+    // Which asset each address stands for, kept on the slot itself and cleared at each step:
+    // two assets may share one file, so a table shared by all slots would mix them up.
+    function mark(u) { r.catPicks[u] = info; return u; }
+    if (!v.frames || !prefersReduced()) return mark(v.file);
+    if (v.still) return mark(v.still);
+    // Reduced motion, animated, no still: the first frame, kept in memory.
+    if (own(CAT_STILLS, v.file)) return mark(CAT_STILLS[v.file]);
+    if (typeof Promise !== "function") return null;
+    return new Promise(function (ok, no) {
+      var im = new Image();
+      im.crossOrigin = "anonymous";
+      im.onload = function () {
+        try {
+          var c = doc.createElement("canvas");
+          c.width = v.width; c.height = v.height;
+          c.getContext("2d").drawImage(im, 0, 0, v.width, v.height);
+          var u = c.toDataURL("image/png");
+          CAT_STILLS[v.file] = u;
+          ok(mark(u));
+        } catch (e) { no(e); }
+      };
+      im.onerror = function () { no(new Error("load")); };
+      im.src = v.file;
+    });
+  }
+  function catMark(r, url) {
+    var el = r.el, c = r.catPicks && own(r.catPicks, url) ? r.catPicks[url] : null, alt = el.getAttribute("alt");
+    setAttr(el, "data-weirdmode-asset", c ? c.id : null);
+    setAttr(el, "data-weirdmode-asset-type", c ? c.type : null);
+    el.setAttribute("aria-label", c ? c.alt.replace(/\.$/, "") + ". Show the next picture" : (alt ? alt + ". " : "") + "Show the next picture");
+  }
+  function catRepick() {
+    if (!featuresOn || CAT.state !== "ready") return;
+    scanImgs();
+    catSlots().forEach(function (r) { stepImg(r); });
+    syncTimer();
+  }
+  doc.addEventListener("weirdmode:theme", catRepick);
 
   // The ticker: the element moves into a strip fixed to the bottom of the window, followed by a
   // copy hidden from assistive tech so the loop has no gap. A comment marks its place in the
@@ -2326,6 +2583,7 @@
     IMGS.forEach(function (r) { stepImg(r); });
     mountTicker();
     syncTimer();
+    catalogMaybeLoad();
   }
   function leaveFeatures() {
     if (rotTimer) { clearInterval(rotTimer); rotTimer = 0; }
@@ -2345,6 +2603,7 @@
     if (!featuresOn) return;
     unmountTicker(); mountTicker();
     syncTimer();
+    catRepick();
   }
   (function () {
     var mq = win.matchMedia ? win.matchMedia("(prefers-reduced-motion: reduce)") : null;
@@ -2880,11 +3139,21 @@
   var PART_LABEL = { backgrounds: "Backgrounds", seasonal: "Seasonal backgrounds", titles: "Titles",
     taglines: "Taglines", pictures: "Pictures", ticker: "Ticker" };
   // Seasonal counts as on only where it takes turns: data-seasonal="on" and a set this month.
-  function partOn(n) { return PART_NAMES.indexOf(n) >= 0 && !OFF[n] && (n !== "seasonal" || SEASON_IDS.length > 0); }
+  function partOn(n) {
+    if (isCatPart(n)) return CAT.state === "ready" && CAT.types.indexOf(n.slice(8)) >= 0 && !OFF[n];
+    return PART_NAMES.indexOf(n) >= 0 && !OFF[n] && (n !== "seasonal" || SEASON_IDS.length > 0);
+  }
+  // A part's label (callers esc() it): built-in, the catalog's, a default, or the type word.
+  function partLabel(n) {
+    if (own(PART_LABEL, n)) return PART_LABEL[n];
+    if (!isCatPart(n)) return n;
+    var t = n.slice(8);
+    return own(CAT.labels, t) ? CAT.labels[t] : own(CAT_LABELS, t) ? CAT_LABELS[t] : t;
+  }
   // The parts this page uses, in a fixed order.
   function partsUsed() {
     scanTags(); scanImgs();
-    return PART_NAMES.filter(function (n) {
+    var out = PART_NAMES.filter(function (n) {
       if (n === "seasonal") return SEASON_IDS.length > 0;
       if (n === "titles") return !!doc.querySelector("[data-weirdmode-title]");
       if (n === "taglines") return TAGS.some(function (r) { return r.list.length && inPage(r.el); });
@@ -2892,9 +3161,13 @@
       if (n === "ticker") return !!(tick || doc.querySelector("[data-weirdmode-ticker]"));
       return true;
     });
+    var cat = catUsedTypes().map(function (t) { return "catalog:" + t; }), at = out.indexOf("pictures");
+    out.splice.apply(out, [at >= 0 ? at + 1 : out.length, 0].concat(cat));
+    return out;
   }
   function applyPart(n) {
     if (mode !== "weird" || !ready) return;
+    if (isCatPart(n)) { catRepick(); return; }
     if (n === "backgrounds") {
       if (OFF.backgrounds) stopEngine(); else startEngine();
       writePanel();
@@ -2909,7 +3182,7 @@
     }
   }
   function setPart(n, on) {
-    if (PART_NAMES.indexOf(n) < 0) return null;
+    if (PART_NAMES.indexOf(n) < 0 && !isCatPart(n)) return null;
     on = !!on;
     if (!OFF[n] === on) return partOn(n);
     if (on) delete OFF[n]; else OFF[n] = true;
@@ -2920,8 +3193,10 @@
     return partOn(n);
   }
   function pins() {
-    return { backgrounds: holding ? current() : null, titles: PINS.titles == null ? null : PINS.titles,
+    var o = { backgrounds: holding ? current() : null, titles: PINS.titles == null ? null : PINS.titles,
       taglines: PINS.taglines == null ? null : PINS.taglines, pictures: PINS.pictures == null ? null : PINS.pictures };
+    for (var k in PINS) if (own(PINS, k) && isCatPart(k)) o[k] = PINS[k];
+    return o;
   }
   // pin(part, value): choose one exactly; null goes back to changing by itself. A value turns
   // its part on. Returns the value now pinned (null when none, or when the value was not valid).
@@ -2936,12 +3211,16 @@
         v = none ? null : parseInt(v, 10);
         if (v !== null && !(v >= 1 && v <= NSTYLES)) return null;
       } else if (part === "taglines" || part === "pictures") v = none ? null : String(v);
-      else return null;
+      else if (isCatPart(part)) {
+        v = none ? null : String(v);
+        if (v !== null && CAT.state === "ready" && !catHas(part.slice(8), v)) return null;
+      } else return null;
       if (v === null) delete PINS[part]; else { PINS[part] = v; setPart(part, true); }
       save(PINS_KEY, JSON.stringify(PINS));
       if (featuresOn) {
         if (part === "titles") drawTitles();
         else if (part === "taglines") { scanTags(); TAGS.forEach(function (r) { showTag(r, 0); }); }
+        else if (isCatPart(part)) catRepick();
         else { scanImgs(); IMGS.forEach(function (r) { if (imgPin(r) || imgPinSource(r)) stepImg(r); }); }
         syncTimer();
       }
@@ -3021,6 +3300,9 @@
     ".wm-c .wm-tt .wm-face{background:linear-gradient(135deg,#2d2747,#5b4a8a);color:#fffdf6;font-size:22px;font-weight:400;white-space:nowrap;overflow:hidden}",
     ".wm-c .wm-lines{display:flex;flex-direction:column;gap:6px;margin:8px 0}",
     ".wm-c .wm-line{justify-content:flex-start;text-align:left;border:2px solid rgba(29,26,47,.2);padding:8px 12px}",
+    ".wm-c .wm-tg.wm-sub{padding-left:18px;font-weight:500}",
+    ".wm-c .wm-credit{margin:14px 0 0;opacity:.8}",
+    ".wm-c .wm-credit a{color:inherit}",
     ".wm-c.wm-dark .wm-side,.wm-c.wm-dark .wm-full{background:#1d1a2f;color:#fffdf6;border-color:#fffdf6}",
     ".wm-c.wm-dark button:hover{background:rgba(255,253,246,.14)}",
     ".wm-c.wm-dark .wm-seg button[aria-pressed=true]{background:#fffdf6;color:#1d1a2f}",
@@ -3042,11 +3324,12 @@
     return a;
   }
   // An on/off switch. The header ones keep their name for screen readers only.
-  function tg(attr, label, quiet) {
-    return '<button type="button" class="wm-tg" role="switch" aria-checked="false" ' + attr + '><span' +
+  function tg(attr, label, quiet, sub) {
+    return '<button type="button" class="wm-tg' + (sub ? " wm-sub" : "") + '" role="switch" aria-checked="false" ' + attr + '><span' +
       (quiet ? ' class="wm-vh"' : "") + ">" + label + '</span><span class="wm-knob" aria-hidden="true"></span></button>';
   }
-  function partTg(n, quiet) { return tg('data-part="' + n + '"', PART_LABEL[n], quiet); }
+  // Catalog types sit indented under "Pictures" in the sidebar.
+  function partTg(n, quiet) { return tg('data-part="' + esc(n) + '"', esc(partLabel(n)), quiet, !quiet && isCatPart(n)); }
 
   function sideHtml() {
     var used = partsUsed();
@@ -3061,13 +3344,25 @@
       "<h3>Behavior</h3>" + tg("data-auto", "Change by itself") +
       (MAX === "full" ? '<button type="button" class="wm-btn wm-wide" data-act="full">Choose exactly…</button>' : "");
   }
+  function secId(n) { return "wm-s-" + String(n).replace(/[^a-z0-9-]/g, "_"); }
   function section(n, body, open, extra) {
     var head = body ?
-      '<button type="button" class="wm-dis" data-act="sec" data-sec="' + n + '" aria-expanded="' + !!open + '" aria-controls="wm-s-' + n + '">' +
-        ICON_MORE + PART_LABEL[n] + "</button>" :
-      '<h3 class="wm-dis">' + PART_LABEL[n] + "</h3>";
+      '<button type="button" class="wm-dis" data-act="sec" data-sec="' + esc(n) + '" aria-expanded="' + !!open + '" aria-controls="' + secId(n) + '">' +
+        ICON_MORE + esc(partLabel(n)) + "</button>" :
+      '<h3 class="wm-dis">' + esc(partLabel(n)) + "</h3>";
     return '<section class="wm-sec"><div class="wm-sh">' + head + partTg(n, true) + "</div>" +
-      (body ? '<div class="wm-sb" id="wm-s-' + n + '"' + (open ? "" : " hidden") + ">" + (extra || "") + body + "</div>" : "") + "</section>";
+      (body ? '<div class="wm-sb" id="' + secId(n) + '"' + (open ? "" : " hidden") + ">" + (extra || "") + body + "</div>" : "") + "</section>";
+  }
+  function catGrid(t) {
+    var dk = pageDark(), still = prefersReduced(), label = esc(partLabel("catalog:" + t)), et = esc(t);
+    return '<div class="wm-grid"><button type="button" class="wm-tile" data-act="cat" data-type="' + et + '" data-v="" aria-pressed="false">' +
+      '<span class="wm-face">?</span><span>Rotate</span></button>' +
+      CAT_ASSETS.filter(function (a) { return a.type === t; }).map(function (a) {
+        var v = dk && a.dark ? a.dark : a, pic = v.still || (v.frames && still ? null : v.file);
+        return '<button type="button" class="wm-tile" data-act="cat" data-type="' + et + '" data-v="' + esc(a.id) + '" aria-pressed="false">' +
+          (pic ? '<img alt="" loading="lazy" decoding="async" src="' + esc(pic) + '">' : '<span class="wm-face">' + label + "</span>") +
+          "<span>" + esc(a.name) + "</span></button>";
+      }).join("") + "</div>";
   }
   function bgTile(d) {
     var m = d.months && d.months.length ? " <small>" + d.months.map(function (x) { return MONTHS[x - 1]; }).join(", ") + "</small>" : "";
@@ -3119,6 +3414,12 @@
               '<img alt="" src="' + esc(x) + '"><span>' + esc(x.split("/").pop()) + "</span></button>";
           }).join("") + "</div>";
       }).join("")));
+    }
+    var cats = used.filter(isCatPart);
+    cats.forEach(function (n) { out.push(section(n, catGrid(n.slice(8)))); });
+    if (cats.length && CAT.credit) {
+      out.push('<p class="wm-credit"><small>' + esc(CAT.credit) + (CAT.home.indexOf("https://") === 0 ?
+        ' <a href="' + esc(CAT.home) + '" target="_blank" rel="noopener noreferrer">More</a>' : "") + "</small></p>");
     }
     if (used.indexOf("ticker") >= 0) out.push(section("ticker", ""));
     return '<div class="wm-head"><button type="button" class="wm-btn" data-act="back">Back</button>' +
@@ -3173,12 +3474,16 @@
     else if (a === "prev") prev();
     else if (a === "shuffle") shuffle();
     else if (a === "sec") {
-      var body = ctl.root.querySelector("#wm-s-" + b.getAttribute("data-sec")), open = b.getAttribute("aria-expanded") !== "true";
+      var body = ctl.root.querySelector("#" + secId(b.getAttribute("data-sec"))), open = b.getAttribute("aria-expanded") !== "true";
       b.setAttribute("aria-expanded", String(open));
       if (body) body.hidden = !open;
       if (b.getAttribute("data-sec") === "backgrounds") { if (open) startThumbs(); else stopThumbs(); }
     } else if (a === "bg") { v = b.getAttribute("data-id"); if (!v) setPart("backgrounds", true); pin("backgrounds", v); }
-    else if (a === "title" || a === "tag" || a === "pic") {
+    else if (a === "cat") {
+      var cp = "catalog:" + b.getAttribute("data-type");
+      if (!v) setPart(cp, true);
+      pin(cp, v);
+    } else if (a === "title" || a === "tag" || a === "pic") {
       var part = a === "title" ? "titles" : a === "tag" ? "taglines" : "pictures";
       if (!v) setPart(part, true);
       pin(part, v);
@@ -3222,9 +3527,7 @@
       ctl.side.hidden = true;
       ctl.full.innerHTML = fullHtml();
       ctl.full.hidden = ctl.back.hidden = false;
-      toArray(ctl.full.querySelectorAll("img")).forEach(function (im) {
-        im.addEventListener("error", function () { im.parentNode.hidden = true; });
-      });
+      hideBrokenTiles();
       lockScroll(true);
       doc.addEventListener("focusin", onFocusIn, true);
     }
@@ -3233,6 +3536,23 @@
     else (was === "full" && ctl.side.querySelector("[data-act=full]") || ctl.side).focus();
     fire("weirdmode:controls", { level: ctlLevel });
     return ctlLevel;
+  }
+  function hideBrokenTiles() {
+    toArray(ctl.full.querySelectorAll("img")).forEach(function (im) {
+      im.addEventListener("error", function () { im.parentNode.hidden = true; });
+    });
+  }
+  // The catalog became ready with the controls open: draw the open level again.
+  function catRebuild() {
+    if (!ctl) return;
+    if (ctlLevel === "sidebar") ctl.side.innerHTML = sideHtml();
+    else if (ctlLevel === "full") {
+      stopThumbs();
+      ctl.full.innerHTML = fullHtml();
+      hideBrokenTiles();
+      startThumbs();
+    }
+    syncControls();
   }
   function closeControls() {
     if (!ctl) return ctlLevel;
@@ -3272,6 +3592,10 @@
     });
     each("[data-act=title],[data-act=tag],[data-act=pic]", function (b) {
       b.setAttribute("aria-pressed", String(b.getAttribute("data-v") === pv[b.getAttribute("data-act")]));
+    });
+    each("[data-act=cat]", function (b) {
+      var p = PINS["catalog:" + b.getAttribute("data-type")];
+      b.setAttribute("aria-pressed", String(b.getAttribute("data-v") === (p == null ? "" : p)));
     });
   }
 
@@ -3614,11 +3938,21 @@
     parts: {
       get: partOn,
       set: setPart,
-      all: function () { var o = {}; PART_NAMES.forEach(function (n) { o[n] = partOn(n); }); return o; },
+      all: function () {
+        var o = {};
+        PART_NAMES.forEach(function (n) { o[n] = partOn(n); });
+        if (CAT.state === "ready") CAT.types.forEach(function (t) { o["catalog:" + t] = partOn("catalog:" + t); });
+        return o;
+      },
       used: partsUsed
     },
     pin: pin,
-    pins: pins
+    pins: pins,
+    catalog: catalog,
+    catalogAssets: function (type) {
+      if (CAT.state !== "ready") return [];
+      return CAT_ASSETS.filter(function (a) { return type == null || a.type === type; }).map(function (a) { return JSON.parse(JSON.stringify(a)); });
+    }
   };
   Object.defineProperty(api.controls, "level", { get: function () { return ctlLevel; } });
   Object.defineProperty(api.controls, "max", { get: function () { return MAX; } });
@@ -3635,7 +3969,9 @@
     return dark;
   } });
   Object.defineProperty(api, "panelSelector", { get: function () { return PANEL; } });
+  Object.defineProperty(api, "catalogState", { get: catalogState });
   win.weirdmode = api;
+  if (CAT_ATTR && CAT_ATTR !== "off") catalog(CAT_ATTR);
 
   // Page buttons and the hold checkbox.
   doc.addEventListener("click", function (e) {
