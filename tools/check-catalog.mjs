@@ -1,4 +1,4 @@
-// Browser checks for pictures from a catalog (weirdmode 0.10.0). Starts nothing itself: copy the
+// Browser checks for pictures from a catalog (weirdmode 0.11.0). Starts nothing itself: copy the
 // fixture with tools/pull-catalog.mjs, serve this folder, then run
 //   node tools/check-catalog.mjs [base-url]          (default http://127.0.0.1:4897/)
 // The home page (index.html) uses data-catalog="orange": its checks answer the Hex Machine's
@@ -46,7 +46,7 @@ const GIF1 = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAIC
 const HOME = BASE + "index.html";
 const ORANGE = "https://jwildfire.github.io/hexmachine/catalog-v1.json";
 const RE_ORANGE = /^https:\/\/jwildfire\.github\.io\/hexmachine\//;
-const HOME_SLOTS = ["orange-banner", "orange-char", "orange-scene", "orange-footer"];
+const HOME_SLOTS = ["orange-char", "orange-scene", "orange-footer"];
 const SLOTS = ["slot-header", "slot-footer", "slot-hex", "slot-scene", "slot-bg", "slot-legacy"];
 
 let failures = 0;
@@ -145,8 +145,8 @@ const homeSlots = (page) => page.evaluate((ids) => {
 const orangeReqs = (t) => t.requests.filter((u) => RE_ORANGE.test(u));
 const catSwitches = (p) => shadow(p, `return [...root.querySelectorAll("[data-part^='catalog:']")].map(b => b.textContent.trim());`);
 const catSections = (p) => shadow(p, `return [...root.querySelectorAll("[data-act=sec]")].map(b => b.getAttribute("data-sec")).filter(n => /^catalog:/.test(n));`);
-const HOME_TYPES = ["catalog:character", "catalog:hex", "catalog:header", "catalog:footer", "catalog:scene"];
-const HOME_LABELS = ["Characters", "Hexes", "Headers", "Footers", "Scenes"];
+const HOME_TYPES = ["catalog:character", "catalog:hex", "catalog:footer", "catalog:scene"];
+const HOME_LABELS = ["Characters", "Hexes", "Footers", "Scenes"];
 const sameSet = (a, b) => a.length === b.length && b.every((x) => a.includes(x));
 
 // --live: the home page against the real public catalog. Reported, not part of the offline run.
@@ -171,13 +171,13 @@ if (LIVE) {
     report(inNormal === 0 && st.state === "ready" && st.url === ORANGE && st.count > 0,
       "live: Normal asks for nothing from the Hex Machine; Weird reads the public catalog",
       JSON.stringify({ inNormal, state: st.state, count: st.count, dropped: st.dropped, types: st.types }));
-    report(["orange-banner", "orange-char", "orange-scene", "orange-footer", "pic"].every((k) => s[k].asset && s[k].shown),
+    report(["orange-char", "orange-scene", "orange-footer", "pic"].every((k) => s[k].asset && s[k].shown),
       "live: every home page slot shows a Hex Machine picture",
-      ["orange-banner", "orange-char", "orange-scene", "orange-footer", "pic"].map((k) => k + "=" + s[k].asset).join(", "));
+      ["orange-char", "orange-scene", "orange-footer", "pic"].map((k) => k + "=" + s[k].asset).join(", "));
     await page.evaluate(() => window.weirdmode.controls.open("sidebar"));
     await sleep(800);
     const secs = await catSections(page);
-    report(sameSet(secs, HOME_TYPES), "live: the sidebar has an expandable row for each of the five types", secs.join(", "));
+    report(sameSet(secs, HOME_TYPES), "live: the sidebar has an expandable row for each of the four types", secs.join(", "));
     report(errors.length === 0 && bad.length === 0, "live: no console error, no failed response", JSON.stringify({ errors, bad }));
     await ctx.close();
   } finally {
@@ -467,29 +467,29 @@ try {
       "w1 Home page, Normal: nothing asked of the Hex Machine, state waiting, catalog slots hidden, the corner picture is its own",
       JSON.stringify({ requests: orangeReqs(t).length, state: st.state, shown: HOME_SLOTS.filter((id) => s[id].shown), pic: s.pic.src }));
     await weird(t);
-    for (const [id, want] of [["orange-banner", "header-menorah"], ["orange-char", "pose-sit"], ["orange-scene", "gif-walk"]]) await waitAsset(p, id, want);
+    for (const [id, want] of [["orange-char", "pose-sit"], ["orange-scene", "gif-walk"]]) await waitAsset(p, id, want);
     await p.waitForFunction(() => !!document.getElementById("orange-footer").getAttribute("data-weirdmode-asset") &&
       !!document.querySelector(".head .pic").getAttribute("data-weirdmode-asset"), null, { timeout: 8000 }).catch(() => {});
     const st2 = await state(p), s2 = await homeSlots(p);
     const catReq = t.requests.filter((u) => u === ORANGE).length;
     report(catReq === 1 && st2.state === "ready" && st2.count === 8 &&
-      s2["orange-banner"].asset === "header-menorah" && s2["orange-char"].asset === "pose-sit" && s2["orange-scene"].asset === "gif-walk" &&
+      s2["orange-char"].asset === "pose-sit" && s2["orange-scene"].asset === "gif-walk" &&
       ["gif-hacker-small", "gif-high-five-once"].includes(s2["orange-footer"].asset) && /^(hex|character)$/.test(s2.pic.type || "") &&
       HOME_SLOTS.concat("pic").every((id) => s2[id].shown),
-      "w2 Home page, Weird: one request to the Hex Machine's catalog; header, character, scene, footer and corner picture each show one",
-      JSON.stringify({ requests: catReq, state: st2.state, banner: s2["orange-banner"].asset, char: s2["orange-char"].asset, scene: s2["orange-scene"].asset, footer: s2["orange-footer"].asset, pic: s2.pic.asset }));
+      "w2 Home page, Weird: one request to the Hex Machine's catalog; character, scene, footer and corner picture each show one",
+      JSON.stringify({ requests: catReq, state: st2.state, char: s2["orange-char"].asset, scene: s2["orange-scene"].asset, footer: s2["orange-footer"].asset, pic: s2.pic.asset }));
     await p.evaluate(() => window.weirdmode.controls.open("sidebar"));
     await sleep(300);
     const labels = await catSwitches(p);
-    report(sameSet(labels, HOME_LABELS), "w3 Home page, level 2: a switch for each of the five types the page uses, and no others", labels.join(", "));
-    await p.evaluate(() => window.weirdmode.parts.set("catalog:header", false));
-    const off = await waitAsset(p, "orange-banner", null);
+    report(sameSet(labels, HOME_LABELS), "w3 Home page, level 2: a switch for each of the four types the page uses, and no others", labels.join(", "));
+    await p.evaluate(() => window.weirdmode.parts.set("catalog:character", false));
+    const off = await waitAsset(p, "orange-char", null);
     const sOff = await homeSlots(p);
-    await p.evaluate(() => window.weirdmode.parts.set("catalog:header", true));
-    const on = await waitAsset(p, "orange-banner", "header-menorah");
-    report(off && !sOff["orange-banner"].shown && on, "w3 Home page, level 2: Headers off hides the banner; on again shows it");
+    await p.evaluate(() => window.weirdmode.parts.set("catalog:character", true));
+    const on = await waitAsset(p, "orange-char", "pose-sit");
+    report(off && !sOff["orange-char"].shown && on, "w3 Home page, level 2: Characters off hides the character; on again shows it");
     const secs = await catSections(p);
-    report(sameSet(secs, HOME_TYPES), "w4 Home page, sidebar: an expandable row for each of the five types", secs.join(", "));
+    report(sameSet(secs, HOME_TYPES), "w4 Home page, sidebar: an expandable row for each of the four types", secs.join(", "));
     await shadow(p, `root.querySelector("[data-sec='catalog:footer']").click();`);
     await sleep(300);
     await shadow(p, `root.querySelector("[data-act=cat][data-type=footer][data-v='gif-high-five-once']").click();`);
@@ -514,7 +514,7 @@ try {
       ctx: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } });
     const p = t.page;
     await weird(t);
-    await p.waitForFunction(() => ["orange-banner", "orange-char", "orange-scene", "orange-footer"].every((id) => document.getElementById(id).getAttribute("data-weirdmode-asset")), null, { timeout: 8000 }).catch(() => {});
+    await p.waitForFunction(() => ["orange-char", "orange-scene", "orange-footer"].every((id) => document.getElementById(id).getAttribute("data-weirdmode-asset")), null, { timeout: 8000 }).catch(() => {});
     const s = await homeSlots(p);
     const sc = await p.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth }));
     report(sc.sw <= sc.cw && HOME_SLOTS.concat("pic").every((id) => s[id].shown && s[id].right <= 390),
@@ -543,7 +543,7 @@ try {
   {
     const b = readFileSync(join(root, "weirdmode.js"));
     const gz = gzipSync(b, { level: 9 }).length;
-    report(b.length <= 218000 && gz <= 64000, "v15 Size: weirdmode.js at most 218,000 bytes, at most 64,000 gzipped", b.length + " bytes, " + gz + " gzipped");
+    report(b.length <= 236000 && gz <= 68500, "v15 Size: weirdmode.js at most 236,000 bytes, at most 68,500 gzipped", b.length + " bytes, " + gz + " gzipped");
   }
 
   // v16 Blog-like page.

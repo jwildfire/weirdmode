@@ -1,4 +1,4 @@
-// Browser checks for the home page's big standard switch and the theme button (weirdmode 0.10.0).
+// Browser checks for the home page's big standard switch and the theme button (weirdmode 0.11.0).
 // Starts nothing itself: serve this folder, then run
 //   node tools/check-toggle.mjs [base-url]          (default http://127.0.0.1:4897/)
 // Needs Playwright with Chromium (WEIRDMODE_PLAYWRIGHT, WEIRDMODE_CHANNEL=chrome as in check.mjs).
@@ -259,11 +259,12 @@ const sleep2 = sleep;
       const pic = document.querySelector(".head .pic"), h1 = document.querySelector(".head h1"), tag = document.querySelector(".head .tagline");
       const a = pic.getBoundingClientRect(), b = h1.getBoundingClientRect(), c = tag.getBoundingClientRect();
       return { src: pic.getAttribute("src"), cur: pic.currentSrc.replace(/^.*\//, ""), picBottom: a.bottom, h1Top: b.top, h1Bottom: b.bottom, tagTop: c.top,
-        h1Text: h1.textContent.trim(), cx: Math.round((a.left + a.right) / 2 - (b.left + b.right) / 2) };
+        h1Text: h1.textContent.trim(), picRight: a.right, h1Left: b.left, picMid: (a.top + a.bottom) / 2, h1Mid: (b.top + b.bottom) / 2,
+        rowMid: (a.left + b.right) / 2, headMid: (document.querySelector(".head").getBoundingClientRect().left + document.querySelector(".head").getBoundingClientRect().right) / 2 };
     });
     report(h.src === "demo/rainbow-hex.png" && h.cur === "rainbow-hex.png", "t5 Normal: the header picture is rainbow-hex.png", h.src + " / " + h.cur);
-    report(h.h1Text === "weirdmode" && h.h1Top >= h.picBottom - 1 && h.tagTop >= h.h1Bottom - 1 && Math.abs(h.cx) <= 2,
-      "t5 Normal: the picture, then the word weirdmode under it, then the tagline, centered", JSON.stringify(h));
+    report(h.h1Text === "weirdmode" && h.picRight <= h.h1Left + 1 && Math.abs(h.picMid - h.h1Mid) <= 3 && h.tagTop >= Math.max(h.h1Bottom, h.picBottom) - 1 && Math.abs(h.rowMid - h.headMid) <= 2,
+      "t5 Normal: the picture beside the word weirdmode on one row, centered, with the tagline under", JSON.stringify(h));
     const off = t.offHost.filter((u) => !/^https:\/\/fonts\./.test(u));
     const cats = t.requests.filter((u) => /hexmachine|catalog-v1/.test(u));
     report(off.length === 0 && cats.length === 0 && t.requests.every((u) => /^http:\/\/127\.0\.0\.1[:\/]/.test(u)),

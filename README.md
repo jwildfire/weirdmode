@@ -116,10 +116,11 @@ weirdmode.dark              // true when the page is judged (or set by data-them
 weirdmode.controls.open("sidebar") // turns Weird on first ("full" is an old name for it). See Controls.
 weirdmode.parts.set("ticker", false) // turn one part off (saved); see Controls
 weirdmode.pin("titles", 7)  // always this title style; null lets it change again
+weirdmode.skits.play("cat") // play a skit now; names in weirdmode.skits.names; see Skits
 weirdmode.pack()            // the pack in use, or null for All; see Packs
 weirdmode.pack("holiday")   // choose one (saved); null or "all" for All
 weirdmode.packs             // what each pack holds
-weirdmode.version           // "0.10.0"
+weirdmode.version           // "0.11.0"
 weirdmode.state             // "normal", "running", "still", "hidden" or "paused"
 
 document.addEventListener("weirdmode:change", e => e.detail.mode);
@@ -186,7 +187,7 @@ Every part in the list has an on/off switch at the right. When a part has someth
 
 Switches show their state with the knob position, and a switch that is on also has a rainbow track.
 
-The parts are `backgrounds`, `seasonal`, `titles`, `taglines`, `pictures` and `ticker`. The controls list only the parts a page uses (seasonal only with `data-seasonal="on"` in a month that has a set). Turning a part off puts it back to Normal at once; turning backgrounds off also removes the page transparency and the reading panel. Switching to Normal closes the controls and leaves nothing behind.
+The parts are `backgrounds`, `seasonal`, `titles`, `taglines`, `pictures`, `ticker` and `scenes` (shown as Skits; see Skits). The controls list only the parts a page uses (seasonal only with `data-seasonal="on"` in a month that has a set). Turning a part off puts it back to Normal at once; turning backgrounds off also removes the page transparency and the reading panel. Switching to Normal closes the controls and leaves nothing behind.
 
 Cap the levels on the script tag:
 
@@ -330,7 +331,7 @@ A `source:name` entry wins once that source is registered, even if it is registe
 
 A catalog is a JSON file listing pictures (format `weirdmode-catalog`, version 1). The Hex Machine publishes one at `https://jwildfire.github.io/hexmachine/catalog-v1.json`: Orange the cat as characters, hexes, headers, footers and scenes. `data-catalog="orange"` is short for that address.
 
-This project's home page (`index.html`) uses it: in Weird, a Hex Machine header, corner picture, character, scene and footer; in Normal, none of them, and no request.
+This project's home page (`index.html`) uses it: in Weird, a Hex Machine corner picture beside the title, character, scene and footer; in Normal, none of them, and no request.
 
 ```html
 <script src="weirdmode.js" data-catalog="orange"></script>
@@ -430,7 +431,16 @@ Titles, taglines and pictures all change on the same tick, every 12 seconds by d
 </ul>
 ```
 
-In Normal the list stays where it is, untouched. In Weird it moves into a rounded strip fixed to the bottom of the window and scrolls left in a seamless loop. The second copy that makes the loop is `aria-hidden` and cannot be focused. It pauses on hover and while anything in it has keyboard focus. The strip leaves room for the floating switch, and on screens narrower than 640 px it sits above it. The page gets the same room at its foot, so its last lines can scroll clear (a spacer after the content, or extra bottom padding on `body` when it is a grid or a flex row). The strip is dark on a dark page. Under reduced motion it is a still row that scrolls sideways by hand. In Normal the list goes back to its place.
+In Normal the list stays where it is, untouched. In Weird it moves into a full-width strip fixed flush to the bottom of the window (44 px tall, 34 px under 640 px wide, plus the device's bottom safe area) and scrolls left in a seamless loop. The second copy that makes the loop is `aria-hidden` and cannot be focused. It pauses on hover and while anything in it has keyboard focus. A switch at a bottom position docks inside the strip at its end (the left end for bottom-left) as one bar with one top border; the text scrolls in the width that is left. The strip grows if the switch needs more height, and on a window too narrow to leave about 45% of its width for the text, the switch takes a row of the bar above the text. With a top switch, no ticker, the ticker part off, or in Normal, the switch floats as before. The page gets the same room at its foot, so its last lines can scroll clear (a spacer after the content, or extra bottom padding on `body` when it is a grid or a flex row). The strip is dark on a dark page, and the bottom of the sidebar and pickers stays above it. Under reduced motion it is a still row that scrolls sideways by hand. In Normal the list goes back to its place.
+
+### Skits
+
+Short scenes that play now and then over the page in Weird, on the top edge of the ticker strip (the bottom of the window when there is no ticker): a cat chasing yarn along the floor, a parade of five small characters behind a flag, a saucer beaming a chip up out of the strip, and a small fisher with a float on the strip's edge and a jumping fish. Saucer and fishing need a ticker on the page; with none, only the cat and the parade play. Nothing to add to your page: skits are on by default, and Skits has a plain switch in the sidebar (the part is called `scenes`, because "scenes" already names a Hex Machine kind).
+
+- One skit at a time. The first comes 8 to 15 seconds after Weird starts, then one every 25 to 45 seconds, in random order and never the same twice in a row. Each lasts 8 to 14 seconds.
+- Characters stay in the bottom quarter of the window and scale down under 640 px wide. The drawing is inline SVG in one fixed layer above the page and the ticker and below the switch and sidebar. It takes no clicks and no focus, and is hidden from assistive technology.
+- Never in Normal, with the part off, under `prefers-reduced-motion`, while the tab is hidden, or while the `data-pause` selector matches. Turning the part off or leaving Weird removes the layer, its style and every timer at once.
+- `weirdmode.skits.names` lists the names; `weirdmode.skits.play(name, seconds)` plays one now (the seconds are optional, up to 60) and returns `true` if it started, `false` if it may not (see above, or an unknown name). It replaces any skit already playing. `weirdmode.skits.stop()` ends one; `weirdmode.skits.playing` is the name playing or `null`. The document gets `weirdmode:skit` with `detail.name` and `detail.playing`.
 
 ### Content for one mode
 

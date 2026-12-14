@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>weirdmode</title>
-<script src="weirdmode.js?v=0.10.0" id="weirdmode-script" data-seasonal="on" data-catalog="orange"
+<script src="weirdmode.js?v=0.11.0" id="weirdmode-script" data-seasonal="on" data-catalog="orange"
   data-icon-normal="demo/rainbow-hex.png" data-icon-all="demo/icon-orange.png" data-icon-holiday="demo/icon-tree.png"></script>
 <style>
   :root { --bg: #f4f1ea; --card: rgba(255, 253, 246, .96); --ink: #1d1a2f; --soft: #57536b; --line: #d9d3c4; --accent: #3a5bd9; --code: #efeae0; --tile: #ebe6da;
@@ -62,7 +62,8 @@
   html:not([data-weirdmode="weird"]) li.wo .n { filter: grayscale(1); }
   /* Header: the picture, the name under it, then the tagline */
   .head { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; gap: 6px; }
-  .head .pic { width: 96px; height: 108px; display: block; }
+  .head .name { display: flex; flex-wrap: nowrap; align-items: center; justify-content: center; gap: 14px; min-width: 0; }
+  .head .pic { width: 96px; height: 108px; display: block; flex: none; }
   .head h1 { font-size: 40px; margin: 0; }
   .head .tagline { margin: 0; font-weight: 700; font-size: 17px; }
   .head .intro, .head .install { justify-self: stretch; text-align: left; }
@@ -73,6 +74,9 @@
   html[data-weirdmode="weird"] .head h1 { font-size: 46px; }
   @media (max-width: 480px) {
     .head .pic { width: 76px; height: 86px; }
+  }
+  @media (max-width: 420px) {
+    .head .name { flex-wrap: wrap; }
     .head h1 { font-size: 32px; }
     html[data-weirdmode="weird"] .head h1 { font-size: 34px; }
     .head .tagline { font-size: 15px; }
@@ -99,14 +103,12 @@
   .head .pic { object-fit: contain; }
   /* Hex pictures have transparent corners: no cream card behind them, so they sit on a light or a dark page. */
   html[data-weirdmode="weird"] .head img.pic[data-weirdmode-tilt] { background: transparent; border: 0; border-radius: 0; box-shadow: none; }
-  .orange-banner, .orange-char, .orange-scene, .orange-footer { display: block; height: auto; object-fit: contain; min-width: 0; }
-  /* A fixed 4:1 box, so a wider or narrower header letterboxes instead of moving the page. */
-  .orange-banner { grid-column: 1 / -1; width: 100%; aspect-ratio: 4 / 1; max-height: 180px; margin: 0 0 6px; }
+  .orange-char, .orange-scene, .orange-footer { display: block; height: auto; object-fit: contain; min-width: 0; }
   .orange-pics { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 12px; align-items: end; margin: 12px 0; }
   .orange-char { width: 100%; max-width: 160px; max-height: 176px; justify-self: center; }
   .orange-scene { width: 100%; max-width: 420px; max-height: 240px; }
   .orange-footer { width: 100%; max-width: 504px; margin: 0 auto 10px; }
-  .orange-banner:not([data-weirdmode-asset]), .orange-char:not([data-weirdmode-asset]),
+  .orange-char:not([data-weirdmode-asset]),
   .orange-scene:not([data-weirdmode-asset]), .orange-footer:not([data-weirdmode-asset]),
   .orange-pics:not(:has([data-weirdmode-asset])) { display: none; }
 </style>
@@ -114,18 +116,16 @@
 <body>
 <main>
   <header class="card head">
-    <!-- A header banner from the Hex Machine's catalog, in Weird only. -->
-    <img class="orange-banner" id="orange-banner" alt="" hidden
-      src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
-      data-weirdmode-images="source:catalog:header" data-weirdmode-only="weird">
     <!-- In Weird the picture shows Orange's hexes from the Hex Machine's catalog (characters go in their own slot below,
          so the same cat never shows twice and a pinned hex stays put).
          Until the catalog is read, or if it cannot be, it steps through the cat faces in demo/.
          If a page ever registers a picture source named "orange" or "ohm"
          (weirdmode.images.source(name, fn)), that source is used when the catalog is not. -->
-    <img class="pic" src="demo/rainbow-hex.png" width="96" height="108" alt="" data-weirdmode-tilt
-      data-weirdmode-images="source:catalog:hex, source:orange:hex, source:ohm, demo/cat-happy.svg, demo/cat-wink.svg, demo/cat-surprised.svg, demo/cat-sleepy.svg, demo/cat-love.svg, demo/cat-grumpy.svg, demo/cat-silly.svg">
+    <div class="name">
+      <img class="pic" src="demo/rainbow-hex.png" width="96" height="108" alt="" data-weirdmode-tilt
+        data-weirdmode-images="source:catalog:hex, source:orange:hex, source:ohm, demo/cat-happy.svg, demo/cat-wink.svg, demo/cat-surprised.svg, demo/cat-sleepy.svg, demo/cat-love.svg, demo/cat-grumpy.svg, demo/cat-silly.svg">
     <h1 data-weirdmode-title=""><span data-weirdmode-title-accent>weird</span>mode</h1>
+    </div>
     <p class="tagline" data-weirdmode-taglines="Your website has been far too serious. We can help. | Now with one hundred percent more wobble. | The buttons still work. They just look happier. | Business in the front, party in the background. | Every page deserves a dance break. | Approved by nobody, enjoyed by everybody.">A Normal | Weird switch for your web pages.</p>
     <p class="soft intro">One script line gives any page a Normal | Weird switch. Weird adds moving backgrounds and playful titles, taglines and pictures. Normal puts everything back exactly as it was.</p>
     <div class="bigrow">
@@ -154,8 +154,9 @@
       <li><b>Titles</b> A heading drawn in one of nineteen styles, changing every few seconds, like the name above. <code>&lt;h1 data-weirdmode-title&gt;</code>, with <code>data-weirdmode-title-accent</code> for a second color.</li>
       <li><b>Taglines</b> A line that rotates through your own phrases, like the one under the name. <code>data-weirdmode-taglines="One | Two | Three"</code></li>
       <li><b>Pictures</b> An image that steps through a list, like the cat. Click it for the next one. <code>data-weirdmode-images="a.png, b.png"</code></li>
-      <li><b>Ticker</b> A list that becomes a scrolling strip at the foot of the window, like the facts at the bottom of this page. <code>data-weirdmode-ticker</code></li>
-      <li><b>Pictures from a catalog</b> Orange the cat from the Hex Machine: header banners, hexes, characters, scenes and footers, like the ones on this page. <code>data-catalog="orange"</code></li>
+      <li><b>Ticker</b> A list that becomes a scrolling strip at the foot of the window, like the facts at the bottom of this page. With a Normal | Weird switch on the page, the switch docks in the strip's end as one bar. <code>data-weirdmode-ticker</code></li>
+      <li><b>Skits</b> Short scenes now and then over the page: a cat chasing yarn, a parade, a saucer and a fisher on the ticker strip. They never take clicks and stop for reduced motion. Play one: <span class="row" id="skit-row"></span></li>
+      <li><b>Pictures from a catalog</b> Orange the cat from the Hex Machine: hexes, characters, scenes and footers, like the ones on this page. <code>data-catalog="orange"</code></li>
       <li><b>Content for one mode</b> Show something only in Weird, or only in Normal. <code>data-weirdmode-only="weird"</code></li>
       <li><b>Reading panel</b> Keeps your text easy to read over a busy background. <code>data-panel="main"</code></li>
       <li><b>Follows light and dark</b> Its switch and panels match your page's light or dark look by themselves. Nothing to set.</li>
@@ -172,7 +173,7 @@
         <div class="row"><button type="button" data-weirdmode-set="weird">Turn on Weird</button></div>
       </li>
       <li>
-        <p><b>The sidebar.</b> Settings opens a panel with a switch for each part this page uses: backgrounds, titles, taglines, pictures and the ticker, and one for each kind of Hex Machine picture. Turn off what you don't want and keep the rest.</p>
+        <p><b>The sidebar.</b> Settings opens a panel with a switch for each part this page uses: backgrounds, titles, taglines, pictures, the ticker and skits, and one for each kind of Hex Machine picture. Turn off what you don't want and keep the rest.</p>
         <div class="row"><button type="button" data-weirdmode-controls="sidebar">Open the sidebar</button></div>
       </li>
       <li>
@@ -196,7 +197,7 @@
 
   <section class="card" aria-labelledby="hexmachine">
     <h2 id="hexmachine">Pictures from the Hex Machine</h2>
-    <p>In Weird, this page shows Orange the cat from the <a href="https://jwildfire.github.io/hexmachine/">Hex Machine</a>'s public catalog: a header banner at the top, hexes in the corner picture, a character and a scene here, and a footer at the bottom. Settings has a switch for each kind, and the full view lets you pick the exact one. In Normal none of it shows, and nothing is fetched.</p>
+    <p>In Weird, this page shows Orange the cat from the <a href="https://jwildfire.github.io/hexmachine/">Hex Machine</a>'s public catalog: the cat's hexes beside the name at the top, a character and a scene here, and a footer at the bottom. Settings has a switch for each kind, and the full view lets you pick the exact one. In Normal none of it shows, and nothing is fetched.</p>
     <div class="orange-pics" data-weirdmode-only="weird" hidden>
       <img class="orange-char" id="orange-char" alt=""
         src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
@@ -246,6 +247,16 @@
   // A browser that kept an older copy of weirdmode.js has no standard controls: say so.
   var wm = window.weirdmode;
   if (!wm || !wm.controls) document.getElementById("reload").hidden = false;
+  // Skit buttons: play each one now (a skit that needs the ticker or Weird says so).
+  var sk = document.getElementById("skit-row");
+  if (wm && wm.skits) wm.skits.names.forEach(function (n) {
+    var b = document.createElement("button");
+    b.type = "button"; b.textContent = n;
+    b.addEventListener("click", function () {
+      if (!wm.skits.play(n, 10)) b.title = "Turn Weird on, keep Skits on and motion allowed to play this one.";
+    });
+    sk.appendChild(b);
+  });
 
 })();
 </script>

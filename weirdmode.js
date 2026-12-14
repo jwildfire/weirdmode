@@ -1,4 +1,4 @@
-/*! weirdmode 0.10.0 | https://github.com/jwildfire/weirdmode */
+/*! weirdmode 0.11.0 | https://github.com/jwildfire/weirdmode */
 /* Weird mode for any web page: a Normal | Weird switch, and in Weird a set of animated
  * backgrounds (forty in all, thirty in the cycle, plus seventeen seasonal ones), and page
  * features you opt into by attribute. One file, no dependencies, no build step.
@@ -26,7 +26,7 @@
  * button) with Previous, Next, Shuffle and an on/off switch per part. A part with something to
  * pick has an expand button that pops open its picker (beside the sidebar, or under the row on
  * narrow windows) to choose exactly. Parts: backgrounds, seasonal, titles, taglines, pictures,
- * ticker. Turning a part off puts it back as in Normal while the rest stays Weird.
+ * ticker, scenes (shown as Skits). Turning a part off puts it back as in Normal while the rest stays Weird.
  * API: window.weirdmode.get() set("normal"|"weird") toggle() next() prev() shuffle() show(id)
  *      hold(true|false) preview(canvas, id) current()
  *      thumbnails([{canvas, id}, ...], {fps, maxSize, fit, budget, ondraw, onfail})
@@ -40,6 +40,10 @@
  *      rotate() taglines(el, [lines]) images.source(name, fn) images.next(img) .rotating
  *      controls.open("sidebar") ("full" works as "sidebar") controls.close() controls.level controls.max
  *      parts.get(name) parts.set(name, on) parts.all() parts.used()
+ *      skits.names ("cat", "parade", "saucer", "fishing") skits.play(name[, seconds]) -> true if it started
+ *        (false in Normal, with Skits off, under reduced motion, in a hidden tab, while data-pause
+ *        matches, or for saucer and fishing with no ticker) skits.stop() skits.playing (name or null).
+ *        Skits play by themselves in Weird: first 8-15 s in, then a skit every 25-45 s, one at a time.
  *      pin(part, value|null) pins(): backgrounds an id (shows and holds it), titles a style
  *        number 1-19 (every title), taglines a line's text, pictures a list entry or "source:name".
  *      next, prev, shuffle, show and controls.open turn Weird on when it is off.
@@ -51,13 +55,14 @@
  *      "weirdmode:theme" (detail.dark), "weirdmode:ready" (detail.version),
  *      "weirdmode:parts" (detail.part, .on), "weirdmode:controls" (detail.level),
  *      "weirdmode:pin" (detail.part, .value), "weirdmode:catalog" (detail = catalogState),
- *      "weirdmode:pack" (detail.pack, null for All).
+ *      "weirdmode:pack" (detail.pack, null for All), "weirdmode:skit" (detail.name, .playing).
  * Attribute: <html data-weirdmode="normal|weird">, set in both modes as soon as the script runs.
  * Page features, active in Weird only, put back exactly in Normal:
  *   [data-weirdmode-title="" | "1".."19"]  a title style (empty rotates); child [data-weirdmode-title-accent]
  *   [data-weirdmode-taglines="a | b | c"]  rotating text
  *   img[data-weirdmode-images="a.png, source:name"]  rotating pictures; [data-weirdmode-tilt] frames it
- *   [data-weirdmode-ticker]                 a scrolling strip at the bottom of the window
+ *   [data-weirdmode-ticker]                 a full-width scrolling strip flush with the bottom of the window;
+ *                                           a bottom switch docks inside it at the end, as one bar
  *   [data-weirdmode-only="weird|normal"]    shown in that mode only
  * Page buttons: [data-weirdmode-set="normal|weird"] [data-weirdmode-toggle] (both get aria-pressed)
  *               [data-weirdmode-next] [data-weirdmode-prev] [data-weirdmode-shuffle]; checkbox [data-weirdmode-hold];
@@ -1811,7 +1816,7 @@
   // ---------------------------------------------------------------------------------------
   // Options, from the script tag that loaded this file
   // ---------------------------------------------------------------------------------------
-  var VERSION = "0.10.0";
+  var VERSION = "0.11.0";
   var root = doc.documentElement;
   var me = doc.currentScript;
   if (!me) {
@@ -1870,7 +1875,7 @@
 
   // Parts of Weird a reader turned off, and choices pinned in the pickers.
   var PARTS_KEY = "weirdmode.parts", PINS_KEY = "weirdmode.pins";
-  var PART_NAMES = ["backgrounds", "seasonal", "titles", "taglines", "pictures", "ticker"];
+  var PART_NAMES = ["backgrounds", "seasonal", "titles", "taglines", "pictures", "ticker", "scenes"];
   var OFF = {}, PINS = {};
   (function () {
     var off = null, p = null;
@@ -2008,9 +2013,11 @@
   })();
 
   var TICKER_CSS = [
-    "#weirdmode-ticker{all:initial;position:fixed;z-index:2147483645;left:12px;right:12px;bottom:18px;height:44px;box-sizing:border-box;",
-    " display:flex;align-items:center;overflow:hidden;border:3px solid #1d1a2f;border-radius:999px;background:#fffdf6;color:#1d1a2f;",
-    " box-shadow:3px 3px 0 #1d1a2f;font:800 14px/1.2 Nunito,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}",
+    "#weirdmode-ticker{all:initial;position:fixed;z-index:2147483645;left:0;right:0;bottom:0;height:calc(var(--wm-h,44px) + env(safe-area-inset-bottom,0px));box-sizing:border-box;",
+    " padding-bottom:env(safe-area-inset-bottom,0px);display:flex;align-items:center;overflow:hidden;border-top:3px solid #1d1a2f;background:#fffdf6;color:#1d1a2f;",
+    " font:800 14px/1.2 Nunito,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}",
+    "@media (max-width:639px){#weirdmode-ticker{height:calc(var(--wm-h,34px) + env(safe-area-inset-bottom,0px));font-size:12px}}",
+    "#weirdmode-ticker .wm-view{flex:1 1 auto;min-width:0;align-self:stretch;display:flex;align-items:center;overflow:hidden}",
     "#weirdmode-ticker .wm-track{display:flex;flex-wrap:nowrap;width:max-content;animation:weirdmode-tick 40s linear infinite}",
     "#weirdmode-ticker .wm-track>*{display:flex!important;flex-wrap:nowrap!important;align-items:center;margin:0!important;padding:0 0 0 18px!important;",
     " list-style:none!important;white-space:nowrap;gap:0;border:0;background:none;position:static!important;width:auto!important;max-width:none!important}",
@@ -2018,8 +2025,8 @@
     "#weirdmode-ticker a{color:inherit;text-decoration:underline}",
     "#weirdmode-ticker a:focus-visible{outline:2px solid #3f7dff;outline-offset:2px}",
     "#weirdmode-ticker:hover .wm-track,#weirdmode-ticker:focus-within .wm-track{animation-play-state:paused}",
-    "#weirdmode-ticker.wm-dark{background:#1d1a2f;color:#fffdf6;border-color:#fffdf6;box-shadow:3px 3px 0 #fffdf6}",
-    "#weirdmode-ticker.wm-still{overflow-x:auto;overflow-y:hidden}",
+    "#weirdmode-ticker.wm-dark{background:#1d1a2f;color:#fffdf6;border-top-color:#fffdf6}",
+    "#weirdmode-ticker.wm-still .wm-view{overflow-x:auto;overflow-y:hidden}",
     "#weirdmode-ticker.wm-still .wm-track{animation:none}",
     "@keyframes weirdmode-tick{to{transform:translateX(-50%)}}",
     "@media (prefers-reduced-motion: reduce){#weirdmode-ticker .wm-track{animation:none}}"
@@ -2546,7 +2553,10 @@
       track.appendChild(copy);
     }
     strip.appendChild(style);
-    strip.appendChild(track);
+    var view = doc.createElement("div");
+    view.className = "wm-view";
+    view.appendChild(track);
+    strip.appendChild(view);
     root.appendChild(strip);
     // About 50 pixels a second, whatever the length of the lines.
     if (!still) track.style.animationDuration = Math.max(12, Math.round(track.scrollWidth / 2 / 50)) + "s";
@@ -2562,25 +2572,41 @@
     if (t.kids) { t.el.textContent = ""; t.kids.forEach(function (n) { t.el.appendChild(n); }); }
     if (t.mark.parentNode) { t.mark.parentNode.insertBefore(t.el, t.mark); t.mark.parentNode.removeChild(t.mark); }
     if (t.strip.parentNode) t.strip.parentNode.removeChild(t.strip);
+    footSync();
+    if (skit && skit.needsTick) endSkit();
   }
-  // Leave room for the floating switch: beside it on wide screens, above it on narrow ones.
+  // The strip is flush with the bottom of the window, full width. The floating switch (when it is
+  // at the bottom) and the sidebar are lifted above it; both go back when the strip goes.
   // The page gets the same room at its foot, so its last lines can scroll clear of the strip.
   // Usually that is a spacer after the body's content (body::after). When body is a grid or a
   // flex row, a spacer would land beside the content, not under it, so body gets the room as
   // extra bottom padding instead, added to its own. (Padding alone fails the other way: on a
   // body of fixed height whose content overflows it, padding sits under the box, not under
   // the content.) The rule lives in the strip's own style element, so it goes with the strip.
+  // With the strip and a bottom switch both on the page, the switch docks inside the strip (one
+  // bar): it stays the real switch, fixed over the strip's end, its own outline and shadow
+  // dropped; the strip keeps that room clear of the scrolling text. A narrow window that cannot
+  // spare 45% of its width for the text puts the switch on a row of the bar above the text.
+  function dockSync() {
+    var st = tick && tick.strip, on = !!(st && sw && POSITION.indexOf("bottom") === 0), hs = sw && sw.host.style;
+    if (st) { st.style.removeProperty("--wm-h"); st.style.paddingTop = st.style.paddingLeft = st.style.paddingRight = ""; }
+    if (sw) setClass(sw.box, "wm-dock", on);
+    if (!sw) return;
+    if (!on) { hs.setProperty("bottom", POSITION.indexOf("bottom") === 0 ? "max(12px,env(safe-area-inset-bottom,0px))" : "", "important"); return; }
+    var W = win.innerWidth, text = W < 640 ? 34 : 44, r = sw.box.getBoundingClientRect(), hh = Math.ceil(r.height) || 40, ww = Math.ceil(r.width) || 250;
+    var row = W < 640 && W - ww - 36 < W * 0.45, bar = row ? text + hh + 8 : Math.max(text, hh + 9);
+    st.style.setProperty("--wm-h", bar + "px");
+    if (row) st.style.paddingTop = hh + 8 + "px"; else st.style[POSITION === "bottom-left" ? "paddingLeft" : "paddingRight"] = ww + 24 + "px";
+    hs.setProperty("bottom", "calc(env(safe-area-inset-bottom,0px) + " + (row ? text + 1 : Math.round((bar - 3 - hh) / 2)) + "px)", "important");
+  }
+  function footSync() {
+    dockSync();
+    if (ctl) ctl.host.style.setProperty("--wm-foot", (tick ? tick.strip.offsetHeight : 0) + "px");
+  }
   function fitTicker() {
     if (!tick) return;
-    var s = tick.strip.style, left = 12, right = 12, bottom = 18;
-    var r = sw && sw.host.getBoundingClientRect();
-    if (r && r.width && POSITION.indexOf("bottom") === 0) {
-      if (win.innerWidth < 640) bottom = Math.max(18, Math.round(win.innerHeight - r.top) + 10);
-      else if (POSITION === "bottom-right") right = Math.round(win.innerWidth - r.left) + 10;
-      else left = Math.round(r.right) + 10;
-    }
-    s.left = left + "px"; s.right = right + "px"; s.bottom = bottom + "px";
-    var room = bottom + 54, rule = "html[data-weirdmode=weird]>body::after{content:'';display:block;height:" + room + "px}";
+    dockSync();
+    var room = tick.strip.offsetHeight + 10, rule = "html[data-weirdmode=weird]>body::after{content:'';display:block;height:" + room + "px}";
     var sheet = tick.style.sheet, bs = doc.body && win.getComputedStyle(doc.body);
     if (bs && (/grid/.test(bs.display) || (/flex/.test(bs.display) && !/column/.test(bs.flexDirection)))) {
       if (sheet) sheet.disabled = true;
@@ -2589,7 +2615,201 @@
       rule = "html[data-weirdmode=weird]>body{padding-bottom:" + Math.round(own + room) + "px!important}";
     }
     tick.style.textContent = TICKER_CSS + "\n" + rule;
+    footSync();
   }
+
+  // Skits: short scenes that play over the page, on the top edge of the ticker strip (the
+  // bottom of the window when there is no ticker). One at a time, with a quiet gap between.
+  // The layer is one fixed element with inline SVG built here, never clickable or focusable. It
+  // exists only while a skit plays: when one ends, in Normal, with the part off, under reduced
+  // motion, or in a hidden tab, it is gone with its style and its timers.
+  var SKIT_NAMES = ["cat", "parade", "saucer", "fishing"];
+  var SKIT_NEEDS = { saucer: 1, fishing: 1 }; // these two need the ticker
+  var SKIT_H = { cat: 90, parade: 132, saucer: 175, fishing: 155 }; // tallest point above the floor, in drawing units
+  var SKIT_NS = "http://www.w3.org/2000/svg", INK = "#1d1a2f";
+  var SKIT_CSS = [
+    "#weirdmode-skits{all:initial;position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483646;pointer-events:none;display:block}",
+    "#weirdmode-skits svg{position:absolute;left:0;bottom:0;overflow:visible}",
+    "#weirdmode-skits *{pointer-events:none}",
+    ".wmk-go{animation:wmk-go linear both}",
+    ".wmk-lf,.wmk-lb{transform-box:fill-box;transform-origin:50% 8%;animation:wmk-leg .3s ease-in-out infinite alternate}",
+    ".wmk-lb{animation-direction:alternate-reverse}",
+    "@keyframes wmk-leg{from{transform:rotate(-24deg)}to{transform:rotate(24deg)}}",
+    ".wmk-bob{animation:wmk-bob .3s ease-in-out infinite alternate}.wmk-b2{animation-delay:.15s}",
+    "@keyframes wmk-bob{to{transform:translateY(-5px)}}",
+    ".wmk-spin{transform-box:fill-box;transform-origin:center;animation:wmk-spin .7s linear infinite}",
+    "@keyframes wmk-spin{to{transform:rotate(360deg)}}",
+    ".wmk-wave{transform-box:fill-box;transform-origin:0 50%;animation:wmk-wave .5s ease-in-out infinite alternate}",
+    "@keyframes wmk-wave{from{transform:skewY(-8deg)}to{transform:skewY(6deg)}}",
+    ".wmk-hit{transform-box:fill-box;transform-origin:0 0;animation:wmk-hit .3s ease-in-out infinite alternate}",
+    "@keyframes wmk-hit{from{transform:rotate(-18deg)}to{transform:rotate(12deg)}}",
+    ".wmk-hover{animation:wmk-hover 1.6s ease-in-out infinite alternate}",
+    "@keyframes wmk-hover{from{transform:translateY(-6px)}to{transform:translateY(6px)}}",
+    ".wmk-beam{animation:wmk-beam .9s ease-in-out infinite alternate}",
+    "@keyframes wmk-beam{from{opacity:.55}to{opacity:.9}}",
+    ".wmk-rise{transform-box:fill-box;transform-origin:center;animation:wmk-rise 3s ease-in infinite}",
+    "@keyframes wmk-rise{0%{transform:translateY(0);opacity:1}65%{transform:translateY(-70px);opacity:1}100%{transform:translateY(-100px) scale(.3);opacity:0}}",
+    ".wmk-drop{animation:wmk-drop linear both}",
+    "@keyframes wmk-drop{0%{transform:translateY(-160px);opacity:0}12%{transform:none;opacity:1}88%{transform:none;opacity:1}100%{transform:translateY(-160px);opacity:0}}",
+    ".wmk-float{animation:wmk-float 1.1s ease-in-out infinite alternate}",
+    "@keyframes wmk-float{from{transform:translateY(-2px)}to{transform:translateY(3px)}}",
+    ".wmk-ripple{transform-box:fill-box;transform-origin:center;animation:wmk-ripple 1.6s ease-out infinite}",
+    "@keyframes wmk-ripple{from{transform:scale(.6);opacity:1}to{transform:scale(1.3);opacity:.2}}",
+    ".wmk-jump{transform-box:fill-box;transform-origin:center;animation:wmk-jump 3s ease-in-out 1s infinite both}",
+    "@keyframes wmk-jump{0%{transform:translate(-45px,40px) rotate(-60deg)}50%{transform:translate(0,-42px) rotate(0)}100%{transform:translate(45px,40px) rotate(60deg)}}"
+  ].join("\n");
+
+  // Small builders for the drawings: every shape is made with createElementNS from literals here.
+  function se(tag, a, kids) {
+    var e = doc.createElementNS(SKIT_NS, tag), k;
+    for (k in a) if (own(a, k) && a[k] != null) e.setAttribute(k, a[k]);
+    for (k = 0; kids && k < kids.length; k++) e.appendChild(kids[k]);
+    return e;
+  }
+  function sh(tag, a, f, w) { a.fill = f; if (w !== 0) { a.stroke = INK; a["stroke-width"] = w || 3; } return se(tag, a); }
+  function gr(a, kids) { return se("g", a, kids); }
+  function ci(x, y, r, f, w, c) { return sh("circle", { cx: x, cy: y, r: r, "class": c }, f, w); }
+  function el(x, y, rx, ry, f, w) { return sh("ellipse", { cx: x, cy: y, rx: rx, ry: ry }, f, w); }
+  function rc(x, y, w, h, r, f, c) { return sh("rect", { x: x, y: y, width: w, height: h, rx: r, "class": c }, f); }
+  function pa(d, f, w, c) { return sh("path", { d: d, "stroke-linejoin": "round", "class": c }, f, w); }
+  function ln(d, w, c, k) { return se("path", { d: d, fill: "none", stroke: c, "stroke-width": w, "stroke-linecap": "round", "class": k }); }
+  function eye(x, y, r) { return gr({}, [ci(x, y, r, "#fff", 2), ci(x + r / 3, y, r / 2, INK, 0)]); }
+  function leg(x, y, w, h, f, c) { return rc(x, y, w, h, w / 2, f, c); }
+
+  // Each drawing stands on y=0 (the floor), in units that the layer scales; u is the width in units.
+  function skCat(u) {
+    return { from: -190, to: u + 30, g: gr({ transform: "translate(0 -84)" }, [
+      gr({ "class": "wmk-bob" }, [
+        leg(30, 58, 10, 26, "#d97706", "wmk-lb"), leg(77, 58, 10, 26, "#d97706", "wmk-lf"),
+        ln("M26 50C10 46 3 30 10 13", 13, INK), ln("M26 50C10 46 3 30 10 13", 7, "#f59e0b"),
+        el(58, 52, 36, 19, "#f59e0b"), el(60, 61, 22, 6, "#ffe9b8", 0), ln("M44 35q4 8 0 14M56 33q4 8 0 15M68 34q4 8 0 14", 3.5, "#c2410c"),
+        leg(38, 58, 11, 26, "#f59e0b", "wmk-lf"), leg(85, 58, 11, 26, "#f59e0b", "wmk-lb"),
+        pa("M81 24L83 4L97 17Z", "#f59e0b"), pa("M101 17L113 5L115 27Z", "#f59e0b"), pa("M85 19L86 10L92 16ZM104 16L110 10L111 21Z", "#ff6aa8", 0),
+        ci(98, 34, 19, "#f59e0b"), el(96, 31, 3.4, 4.4, INK, 0), el(107, 31, 3.4, 4.4, INK, 0), ci(97.2, 29.4, 1.3, "#fff", 0), ci(108.2, 29.4, 1.3, "#fff", 0),
+        pa("M100 38L106 38L103 41.5Z", "#e11d74", 0), ln("M103 41.5q-2 4-5 2M103 41.5q2 4 5 2", 2, INK), ln("M110 38L124 35M110 41L124 43", 1.6, INK)]),
+      ln("M138 80Q122 92 104 85", 3, "#e11d74"),
+      gr({ "class": "wmk-spin" }, [ci(152, 68, 16, "#ff6aa8"), ln("M140 61Q152 72 164 62M139 71Q152 82 165 71M146 54Q158 66 157 83", 2, "#7a2c52")])]) };
+  }
+  function skParade() {
+    var P = function (x, n, kids) { return gr({ transform: "translate(" + x + " 0)" }, [gr({ "class": "wmk-bob" + (n ? " wmk-b2" : "") }, kids)]); };
+    return { from: -560, to: null, g: gr({}, [
+      P(0, 0, [leg(-10, -14, 8, 14, "#d97706", "wmk-lf"), leg(3, -14, 8, 14, "#d97706", "wmk-lb"),
+        pa("M0 -62C22 -42 24 -12 0 -12C-24 -12-22 -42 0 -62Z", "#ffc23a"), ci(-6, -32, 2.8, INK, 0), ci(7, -32, 2.8, INK, 0),
+        ci(-12, -24, 3, "#ff6aa8", 0), ci(13, -24, 3, "#ff6aa8", 0), pa("M14 -30L34 -40L34 -22Z", "#ff7a59", 2.5)]),
+      P(95, 1, [leg(-13, -16, 9, 16, "#e11d74", "wmk-lb"), leg(4, -16, 9, 16, "#e11d74", "wmk-lf"), ln("M0 -60L-4 -78", 3, INK),
+        ci(-4, -81, 5, "#ffc23a", 2.5), ci(0, -38, 26, "#ff6aa8"), eye(-11, -42, 5), eye(1, -49, 5), eye(12, -42, 5), ln("M-8 -28q8 7 16 0", 2.5, INK)]),
+      P(195, 0, [ln("M-10 -16L-10 0", 5, INK, "wmk-lf"), ln("M10 -16L10 0", 5, INK, "wmk-lb"), rc(-26, -66, 52, 52, 9, "#7bd88f"),
+        ci(0, -46, 13, "#fff", 2.5), ci(4, -45, 6, INK, 0), ln("M-8 -25L8 -25", 3, INK), ln("M-26 -40L-36 -32M26 -40L36 -48", 4, INK)]),
+      P(295, 1, [leg(-14, -18, 9, 18, "#4d2c7e", "wmk-lb"), leg(4, -18, 9, 18, "#4d2c7e", "wmk-lf"), rc(-22, -74, 44, 60, 22, "#8ea6ff"),
+        eye(-8, -56, 5.5), eye(8, -56, 5.5), ln("M-6 -46q6 5 12 0", 2, INK), rc(-14, -100, 28, 24, 3, "#e11d74"), rc(-21, -80, 42, 7, 3.5, INK),
+        ci(0, -105, 6, "#ffc23a", 2.5), rc(-19, -38, 38, 20, 0, "#ff5f6d"), el(0, -38, 19, 5, "#fff6e0"),
+        gr({ "class": "wmk-hit" }, [ln("M-12 -58L-4 -42", 3.5, INK), ci(-4, -42, 3.5, "#ffc23a", 2)])]),
+      P(400, 0, [leg(-14, -18, 9, 18, "#1d6fd0", "wmk-lf"), leg(2, -18, 9, 18, "#1d6fd0", "wmk-lb"), ln("M24 -28L24 -128", 4, INK),
+        pa("M24 -128L62 -117L24 -104Z", "#ffc23a", 3, "wmk-wave"), el(0, -34, 23, 19, "#3fa9ff"),
+        ln("M2 -50C2 -66 4 -76 8 -84", 14, INK), ln("M2 -50C2 -66 4 -76 8 -84", 8, "#3fa9ff"), ci(10, -90, 14, "#3fa9ff"),
+        eye(8, -93, 5), eye(19, -91, 4), ln("M10 -83q5 4 10 0", 2, INK), ln("M14 -34L24 -36", 5, INK)])]) };
+  }
+  function skSaucer(u, dur) {
+    var star = function (x, y) { return pa("M" + x + " " + (y - 8) + "L" + (x + 2.7) + " " + (y - 2.7) + "L" + (x + 8) + " " + y + "L" + (x + 2.7) + " " + (y + 2.7) + "L" + x + " " + (y + 8) + "L" + (x - 2.7) + " " + (y + 2.7) + "L" + (x - 8) + " " + y + "L" + (x - 2.7) + " " + (y - 2.7) + "Z", "#fff", 2); };
+    var lamp = function (x, y) { return ci(x, y, 6, "#ffc23a", 2); };
+    var chip = se("text", { x: 0, y: -12, "text-anchor": "middle", fill: "#fff6e0", "font-size": 18, "font-weight": 600, "font-family": "system-ui,sans-serif" });
+    chip.textContent = "confetti";
+    return { g: gr({ transform: "translate(" + Math.round(u * (0.3 + Math.random() * 0.4)) + " 0)" }, [gr({ "class": "wmk-drop", style: "animation-duration:" + dur + "s" }, [
+      pa("M-34 -108L34 -108L92 0L-92 0Z", "rgba(255,243,160,.72)", 3, "wmk-beam"),
+      gr({ "class": "wmk-rise" }, [rc(-52, -34, 104, 34, 6, INK), chip, star(-62, -44), star(64, -26)]),
+      gr({ transform: "translate(0 -118)" }, [gr({ "class": "wmk-hover" }, [
+        pa("M-42 -8A42 38 0 0 1 42 -8Z", "#c9f1ff", 0), ln("M-9 -38L-14 -52M9 -38L14 -52", 2.5, INK), ci(-14, -53, 3.5, "#ffc23a", 0), ci(14, -53, 3.5, "#ffc23a", 0),
+        ci(0, -22, 16, "#7bd88f", 2.5), eye(-6, -25, 4), eye(6, -25, 4), ln("M-5 -15q5 3 10 0", 2, INK),
+        ln("M-42 -8A42 38 0 0 1 42 -8", 3.5, INK), ln("M-28 -24A30 30 0 0 1 -10 -40", 4, "#fff"),
+        el(0, 18, 38, 10, "#565b7e"), el(0, 0, 104, 24, "#b8b2ca", 3.5), lamp(-72, 2), lamp(-36, 5), lamp(0, 5), lamp(36, 5), lamp(72, 2)])])])]) };
+  }
+  function skFishing(u, dur) {
+    var x = Math.round(u * (0.3 + Math.random() * 0.25)), fx = x + 178;
+    return { g: gr({}, [
+      gr({ transform: "translate(" + x + " -45)" }, [
+        rc(-16, -6, 11, 42, 5.5, "#3fa9ff"), el(-9, 38, 10, 7, "#ff5f6d"), rc(2, -6, 11, 42, 5.5, "#3fa9ff"), el(9, 38, 10, 7, "#ff5f6d"),
+        el(-2, -36, 34, 37, "#3fa9ff"), el(4, -22, 20, 16, "#c9f1ff", 0), eye(4, -50, 6), eye(20, -50, 6), ln("M6 -36q7 6 14 0", 2.5, INK),
+        pa("M-30 -66Q-2 -96 26 -66Z", "#ffc23a"), el(-2, -66, 38, 7, "#ffc23a"), ln("M-26 -74L22 -74", 4, "#ff5f6d"),
+        ln("M14 -24L38 -30", 11, INK), ln("M14 -24L38 -30", 6, "#3fa9ff"), ln("M24 -16L150 -104", 8, INK), ln("M24 -16L150 -104", 4, "#b7793a"), ci(38, -30, 6, "#3fa9ff", 2.5)]),
+      ln("M" + (x + 150) + " -149Q" + (fx - 2) + " -60 " + fx + " -8", 2, INK),
+      gr({ "class": "wmk-ripple" }, [sh("ellipse", { cx: fx, cy: 0, rx: 24, ry: 4, "stroke-width": 2.5, stroke: "#3fd8ff" }, "none", 0), sh("ellipse", { cx: fx, cy: 0, rx: 40, ry: 6, "stroke-width": 2, stroke: "#3fd8ff" }, "none", 0)]),
+      gr({ "class": "wmk-float" }, [ci(fx, -6, 8, "#fff", 2.5), pa("M" + (fx - 8) + " -6A8 8 0 0 1 " + (fx + 8) + " -6Z", "#ff5f6d", 2.5)]),
+      gr({ transform: "translate(" + (fx + 38) + " 0)" }, [gr({ "class": "wmk-jump" }, [pa("M-12 0L-22 -7L-22 7Z", "#ff7a59", 2), el(0, 0, 13, 7, "#ff7a59", 2.5), ci(6, -2, 1.8, INK, 0)])])]) };
+  }
+  var SKITS = { cat: skCat, parade: skParade, saucer: skSaucer, fishing: skFishing };
+
+  var skit = null, skitTimer = 0; // skit: { name, layer, timer, needsTick }
+  var skitLast = "";
+  function skitAlive() { return featuresOn && !OFF.scenes && !prefersReduced(); }
+  function skitPaused() {
+    var p = false;
+    if (PAUSE) { try { p = !!doc.querySelector(PAUSE); } catch (e) {} }
+    return p;
+  }
+  function skitReady() { return skitAlive() && !doc.hidden && !skitPaused(); }
+  function removeSkit() {
+    if (!skit) return;
+    var s = skit;
+    skit = null;
+    clearTimeout(s.timer);
+    if (s.layer.parentNode) s.layer.parentNode.removeChild(s.layer);
+    fire("weirdmode:skit", { name: s.name, playing: false });
+  }
+  // A skit is over: the layer goes, and the next one is set for later while skits are still on.
+  function endSkit() {
+    removeSkit();
+    if (skitAlive() && !skitTimer) skitSchedule(false);
+  }
+  function stopSkits() { clearTimeout(skitTimer); skitTimer = 0; removeSkit(); }
+  function skitSchedule(first) {
+    clearTimeout(skitTimer);
+    skitTimer = 0;
+    if (skitAlive()) skitTimer = setTimeout(skitStep, (first ? 8 + Math.random() * 7 : 25 + Math.random() * 20) * 1000);
+  }
+  function skitStep() {
+    skitTimer = 0;
+    if (!skitAlive()) return;
+    if (!skitReady()) { skitTimer = setTimeout(skitStep, 5000); return; }
+    var pool = SKIT_NAMES.filter(function (n) { return n !== skitLast && (tick || !SKIT_NEEDS[n]); });
+    if (!pool.length) { skitSchedule(false); return; }
+    playSkit(pool[(Math.random() * pool.length) | 0]);
+  }
+  // Play one now: true if it started. Not in Normal, with the part off, under reduced motion, in a
+  // hidden tab, while data-pause matches, or (saucer, fishing) without a ticker on the page.
+  function playSkit(name, secs) {
+    name = String(name);
+    if (!own(SKITS, name) || !skitReady() || (SKIT_NEEDS[name] && !tick)) return false;
+    clearTimeout(skitTimer);
+    skitTimer = 0;
+    removeSkit();
+    var W = win.innerWidth, H = win.innerHeight, floor = tick ? tick.strip.offsetHeight : 0;
+    var s = Math.max(0.3, Math.min(W < 640 ? 0.7 : 1, (H / 4 - floor) / SKIT_H[name]));
+    var sh2 = Math.ceil(SKIT_H[name] * s) + floor + 14, fy = sh2 - floor;
+    var dur = secs > 0 ? Math.min(60, secs) : 8 + Math.random() * 6;
+    var d = SKITS[name](W / s, dur), css = SKIT_CSS, inner = d.g;
+    if (d.from != null) {
+      var to = d.to == null ? W / s + 40 : d.to;
+      css += "\n@keyframes wmk-go{from{transform:translateX(" + d.from + "px)}to{transform:translateX(" + to + "px)}}";
+      inner = gr({ "class": "wmk-go", style: "animation-duration:" + dur + "s" }, [d.g]);
+    }
+    var svg = se("svg", { width: W, height: sh2, viewBox: "0 0 " + W + " " + sh2, "aria-hidden": "true", focusable: "false" }, [
+      se("defs", {}, [se("clipPath", { id: "wmk-clip" }, [se("rect", { x: -2000, y: -5000, width: W + 4000, height: fy + 5000 + 2 })])]),
+      gr({ "clip-path": "url(#wmk-clip)" }, [gr({ transform: "translate(0 " + fy + ") scale(" + s + ")" }, [inner])])]);
+    var layer = doc.createElement("div"), style = doc.createElement("style");
+    layer.id = "weirdmode-skits";
+    layer.setAttribute("aria-hidden", "true");
+    style.textContent = css;
+    layer.appendChild(style);
+    layer.appendChild(svg);
+    root.appendChild(layer);
+    skitLast = name;
+    skit = { name: name, layer: layer, needsTick: !!SKIT_NEEDS[name], timer: setTimeout(endSkit, dur * 1000 + 300) };
+    fire("weirdmode:skit", { name: name, playing: true });
+    return true;
+  }
+  // A hidden tab or a resized window ends the skit on the spot (its drawing no longer fits).
+  doc.addEventListener("visibilitychange", function () { if (doc.hidden && skit) endSkit(); });
+  win.addEventListener("resize", function () { if (skit) endSkit(); });
 
   // Shown in one mode only: the hidden attribute, plus a rule in Weird so nothing flashes.
   function onlyMode() {
@@ -2638,6 +2858,7 @@
     IMGS.forEach(function (r) { stepImg(r); });
     mountTicker();
     syncTimer();
+    skitSchedule(true);
     catalogMaybeLoad();
   }
   function leaveFeatures() {
@@ -2646,6 +2867,7 @@
     featuresOn = false;
     onlyMode();
     if (!was) return;
+    stopSkits();
     unmountTicker();
     IMGS.forEach(releaseImg);
     TAGS.forEach(restoreTag);
@@ -2657,6 +2879,7 @@
   function onMotionChange() {
     if (!featuresOn) return;
     unmountTicker(); mountTicker();
+    if (prefersReduced()) stopSkits(); else skitSchedule(true);
     syncTimer();
     catRepick();
   }
@@ -3121,6 +3344,7 @@
     ".wm-sw.wm-dark{background:#1d1a2f;color:#fffdf6;border-color:#fffdf6}",
     ".wm-sw.wm-dark button:hover{background:rgba(255,253,246,.14)}",
     ".wm-sw.wm-dark button[aria-pressed=true]{background:#fffdf6;color:#1d1a2f}",
+    ".wm-sw.wm-dock{background:transparent;border-color:transparent;box-shadow:none}",
     "@media (prefers-reduced-motion: no-preference){.wm-sw button{transition:background-color .15s}}"
   ].join("\n");
 
@@ -3172,13 +3396,14 @@
     sws.push(r);
     return r;
   }
-  function buildSwitch() { if (!sw && ready) sw = mkSwitch(null, false); }
+  function buildSwitch() { if (!sw && ready) { sw = mkSwitch(null, false); footSync(); } }
 
   function removeSwitch() {
     if (!sw) return;
     if (sw.host.parentNode) sw.host.parentNode.removeChild(sw.host);
     sws.splice(sws.indexOf(sw), 1);
     sw = null;
+    dockSync();
   }
   // The theme button's picture: the page's own (data-icon-<theme>), else the theme's emoji.
   function themeIcon(n) {
@@ -3235,7 +3460,7 @@
   // choice; a background is "pinned" by showing it and holding it.
   // ---------------------------------------------------------------------------------------
   var PART_LABEL = { backgrounds: "Backgrounds", seasonal: "Seasonal backgrounds", titles: "Titles",
-    taglines: "Taglines", pictures: "Pictures", ticker: "Ticker" };
+    taglines: "Taglines", pictures: "Pictures", ticker: "Ticker", scenes: "Skits" };
   // Seasonal counts as on only where it takes turns: data-seasonal="on" and a set this month.
   function partOn(n) {
     if (isCatPart(n)) return CAT.state === "ready" && CAT.types.indexOf(n.slice(8)) >= 0 && !OFF[n];
@@ -3276,6 +3501,7 @@
       else if (n === "taglines") { scanTags(); TAGS.forEach(function (r) { if (OFF.taglines) restoreTag(r); else showTag(r, 1); }); }
       else if (n === "pictures") { scanImgs(); IMGS.forEach(function (r) { if (OFF.pictures) releaseImg(r); else stepImg(r); }); }
       else if (n === "ticker") { if (OFF.ticker) unmountTicker(); else mountTicker(); }
+      else if (n === "scenes") { if (OFF.scenes) stopSkits(); else skitSchedule(true); }
       syncTimer();
     }
   }
@@ -3348,10 +3574,10 @@
     ".wm-c *{box-sizing:border-box}",
     ".wm-c [hidden]{display:none!important}",
     ".wm-c .wm-side,.wm-c .wm-pick{position:fixed;background:#fffdf6;color:#1d1a2f;border:2px solid #1d1a2f;box-shadow:0 10px 40px rgba(0,0,0,.35);overscroll-behavior:contain}",
-    ".wm-c .wm-side{top:12px;right:12px;bottom:12px;width:320px;max-width:calc(100% - 24px);overflow:auto;border-radius:18px;padding:12px 16px 18px}",
-    ".wm-c .wm-pick{top:12px;bottom:12px;right:344px;width:min(400px,calc(100% - 356px));display:flex;flex-direction:column;border-radius:18px;overflow:hidden}",
+    ".wm-c .wm-side{top:12px;right:12px;bottom:calc(12px + var(--wm-foot,0px));width:320px;max-width:calc(100% - 24px);overflow:auto;border-radius:18px;padding:12px 16px 18px}",
+    ".wm-c .wm-pick{top:12px;bottom:calc(12px + var(--wm-foot,0px));right:344px;width:min(400px,calc(100% - 356px));display:flex;flex-direction:column;border-radius:18px;overflow:hidden}",
     ".wm-c .wm-body{overflow:auto;padding:4px 18px 22px;flex:1 1 auto;min-height:0}",
-    "@media (max-width:599px){.wm-c .wm-side{top:auto;left:0;right:0;bottom:0;width:auto;max-width:none;max-height:72vh;border-radius:18px 18px 0 0;",
+    "@media (max-width:599px){.wm-c .wm-side{top:auto;left:0;right:0;bottom:var(--wm-foot,0px);width:auto;max-width:none;max-height:72vh;border-radius:18px 18px 0 0;",
     " border-bottom:0;padding-bottom:max(18px,env(safe-area-inset-bottom,0px))}",
     " .wm-c .wm-pick{display:none!important}",
     " .wm-c.wm-c.wm-c button{min-height:44px;min-width:44px}}",
@@ -3431,7 +3657,7 @@
   function partTg(n, quiet) { return tg('data-part="' + esc(n) + '"', esc(partLabel(n)), quiet); }
 
   function hasPicker(n) {
-    if (n === "ticker") return false;
+    if (n === "ticker" || n === "scenes") return false;
     if (n === "seasonal") return !PACK && SEASONAL.length > 0;
     return true;
   }
@@ -3546,6 +3772,7 @@
     ctl.box.addEventListener("click", onCtlClick);
     ctl.box.addEventListener("keydown", onCtlKey);
     root.appendChild(host);
+    footSync();
   }
   function onCtlKey(e) {
     if (e.key === "Escape" || e.key === "Esc") { e.preventDefault(); e.stopPropagation(); if (!closePicker(true)) closeControls(); }
@@ -4085,6 +4312,7 @@
       },
       used: partsUsed
     },
+    skits: { names: SKIT_NAMES.slice(), play: playSkit, stop: function () { removeSkit(); } },
     pin: pin,
     pins: pins,
     pack: function (n) { return (arguments.length ? setPack(n) : PACK) || null; },
@@ -4094,6 +4322,7 @@
       return CAT_ASSETS.filter(function (a) { return type == null || a.type === type; }).map(function (a) { return JSON.parse(JSON.stringify(a)); });
     }
   };
+  Object.defineProperty(api.skits, "playing", { get: function () { return skit ? skit.name : null; } });
   Object.defineProperty(api.controls, "level", { get: function () { return ctlLevel; } });
   Object.defineProperty(api.controls, "max", { get: function () { return MAX; } });
   Object.defineProperty(api, "state", { get: function () { return eng ? eng.state : mode === "weird" ? "waiting" : "normal"; } });

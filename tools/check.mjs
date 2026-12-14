@@ -753,9 +753,13 @@ try {
     // Ticker: room for the switch, and it pauses on hover.
     const room = await page.evaluate(() => {
       const t = document.getElementById("weirdmode-ticker").getBoundingClientRect(), s = document.getElementById("weirdmode-switch").getBoundingClientRect();
-      return { overlap: !(t.right <= s.left || t.left >= s.right || t.bottom <= s.top || t.top >= s.bottom), t: [t.left, t.right, t.top, t.bottom].map(Math.round), s: [s.left, s.right, s.top, s.bottom].map(Math.round) };
+      const v = document.querySelector("#weirdmode-ticker .wm-view").getBoundingClientRect();
+      const inside = s.left >= t.left && s.right <= t.right && s.top >= t.top && s.bottom <= t.bottom;
+      return { inside, clear: v.right <= s.left + 0.5 || v.left >= s.right - 0.5, flush: t.left === 0 && t.bottom === innerHeight && t.right === innerWidth, t: [t.left, t.right, t.top, t.bottom].map(Math.round), s: [s.left, s.right, s.top, s.bottom].map(Math.round), h: Math.round(t.height) };
     });
-    report(!room.overlap, "j. ticker never covers the switch at 1000 px", "strip " + room.t + ", switch " + room.s);
+    report(room.flush, "j. ticker is flush: left 0, right at the edge, bottom 0", "strip " + room.t);
+    report(room.inside, "j. docked: the switch box lies inside the strip box", "strip " + room.t + ", switch " + room.s);
+    report(room.clear, "j. docked: the ticker text area does not reach the switch", "strip " + room.t + ", switch " + room.s);
     await page.locator("#weirdmode-ticker").hover();
     await sleep(100);
     const paused = await page.evaluate(() => getComputedStyle(document.querySelector("#weirdmode-ticker .wm-track")).animationPlayState);
@@ -836,10 +840,11 @@ try {
     const st = await featureState(page);
     const room = await page.evaluate(() => {
       const t = document.getElementById("weirdmode-ticker").getBoundingClientRect(), s = document.getElementById("weirdmode-switch").getBoundingClientRect();
-      return { above: t.bottom <= s.top, t: Math.round(t.bottom), s: Math.round(s.top) };
+      const v = document.querySelector("#weirdmode-ticker .wm-view").getBoundingClientRect();
+      return { above: s.top >= t.top && s.bottom <= t.bottom && t.bottom === innerHeight && (v.top >= s.bottom - 0.5 || v.bottom <= s.top + 0.5 || v.right <= s.left + 0.5 || v.left >= s.right - 0.5), t: Math.round(t.bottom), s: Math.round(s.top) };
     });
     report(st.scrollX <= 0, "m. 375 px, features in Weird: no horizontal scroll", st.scrollX + " px extra");
-    report(room.above, "m. 375 px: the ticker sits above the switch", "strip bottom " + room.t + ", switch top " + room.s);
+    report(room.above, "m. 375 px: one bar, the switch inside the strip and clear of the text", "strip bottom " + room.t + ", switch top " + room.s);
     await page.screenshot({ path: join(shots, "m-features-375.png") });
     const demo = await ctx.newPage();
     await demo.goto(DEMO + "?weirdmode=weird", { waitUntil: "load" });
@@ -1219,7 +1224,7 @@ try {
     const on0 = await partsDom(page);
     const used = await page.evaluate(() => weirdmode.parts.used());
     const switches = await page.evaluate(() => [...document.getElementById("weirdmode-controls").shadowRoot.querySelectorAll(".wm-side [data-part]")].map((b) => b.getAttribute("data-part") + ":" + b.getAttribute("role")));
-    report(used.join() === "backgrounds,seasonal,titles,taglines,pictures,ticker" && switches.length === used.length && switches.every((x) => /:switch$/.test(x)),
+    report(used.join() === "backgrounds,seasonal,titles,taglines,pictures,ticker,scenes" && switches.length === used.length && switches.every((x) => /:switch$/.test(x)),
       "t. the sidebar has a role=switch for each part the page uses", switches.join(" "));
     report(!!on0.title && on0.tag !== "The original tagline." && on0.pic !== "../demo/cat-happy.svg" && on0.ticker && on0.canvas && on0.behind && on0.panel, "t. Weird with every part on", JSON.stringify(on0));
     const offCheck = {
@@ -1264,8 +1269,8 @@ try {
       return { sec: e.getAttribute("data-sec"), switchRight: !!sw && sw.getBoundingClientRect().left > e.getBoundingClientRect().left, hasCtl: !!t, label: e.textContent.trim().length > 0 };
     }));
     const plain = await page.evaluate(() => [...document.getElementById("weirdmode-controls").shadowRoot.querySelectorAll(".wm-side [data-part]")].filter((b) => !b.closest(".wm-prow")).map((b) => b.getAttribute("data-part")));
-    report(rows.length >= 4 && rows.every((r) => r.switchRight && r.hasCtl && r.label) && plain.join() === "ticker" && sec0.every((x) => /:false$/.test(x)),
-      "t. every part with something to pick is an expandable row with its switch at the right; Ticker stays a plain switch; all start collapsed", JSON.stringify({ rows: rows.map((r) => r.sec), plain, sec0 }));
+    report(rows.length >= 4 && rows.every((r) => r.switchRight && r.hasCtl && r.label) && plain.join() === "ticker,scenes" && sec0.every((x) => /:false$/.test(x)),
+      "t. every part with something to pick is an expandable row with its switch at the right; Ticker and Skits stay plain switches; all start collapsed", JSON.stringify({ rows: rows.map((r) => r.sec), plain, sec0 }));
     await page.screenshot({ path: join(shots, "t-sidebar-parts-1280.png") });
 
     // One picker at a time, beside the sidebar at 1280.
@@ -1528,7 +1533,8 @@ try {
     await sleep(500);
     const r = await page.evaluate(() => {
       const b = document.getElementById("weirdmode-controls").shadowRoot.querySelector(".wm-side").getBoundingClientRect();
-      return { l: Math.round(b.left), r: Math.round(b.right), b: Math.round(b.bottom), t: Math.round(b.top), vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
+      const tk = document.getElementById("weirdmode-ticker");
+      return { l: Math.round(b.left), r: Math.round(b.right), b: Math.round(b.bottom + (tk ? tk.offsetHeight : 0)), t: Math.round(b.top), vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
     });
     report(r.l === 0 && r.r === r.vw && r.b === r.vh && r.t > 0 && r.sw <= r.cw, "t. 390 px: the sidebar is a bottom sheet, no sideways scroll", JSON.stringify(r));
     await page.screenshot({ path: join(shots, "t-sidebar-390.png") });
@@ -1580,6 +1586,96 @@ try {
     await blog.screenshot({ path: join(shots, "u-blog-sidebar-dark.png") });
     report(errors.length === 0, "u. no console errors", errors.join(" | "));
     await ctx2.close();
+  }
+
+  // v: the joined bar (switch docked in the ticker strip) and skits.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+    const { page, errors } = await featuresPage(ctx, { "data-start": "weird" });
+    await sleep(300);
+    const geo = () => page.evaluate(() => {
+      const sw = document.getElementById("weirdmode-switch").getBoundingClientRect(), tk = document.getElementById("weirdmode-ticker");
+      const t = tk && tk.getBoundingClientRect(), v = tk && tk.querySelector(".wm-view").getBoundingClientRect();
+      return { sw: [sw.left, sw.right, sw.top, sw.bottom].map(Math.round), bottom: Math.round(innerHeight - sw.bottom), right: Math.round(innerWidth - sw.right),
+        has: !!tk, flush: !!t && t.left === 0 && t.bottom === innerHeight && t.right === innerWidth,
+        inside: !!t && sw.left >= t.left && sw.right <= t.right && sw.top >= t.top && sw.bottom <= t.bottom,
+        clear: !!v && (v.right <= sw.left + 0.5 || v.left >= sw.right - 0.5 || v.bottom <= sw.top + 0.5 || v.top >= sw.bottom - 0.5) };
+    });
+    const d = await geo();
+    report(d.has && d.flush && d.inside && d.clear, "v. docked: strip flush at the bottom, switch inside it, text area clear of the switch", JSON.stringify(d));
+    await page.evaluate(() => weirdmode.parts.set("ticker", false));
+    await sleep(150);
+    const f1 = await geo();
+    report(!f1.has && f1.bottom === 12 && f1.right === 12, "v. ticker part off: the switch is back at its floating spot (12 px from the corner)", JSON.stringify(f1));
+    await page.evaluate(() => weirdmode.parts.set("ticker", true));
+    await sleep(150);
+    const d2 = await geo();
+    await page.evaluate(() => weirdmode.set("normal"));
+    await sleep(150);
+    const f2 = await geo();
+    report(d2.inside && !f2.has && f2.bottom === 12 && f2.right === 12, "v. Normal: the strip is gone and the switch floats at its spot", JSON.stringify([d2.inside, f2]));
+    await page.evaluate(() => weirdmode.set("weird"));
+    await sleep(200);
+
+    // The part has a plain switch row that toggles.
+    await page.evaluate(() => weirdmode.controls.open("sidebar"));
+    await sleep(250);
+    const row = () => page.evaluate(() => { const b = document.getElementById("weirdmode-controls").shadowRoot.querySelector('.wm-side [data-part="scenes"]'); return b && { role: b.getAttribute("role"), on: b.getAttribute("aria-checked"), text: b.closest("div,li,label") ? b.closest("div,li,label").textContent.trim() : "" }; });
+    const r0 = await row();
+    await page.evaluate(() => document.getElementById("weirdmode-controls").shadowRoot.querySelector('.wm-side [data-part="scenes"]').click());
+    await sleep(150);
+    const r1 = await row(), off = await page.evaluate(() => weirdmode.parts.get("scenes"));
+    report(r0 && r0.role === "switch" && r0.on === "true" && /Skits/.test(r0.text) && r1.on === "false" && off === false, "v. Skits has a switch row that toggles", JSON.stringify([r0, r1, off]));
+    report(await page.evaluate(() => weirdmode.skits.play("cat") === false && !document.getElementById("weirdmode-skits")), "v. part off: no skit plays, no layer");
+    await page.evaluate(() => { weirdmode.parts.set("scenes", true); weirdmode.controls.close && weirdmode.controls.close(); });
+    await sleep(150);
+
+    // A played skit adds the layer, which is gone after it ends, after Normal and with the part off.
+    const lay = () => page.evaluate(() => { const l = document.getElementById("weirdmode-skits"); return l ? { aria: l.getAttribute("aria-hidden"), pe: getComputedStyle(l).pointerEvents, z: getComputedStyle(l).zIndex, kids: l.querySelectorAll("a,button,input,[tabindex]").length, pe2: getComputedStyle(l.querySelector("svg")).pointerEvents } : null; });
+    const names = await page.evaluate(() => weirdmode.skits.names.join());
+    report(names === "cat,parade,saucer,fishing", "v. skits.names lists the four skits", names);
+    for (const n of ["cat", "parade", "saucer", "fishing"]) {
+      const ok = await page.evaluate((x) => weirdmode.skits.play(x, 1.2), n);
+      await sleep(250);
+      const L = await lay();
+      report(ok && L && L.aria === "true" && L.pe === "none" && L.kids === 0 && +L.z > 2147483645 && +L.z < 2147483647, "v. " + n + ": plays, layer is aria-hidden, inert and between the strip and the controls", JSON.stringify(L));
+      await sleep(1900);
+      report((await lay()) === null && (await page.evaluate(() => weirdmode.skits.playing)) === null, "v. " + n + ": the layer is gone when it ends");
+    }
+    await page.evaluate(() => weirdmode.skits.play("cat", 20)); await sleep(200);
+    await page.evaluate(() => weirdmode.set("normal")); await sleep(150);
+    report((await lay()) === null && await page.evaluate(() => weirdmode.skits.play("cat") === false), "v. Normal: a running skit is removed and none can play");
+    await page.evaluate(() => weirdmode.set("weird")); await sleep(200);
+    await page.evaluate(() => weirdmode.skits.play("parade", 20)); await sleep(200);
+    await page.evaluate(() => weirdmode.parts.set("scenes", false)); await sleep(150);
+    report((await lay()) === null, "v. part off: a running skit is removed");
+    await page.evaluate(() => weirdmode.parts.set("scenes", true));
+    // No ticker: only the cat and the parade play.
+    await page.evaluate(() => weirdmode.parts.set("ticker", false)); await sleep(150);
+    const nt = await page.evaluate(() => [weirdmode.skits.play("saucer"), weirdmode.skits.play("fishing"), weirdmode.skits.play("cat", 1)]);
+    report(nt.join() === "false,false,true", "v. no ticker: saucer and fishing refuse, the cat plays on the window floor", nt.join());
+    await sleep(1600);
+    report(errors.length === 0, "v. no console errors", errors.join(" | "));
+    await ctx.close();
+
+    // Reduced motion: nothing plays.
+    const ctx3 = await browser.newContext({ viewport: { width: 1000, height: 700 }, reducedMotion: "reduce" });
+    const rm = await featuresPage(ctx3, { "data-start": "weird" });
+    await sleep(300);
+    const rr = await rm.page.evaluate(() => [weirdmode.skits.play("cat"), weirdmode.skits.play("parade"), !!document.getElementById("weirdmode-skits")]);
+    report(rr.join() === "false,false,false", "v. reduced motion: no skit plays", rr.join());
+    await ctx3.close();
+
+    // A phone: one bar, the switch still inside the strip; the text keeps its room or gets its own row.
+    const ctx4 = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const ph = await featuresPage(ctx4, { "data-start": "weird" });
+    await sleep(300);
+    const pg = await ph.page.evaluate(() => {
+      const sw = document.getElementById("weirdmode-switch").getBoundingClientRect(), t = document.getElementById("weirdmode-ticker").getBoundingClientRect(), v = document.querySelector("#weirdmode-ticker .wm-view").getBoundingClientRect();
+      return { inside: sw.left >= t.left && sw.right <= t.right && sw.top >= t.top && sw.bottom <= t.bottom, flush: t.bottom === innerHeight && t.left === 0 && t.right === innerWidth, clear: v.top >= sw.bottom - 0.5 || v.bottom <= sw.top + 0.5 || v.right <= sw.left + 0.5 || v.left >= sw.right - 0.5, h: Math.round(t.height) };
+    });
+    report(pg.inside && pg.flush && pg.clear, "v. 390 px: one flush bar holds the switch and the text without overlap", JSON.stringify(pg));
+    await ctx4.close();
   }
 } catch (e) {
   report(false, "check script crashed", e && e.stack ? e.stack.split("\n").slice(0, 3).join(" / ") : String(e));
