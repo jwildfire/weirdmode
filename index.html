@@ -6,7 +6,8 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>weirdmode</title>
-<script src="weirdmode.js?v=0.8.0" id="weirdmode-script" data-seasonal="on" data-catalog="orange"></script>
+<script src="weirdmode.js?v=0.9.0" id="weirdmode-script" data-seasonal="on" data-catalog="orange"
+  data-icon-normal="demo/rainbow-hex.png" data-icon-all="demo/icon-orange.png" data-icon-holiday="demo/icon-tree.png"></script>
 <style>
   :root { --bg: #f4f1ea; --card: rgba(255, 253, 246, .96); --ink: #1d1a2f; --soft: #57536b; --line: #d9d3c4; --accent: #3a5bd9; --code: #efeae0; --tile: #ebe6da;
     --rainbow: linear-gradient(90deg, #ff5f6d, #ffc371, #7dff6b, #3fd8ff, #b48cff); }
@@ -30,16 +31,30 @@
   button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   pre { margin: 8px 0; padding: 10px 12px; background: var(--code); border-radius: 10px; font: 13.5px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
 
-  /* The three picture buttons: Normal, Weird (all themes), Holiday Weird */
-  .tri { display: flex; gap: 8px; }
-  .tri button { width: 52px; height: 52px; min-height: 44px; padding: 0; border: 2px solid var(--line); border-radius: 50%; background: #fffdf6; display: grid; place-items: center; }
-  .tri button img { width: 30px; height: 30px; display: block; pointer-events: none; }
-  .tri button[aria-pressed="false"]:hover { border-color: var(--soft); }
-  /* Pressed: a thick accent ring plus a ring in the page color, so it reads on light, dark and Weird pages. */
-  .tri button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--accent); }
+  /* The big standard switch, drawn by the library inside [data-weirdmode-switch="big"]. The numbers above its
+     parts are drawn here with ::part(), so they follow each part in and out of view (no hover needed). */
+  .swhost { padding-top: 38px; max-width: 100%; }
+  .swhost weirdmode-switch::part(normal), .swhost weirdmode-switch::part(weird), .swhost weirdmode-switch::part(theme),
+  .swhost weirdmode-switch::part(next), .swhost weirdmode-switch::part(settings) { position: relative; }
+  .swhost weirdmode-switch::part(normal)::before, .swhost weirdmode-switch::part(weird)::before, .swhost weirdmode-switch::part(theme)::before,
+  .swhost weirdmode-switch::part(next)::before, .swhost weirdmode-switch::part(settings)::before {
+    position: absolute; left: 50%; top: -34px; transform: translateX(-50%); width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+    font: 800 13px/1 system-ui, sans-serif; background: var(--rainbow); color: #1d1a2f; box-shadow: 0 0 0 2px var(--card); pointer-events: none; }
+  .swhost weirdmode-switch::part(normal)::before { content: "1"; }
+  .swhost weirdmode-switch::part(weird)::before { content: "2"; }
+  .swhost weirdmode-switch::part(theme)::before { content: "3"; }
+  .swhost weirdmode-switch::part(next)::before { content: "4"; }
+  .swhost weirdmode-switch::part(settings)::before { content: "5"; }
+  .notes { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; text-align: left; justify-self: stretch; }
+  .notes li { display: grid; grid-template-columns: 24px 1fr; gap: 0 10px; align-items: start; margin: 0; font-size: 15px; line-height: 1.4; min-width: 0; }
+  .notes .n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 800 13px/1 system-ui, sans-serif; background: var(--rainbow); color: #1d1a2f; }
+  .notes b { display: block; }
+  .notes .w { color: var(--soft); font-size: 13px; }
+  .notes-intro { margin: 0; font-size: 14px; }
+  @media (max-width: 560px) { .notes { grid-template-columns: minmax(0, 1fr); } }
   .row button[data-weirdmode-pack][aria-pressed="true"] { background: var(--ink); color: var(--bg); }
   /* The switch with the two buttons that open the sidebar and the full view */
-  .bigrow { display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: center; padding: 6px; }
+  .bigrow { display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: center; justify-content: center; padding: 6px; }
   .bigrow .opt { min-height: 44px; }
 
   /* Header: the picture, the name under it, then the tagline */
@@ -111,14 +126,18 @@
     <p class="tagline" data-weirdmode-taglines="Your website has been far too serious. We can help. | Now with one hundred percent more wobble. | The buttons still work. They just look happier. | Business in the front, party in the background. | Every page deserves a dance break. | Approved by nobody, enjoyed by everybody.">A Normal | Weird switch for your web pages.</p>
     <p class="soft intro">One script line gives any page a Normal | Weird switch. Weird adds moving backgrounds and playful titles, taglines and pictures. Normal puts everything back exactly as it was.</p>
     <div class="bigrow">
-      <div class="tri" id="tri" role="group" aria-label="Weird mode">
-        <button type="button" data-tri="normal" aria-label="Normal" title="Normal" aria-pressed="true"><img src="demo/rainbow-hex.png" alt="" width="30" height="30"></button>
-        <button type="button" data-tri="weird" aria-label="Weird" title="Weird" aria-pressed="false"><img src="demo/icon-orange.png" alt="" width="30" height="30"></button>
-        <button type="button" data-tri="holiday" aria-label="Holiday Weird" title="Holiday Weird" aria-pressed="false"><img src="demo/icon-tree.png" alt="" width="30" height="30"></button>
-      </div>
+      <div class="swhost" data-weirdmode-switch="big"></div>
       <button type="button" class="opt" data-weirdmode-controls="sidebar" title="Open the sidebar: some options">Some options</button>
       <button type="button" class="opt" data-weirdmode-controls="full" title="Open the full view: all the options">All the options</button>
     </div>
+    <p class="soft notes-intro">How to use the switch. The first two parts are always there; parts 3, 4 and 5 appear when Weird is on.</p>
+    <ol class="notes">
+      <li><span class="n" aria-hidden="true">1</span><span><b>Normal</b> The plain page, exactly as it was.</span></li>
+      <li><span class="n" aria-hidden="true">2</span><span><b>Weird</b> Moving backgrounds, playful titles, taglines and pictures.</span></li>
+      <li><span class="n" aria-hidden="true">3</span><span><b>Theme picture</b> Shows the theme that is on: the cat is All, the tree is Holiday. Click it for the next theme. <span class="w">Appears in Weird.</span></span></li>
+      <li><span class="n" aria-hidden="true">4</span><span><b>Skip</b> Jumps to the next background. <span class="w">Appears in Weird.</span></span></li>
+      <li><span class="n" aria-hidden="true">5</span><span><b>Settings</b> Opens the sidebar: turn parts on or off and pick favorites. <span class="w">Appears in Weird.</span></span></li>
+    </ol>
     <div class="install">
       <pre id="line"></pre>
       <div class="row"><button type="button" id="copy">Copy the line</button><span id="copied" class="soft" aria-live="polite"></span></div>
@@ -227,24 +246,6 @@
   var wm = window.weirdmode;
   if (!wm || !wm.controls) document.getElementById("reload").hidden = false;
 
-  // The three picture buttons, using only the public API. Normal = Normal; the cat = Weird with
-  // every theme; the tree = Weird with the Holiday theme. The pressed one follows the library's
-  // own switch, its sidebar and full view, and the Themes card below.
-  var tri = document.querySelectorAll("#tri button");
-  function sync() {
-    if (!wm || !wm.get) return;
-    var which = wm.get() !== "weird" ? "normal" : (wm.pack() === "holiday" ? "holiday" : "weird");
-    for (var i = 0; i < tri.length; i++) tri[i].setAttribute("aria-pressed", String(tri[i].getAttribute("data-tri") === which));
-  }
-  for (var i = 0; i < tri.length; i++) tri[i].addEventListener("click", function () {
-    var w = this.getAttribute("data-tri");
-    if (!wm || !wm.set) return;
-    if (w === "normal") wm.set("normal");
-    else { wm.pack(w === "holiday" ? "holiday" : null); wm.set("weird"); }
-    sync();
-  });
-  ["weirdmode:change", "weirdmode:pack", "weirdmode:ready"].forEach(function (n) { document.addEventListener(n, sync); });
-  sync();
 })();
 </script>
 </body>

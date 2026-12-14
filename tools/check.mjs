@@ -522,12 +522,12 @@ try {
     await page.locator("#weirdmode-controls [data-auto]").click();
 
     // Off with the page's Normal picture button, from the keyboard: the controls close.
-    await page.locator("#tri button[data-tri=normal]").focus();
+    await page.locator(".swhost .wm-normal").focus();
     await page.keyboard.press("Space");
     await sleep(200);
     const p5 = await ctlState(page);
-    const pressed = await page.evaluate(() => [...document.querySelectorAll("#tri button")].map((b) => b.getAttribute("aria-pressed")).join());
-    report(p5.mode === "normal" && !p5.host && p5.level === "switch" && pressed === "true,false,false", "g. the page's Normal button turns Weird off from the keyboard and closes the controls", pressed + ", host " + p5.host);
+    const pressed = await page.evaluate(() => [...document.querySelector(".swhost weirdmode-switch").shadowRoot.querySelectorAll(".wm-normal,.wm-weird")].map((b) => b.getAttribute("aria-pressed")).join());
+    report(p5.mode === "normal" && !p5.host && p5.level === "switch" && pressed === "true,false", "g. the page's Normal button turns Weird off from the keyboard and closes the controls", pressed + ", host " + p5.host);
     await page.evaluate(() => weirdmode.shuffle());
     await sleep(300);
     const p6 = await page.evaluate(() => [weirdmode.get(), weirdmode.current()]);

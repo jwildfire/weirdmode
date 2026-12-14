@@ -1,4 +1,4 @@
-// Browser checks for the home page's three picture buttons (Normal, Weird, Holiday Weird).
+// Browser checks for the home page's big standard switch and the theme button (weirdmode 0.9.0).
 // Starts nothing itself: serve this folder, then run
 //   node tools/check-toggle.mjs [base-url]          (default http://127.0.0.1:4897/)
 // Needs Playwright with Chromium (WEIRDMODE_PLAYWRIGHT, WEIRDMODE_CHANNEL=chrome as in check.mjs).
@@ -30,6 +30,7 @@ const { chromium } = loadPlaywright();
 
 const BASE = (process.argv.slice(2).filter((a) => a.indexOf("--") !== 0)[0] || "http://127.0.0.1:4897/").replace(/\/?$/, "/");
 const HOME = BASE + "index.html";
+const PLAIN = BASE + "test/plain-site.html";
 const RE_ORANGE = /^https:\/\/jwildfire\.github\.io\/hexmachine\//;
 const SHOTS = process.env.WEIRDMODE_SHOTS || "";
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
@@ -65,130 +66,156 @@ async function open(browser, opts = {}) {
   return t;
 }
 
-// What the three buttons and the library say right now.
-const state = (p) => p.evaluate(() => ({
-  mode: weirdmode.get(), pack: weirdmode.pack(),
-  pressed: [...document.querySelectorAll("#tri button")].map((b) => b.getAttribute("aria-pressed")).join(","),
-}));
-const btn = (p, w) => p.locator("#tri button[data-tri=" + w + "]");
+// Every copy of the switch, read from its shadow root: the one inside the home page header and the corner one.
+const read = (p) => p.evaluate(() => {
+  const one = (sel) => {
+    const h = document.querySelector(sel);
+    if (!h || !h.shadowRoot) return null;
+    const q = (c) => h.shadowRoot.querySelector(c);
+    const th = q(".wm-th"), vis = (e) => !e.hidden && e.getClientRects().length > 0;
+    return { normal: q(".wm-normal").getAttribute("aria-pressed"), weird: q(".wm-weird").getAttribute("aria-pressed"),
+      thVisible: vis(th), thLabel: th.getAttribute("aria-label"), thTitle: th.title, thSrc: (th.querySelector("img") || {}).src || "",
+      thEmoji: (th.querySelector(".wm-e") || {}).textContent || "" };
+  };
+  return { mode: weirdmode.get(), pack: weirdmode.pack(), big: one(".swhost weirdmode-switch"), corner: one("body > weirdmode-switch, html > weirdmode-switch, #weirdmode-switch") };
+});
+const inl = (p, c) => p.locator(".swhost " + c);
+const file = (u) => (u || "").replace(/^.*\//, "");
+const sleep2 = sleep;
 
 (async () => {
   const browser = await chromium.launch(process.env.WEIRDMODE_CHANNEL ? { channel: process.env.WEIRDMODE_CHANNEL } : {});
 
-  // 1: the buttons, their labels and sizes, in Normal.
+  // 1: the big switch in Normal.
   {
     const t = await open(browser);
     const p = t.page;
-    const info = await p.evaluate(() => [...document.querySelectorAll("#tri button")].map((b) => {
-      const r = b.getBoundingClientRect(), i = b.querySelector("img"), ir = i.getBoundingClientRect();
-      return { label: b.getAttribute("aria-label"), title: b.title, alt: i.getAttribute("alt"), src: i.getAttribute("src"),
-        w: Math.round(r.width), h: Math.round(r.height), iw: Math.round(ir.width), ih: Math.round(ir.height), type: b.tagName };
-    }));
-    report(info.length === 3 && info.map((b) => b.label).join("|") === "Normal|Weird|Holiday Weird" &&
-      info.every((b) => b.title === b.label && b.alt === "" && b.type === "BUTTON"),
-      "t1 three buttons labelled Normal, Weird, Holiday Weird (aria-label and title), images with alt=\"\"", JSON.stringify(info.map((b) => b.label)));
-    report(info.map((b) => b.src).join("|") === "demo/rainbow-hex.png|demo/icon-orange.png|demo/icon-tree.png",
-      "t1 pictures: rainbow hex, Orange, Christmas tree", info.map((b) => b.src).join("|"));
-    report(info.every((b) => b.w >= 44 && b.h >= 44), "t1 each button is at least 44 x 44 px", info.map((b) => b.w + "x" + b.h).join(","));
-    report(info.every((b) => b.iw >= 28 && b.iw <= 32 && b.ih >= 28 && b.ih <= 32), "t1 icons are drawn 28 to 32 px", info.map((b) => b.iw + "x" + b.ih).join(","));
-    const s = await state(p);
-    report(s.mode === "normal" && s.pressed === "true,false,false", "t1 at load: Normal pressed, the others not", JSON.stringify(s));
+    const info = await p.evaluate(() => {
+      const h = document.querySelector(".swhost weirdmode-switch"), r = h.shadowRoot;
+      const bs = [...r.querySelectorAll("button")].filter((b) => !b.hidden && b.getClientRects().length);
+      const n = r.querySelector(".wm-normal"), ni = n.querySelector("img");
+      return { visible: bs.map((b) => b.textContent.trim() || b.getAttribute("aria-label")), sizes: bs.map((b) => { const q = b.getBoundingClientRect(); return [Math.round(q.width), Math.round(q.height)]; }),
+        big: r.querySelector(".wm-sw").classList.contains("wm-big"), normalSrc: ni ? ni.getAttribute("src") : null, normalAlt: ni ? ni.getAttribute("alt") : null,
+        tri: !!document.querySelector("#tri"), notes: [...document.querySelectorAll(".notes li b")].map((b) => b.textContent.trim()) };
+    });
+    report(info.big && info.visible.join("|") === "Normal|Weird", "t1 Normal: the big switch shows only Normal and Weird; the theme, next and settings buttons are hidden", info.visible.join("|"));
+    report(info.sizes.every(([w, h]) => w >= 44 && h >= 44), "t1 every visible part is at least 44 x 44 px", JSON.stringify(info.sizes));
+    report(info.normalSrc === "demo/rainbow-hex.png" && info.normalAlt === "", "t1 data-icon-normal puts the rainbow hex (alt empty) before the word Normal", info.normalSrc);
+    report(!info.tri, "t1 the three round picture buttons (#tri) are gone");
+    report(info.notes.join("|") === "Normal|Weird|Theme picture|Skip|Settings", "t1 the numbered notes list all five parts", info.notes.join("|"));
+    const marks = await p.evaluate(() => {
+      const h = document.querySelector(".swhost weirdmode-switch"), res = {};
+      for (const [part, n] of [["normal", "1"], ["weird", "2"], ["theme", "3"], ["next", "4"], ["settings", "5"]]) {
+        const b = h.shadowRoot.querySelector('[part="' + part + '"]'), c = getComputedStyle(b, "::before");
+        res[part] = b.hidden ? "hidden" : c.content.replace(/"/g, "") === n && c.position === "absolute" ? "ok" : c.content;
+      }
+      return res;
+    });
+    report(marks.normal === "ok" && marks.weird === "ok" && marks.theme === "hidden" && marks.settings === "hidden" && marks.next === "hidden",
+      "t1 numbers 1 and 2 mark the visible parts; 3, 4 and 5 wait for Weird", JSON.stringify(marks));
+    const s = await read(p);
+    report(s.mode === "normal" && s.big.normal === "true" && s.big.weird === "false" && !s.big.thVisible, "t1 at load: Normal pressed, theme button hidden", JSON.stringify(s.big));
     const opts = await p.evaluate(() => [...document.querySelectorAll(".bigrow .opt")].map((b) => b.textContent.trim()));
-    report(opts.join("|") === "Some options|All the options", "t1 Some options and All the options stay beside the buttons", opts.join("|"));
-    // Keyboard focus is visible.
-    await btn(p, "weird").focus();
-    const fo = await p.evaluate(() => { const c = getComputedStyle(document.activeElement); return c.outlineStyle + " " + c.outlineWidth; });
-    report(/solid 3px/.test(fo), "t1 a focused button shows a 3 px outline", fo);
+    report(opts.join("|") === "Some options|All the options", "t1 Some options and All the options stay beside the switch", opts.join("|"));
+    await inl(p, ".wm-weird").focus();
+    const fo = await p.evaluate(() => { const c = getComputedStyle(document.querySelector(".swhost weirdmode-switch").shadowRoot.activeElement); return c.outlineStyle + " " + c.outlineWidth; });
+    report(/solid 2px/.test(fo), "t1 a focused part shows an outline", fo);
     await t.ctx.close();
   }
 
-  // 2: clicking each button, and the pressed state in each of the three states.
+  // 2: the theme button: shown in Weird, steps All -> Holiday -> All, label and picture follow, focus stays.
   {
     const t = await open(browser);
     const p = t.page;
-    await btn(p, "weird").click();
+    await p.evaluate(() => { window.__ev = []; document.addEventListener("weirdmode:pack", (e) => window.__ev.push(e.detail.pack)); });
+    await inl(p, ".wm-weird").click();
     await sleep(300);
-    let s = await state(p);
-    report(s.mode === "weird" && s.pack === null && s.pressed === "false,true,false", "t2 click Weird: weird, no pack, only the cat pressed", JSON.stringify(s));
-    await btn(p, "holiday").click();
+    let s = await read(p);
+    report(s.mode === "weird" && s.big.thVisible && s.corner && s.corner.thVisible, "t2 Weird: the theme button shows in the big switch and in the corner", JSON.stringify([s.big.thVisible, s.corner && s.corner.thVisible]));
+    report(s.big.thLabel === "Theme: All. Change theme" && s.big.thTitle === s.big.thLabel && file(s.big.thSrc) === "icon-orange.png",
+      "t2 All: label \"Theme: All. Change theme\", title the same, picture is the data-icon-all one", s.big.thLabel + " / " + file(s.big.thSrc));
+    const kind = await p.evaluate(() => { const b = document.querySelector(".swhost weirdmode-switch").shadowRoot.querySelector(".wm-th"); return b.tagName + " " + (b.querySelector("img") || {}).alt; });
+    report(kind === "BUTTON ", "t2 the theme button is a real button with an empty-alt picture", kind);
+    await inl(p, ".wm-th").click();
     await sleep(300);
-    s = await state(p);
-    report(s.mode === "weird" && s.pack === "holiday" && s.pressed === "false,false,true", "t2 click Holiday Weird: weird, pack holiday, only the tree pressed", JSON.stringify(s));
-    await btn(p, "weird").click();
+    s = await read(p);
+    const focus = await p.evaluate(() => document.querySelector(".swhost weirdmode-switch").shadowRoot.activeElement && document.querySelector(".swhost weirdmode-switch").shadowRoot.activeElement.className);
+    report(s.pack === "holiday" && s.mode === "weird" && s.big.thLabel === "Theme: Holiday. Change theme" && file(s.big.thSrc) === "icon-tree.png",
+      "t2 one click steps All to Holiday: pack, label and the tree picture", JSON.stringify([s.pack, s.big.thLabel, file(s.big.thSrc)]));
+    report(focus === "wm-th", "t2 focus stays on the theme button after a click", focus);
+    report(s.corner.thLabel === "Theme: Holiday. Change theme" && file(s.corner.thSrc) === "icon-tree.png", "t2 the corner switch follows", s.corner.thLabel);
+    await inl(p, ".wm-th").click();
     await sleep(300);
-    s = await state(p);
-    report(s.mode === "weird" && s.pack === null && s.pressed === "false,true,false", "t2 click Weird again from Holiday: pack back to All, only the cat pressed", JSON.stringify(s));
-    await btn(p, "normal").click();
+    s = await read(p);
+    report(s.pack === null && s.big.thLabel === "Theme: All. Change theme" && file(s.big.thSrc) === "icon-orange.png", "t2 a second click wraps back to All", JSON.stringify([s.pack, s.big.thLabel]));
+    const ev = await p.evaluate(() => window.__ev);
+    report(JSON.stringify(ev) === JSON.stringify(["holiday", null]), "t2 weirdmode:pack fired for each step", JSON.stringify(ev));
+    const saved = await p.evaluate(() => localStorage.getItem("weirdmode.pack"));
+    report(saved === "" || saved === null, "t2 the saved choice is All", String(saved));
+    // The corner button does the same.
+    await p.evaluate(() => document.querySelector("#weirdmode-switch").shadowRoot.querySelector(".wm-th").click());
     await sleep(300);
-    s = await state(p);
-    report(s.mode === "normal" && s.pressed === "true,false,false", "t2 click Normal: normal, only the hex pressed", JSON.stringify(s));
-    // Normal keeps the pack choice; the tree then still means Holiday.
-    await btn(p, "holiday").click(); await sleep(200);
-    await btn(p, "normal").click(); await sleep(200);
-    s = await state(p);
-    report(s.mode === "normal" && s.pressed === "true,false,false", "t2 Normal after Holiday: still exactly one pressed", JSON.stringify(s));
+    s = await read(p);
+    report(s.pack === "holiday" && s.big.thLabel === "Theme: Holiday. Change theme", "t2 the corner theme button steps the big switch too", JSON.stringify([s.pack, s.big.thLabel]));
+    await inl(p, ".wm-normal").click();
+    await sleep(300);
+    s = await read(p);
+    report(s.mode === "normal" && !s.big.thVisible && !s.corner.thVisible, "t2 back to Normal: the theme button is hidden again", JSON.stringify([s.big.thVisible, s.corner.thVisible]));
+    report(t.errors.length === 0, "t2 no console errors", t.errors.slice(0, 2).join(" | "));
     await t.ctx.close();
   }
 
-  // 3: the pressed state follows changes made elsewhere.
+  // 3: every copy follows changes made elsewhere.
   {
     const t = await open(browser);
     const p = t.page;
     await p.evaluate(() => weirdmode.set("weird"));
     await sleep(300);
-    let s = await state(p);
-    report(s.pressed === "false,true,false", "t3 weirdmode.set(\"weird\") from script: the cat is pressed", JSON.stringify(s));
+    let s = await read(p);
+    report(s.big.weird === "true" && s.corner.weird === "true", "t3 weirdmode.set(\"weird\") from script: both switches show Weird", JSON.stringify([s.big.weird, s.corner.weird]));
     await p.evaluate(() => weirdmode.pack("holiday"));
     await sleep(300);
-    s = await state(p);
-    report(s.pressed === "false,false,true", "t3 weirdmode.pack(\"holiday\") from script: the tree is pressed", JSON.stringify(s));
+    s = await read(p);
+    report(file(s.big.thSrc) === "icon-tree.png" && file(s.corner.thSrc) === "icon-tree.png", "t3 weirdmode.pack(\"holiday\") from script: both show the tree", file(s.big.thSrc) + "," + file(s.corner.thSrc));
     await p.evaluate(() => weirdmode.pack(null));
     await sleep(300);
-    s = await state(p);
-    report(s.pressed === "false,true,false", "t3 weirdmode.pack(null) from script: the cat is pressed", JSON.stringify(s));
-    await p.evaluate(() => weirdmode.set("normal"));
-    await sleep(300);
-    s = await state(p);
-    report(s.pressed === "true,false,false", "t3 weirdmode.set(\"normal\") from script: the hex is pressed", JSON.stringify(s));
-    // The Themes card.
+    s = await read(p);
+    report(file(s.big.thSrc) === "icon-orange.png" && s.big.thLabel === "Theme: All. Change theme", "t3 weirdmode.pack(null) from script: back to the cat", file(s.big.thSrc));
     await p.click("[data-weirdmode-pack=holiday]");
     await sleep(300);
-    s = await state(p);
-    report(s.mode === "weird" && s.pack === "holiday" && s.pressed === "false,false,true", "t3 Themes card Try Holiday: the tree is pressed", JSON.stringify(s));
+    s = await read(p);
+    report(s.pack === "holiday" && file(s.big.thSrc) === "icon-tree.png" && file(s.corner.thSrc) === "icon-tree.png", "t3 Themes card Try Holiday: both show the tree", JSON.stringify([s.pack, file(s.big.thSrc)]));
     await p.click("[data-weirdmode-pack=all]");
     await sleep(300);
-    s = await state(p);
-    report(s.mode === "weird" && s.pack === null && s.pressed === "false,true,false", "t3 Themes card Back to All: the cat is pressed", JSON.stringify(s));
-    // The library's own corner switch (in its shadow root).
-    const corner = async (label) => p.evaluate((l) => {
-      const hosts = [...document.querySelectorAll("*")].filter((e) => e.shadowRoot);
-      for (const h of hosts) {
-        const b = [...h.shadowRoot.querySelectorAll("button")].find((x) => x.textContent.trim() === l);
-        if (b) { b.click(); return true; }
-      }
-      return false;
-    }, label);
-    const gotN = await corner("Normal");
+    s = await read(p);
+    report(s.pack === null && file(s.big.thSrc) === "icon-orange.png", "t3 Themes card Back to All: the cat", JSON.stringify([s.pack, file(s.big.thSrc)]));
+    // The corner switch's Normal and Weird.
+    await p.evaluate(() => document.querySelector("#weirdmode-switch").shadowRoot.querySelector(".wm-normal").click());
     await sleep(300);
-    s = await state(p);
-    report(gotN && s.mode === "normal" && s.pressed === "true,false,false", "t3 the library's corner switch to Normal: the hex is pressed", JSON.stringify(s));
-    const gotW = await corner("Weird");
+    s = await read(p);
+    report(s.mode === "normal" && s.big.normal === "true" && s.big.weird === "false", "t3 the corner switch to Normal: the big switch shows Normal", JSON.stringify(s.big));
+    await p.evaluate(() => document.querySelector("#weirdmode-switch").shadowRoot.querySelector(".wm-weird").click());
     await sleep(300);
-    s = await state(p);
-    report(gotW && s.mode === "weird" && s.pressed === "false,true,false", "t3 the library's corner switch to Weird: the cat is pressed", JSON.stringify(s));
-    // The sidebar's Themes choice.
+    s = await read(p);
+    report(s.mode === "weird" && s.big.weird === "true" && s.big.thVisible, "t3 the corner switch to Weird: the big switch shows Weird and the theme button", JSON.stringify(s.big));
+    // The sidebar's and the full view's Themes choice.
     await p.evaluate(() => weirdmode.controls.open("sidebar"));
     await sleep(400);
     await p.evaluate(() => { const h = [...document.querySelectorAll("*")].filter((e) => e.shadowRoot).map((e) => e.shadowRoot.querySelector("[data-act=pack][data-v=holiday]")).find(Boolean); if (h) h.click(); });
     await sleep(400);
-    s = await state(p);
-    report(s.pack === "holiday" && s.pressed === "false,false,true", "t3 the sidebar's Holiday choice: the tree is pressed", JSON.stringify(s));
+    s = await read(p);
+    report(s.pack === "holiday" && file(s.big.thSrc) === "icon-tree.png", "t3 the sidebar's Holiday choice: the big switch shows the tree", file(s.big.thSrc));
+    // A theme button click while the sidebar is open keeps the sidebar's choice in step.
+    await inl(p, ".wm-th").click();
+    await sleep(400);
+    const side = await p.evaluate(() => { const r = [...document.querySelectorAll("*")].filter((e) => e.shadowRoot).map((e) => e.shadowRoot.querySelector("[data-act=pack][data-v='']")).find(Boolean); return r && r.getAttribute("aria-pressed"); });
+    report(side === "true", "t3 the theme button with the sidebar open: the sidebar's All choice is pressed", String(side));
     await p.evaluate(() => weirdmode.controls.open("full"));
     await sleep(400);
-    await p.evaluate(() => { const h = [...document.querySelectorAll("*")].filter((e) => e.shadowRoot).map((e) => e.shadowRoot.querySelector("[data-act=pack][data-v='']")).find(Boolean); if (h) h.click(); });
+    await p.evaluate(() => { const h = [...document.querySelectorAll("*")].filter((e) => e.shadowRoot).map((e) => e.shadowRoot.querySelector("[data-act=pack][data-v=holiday]")).find(Boolean); if (h) h.click(); });
     await sleep(400);
-    s = await state(p);
-    report(s.pack === null && s.pressed === "false,true,false", "t3 the full view's All choice: the cat is pressed", JSON.stringify(s));
+    s = await read(p);
+    report(s.pack === "holiday" && file(s.big.thSrc) === "icon-tree.png", "t3 the full view's Holiday choice: the big switch shows the tree", file(s.big.thSrc));
     report(t.errors.length === 0, "t3 no console errors", t.errors.slice(0, 2).join(" | "));
     await t.ctx.close();
   }
@@ -197,29 +224,26 @@ const btn = (p, w) => p.locator("#tri button[data-tri=" + w + "]");
   {
     const t = await open(browser);
     const p = t.page;
-    await btn(p, "holiday").focus();
+    await inl(p, ".wm-weird").focus();
     await p.keyboard.press("Enter");
     await sleep(300);
-    let s = await state(p);
-    report(s.mode === "weird" && s.pack === "holiday" && s.pressed === "false,false,true", "t4 Enter on the tree turns on Holiday Weird", JSON.stringify(s));
-    await btn(p, "weird").focus();
+    let s = await read(p);
+    report(s.mode === "weird" && s.big.weird === "true", "t4 Enter on Weird turns it on", JSON.stringify(s.big));
+    await p.keyboard.press("Tab");
+    const a = await p.evaluate(() => document.querySelector(".swhost weirdmode-switch").shadowRoot.activeElement.className);
+    report(a === "wm-th", "t4 Tab from Weird reaches the theme button", a);
+    await p.keyboard.press("Enter");
+    await sleep(300);
+    s = await read(p);
+    report(s.pack === "holiday" && s.big.thLabel === "Theme: Holiday. Change theme", "t4 Enter on the theme button picks Holiday", s.big.thLabel);
     await p.keyboard.press("Space");
     await sleep(300);
-    s = await state(p);
-    report(s.mode === "weird" && s.pack === null && s.pressed === "false,true,false", "t4 Space on the cat turns on Weird with all themes", JSON.stringify(s));
-    await btn(p, "normal").focus();
-    await p.keyboard.press("Enter");
-    await sleep(300);
-    s = await state(p);
-    report(s.mode === "normal" && s.pressed === "true,false,false", "t4 Enter on the hex turns Normal on", JSON.stringify(s));
-    // Tab order: the three buttons come one after another.
-    await p.evaluate(() => document.activeElement.blur());
-    await btn(p, "normal").focus();
+    s = await read(p);
+    const still = await p.evaluate(() => document.querySelector(".swhost weirdmode-switch").shadowRoot.activeElement.className);
+    report(s.pack === null && still === "wm-th", "t4 Space steps back to All and focus stays on the button", JSON.stringify([s.pack, still]));
     await p.keyboard.press("Tab");
-    const a = await p.evaluate(() => document.activeElement.getAttribute("data-tri"));
-    await p.keyboard.press("Tab");
-    const b = await p.evaluate(() => document.activeElement.getAttribute("data-tri"));
-    report(a === "weird" && b === "holiday", "t4 Tab moves hex, cat, tree", a + "," + b);
+    const b = await p.evaluate(() => document.querySelector(".swhost weirdmode-switch").shadowRoot.activeElement.className);
+    report(b === "wm-next", "t4 Tab order: Weird, theme, next", b);
     await t.ctx.close();
   }
 
@@ -232,7 +256,7 @@ const btn = (p, w) => p.locator("#tri button[data-tri=" + w + "]");
       const pic = document.querySelector(".head .pic"), h1 = document.querySelector(".head h1"), tag = document.querySelector(".head .tagline");
       const a = pic.getBoundingClientRect(), b = h1.getBoundingClientRect(), c = tag.getBoundingClientRect();
       return { src: pic.getAttribute("src"), cur: pic.currentSrc.replace(/^.*\//, ""), picBottom: a.bottom, h1Top: b.top, h1Bottom: b.bottom, tagTop: c.top,
-        h1Text: h1.textContent.trim(), cx: Math.round((a.left + a.right) / 2 - (b.left + b.right) / 2), words: [...document.querySelectorAll(".head img")].filter((i) => i.getBoundingClientRect().width > 0).length };
+        h1Text: h1.textContent.trim(), cx: Math.round((a.left + a.right) / 2 - (b.left + b.right) / 2) };
     });
     report(h.src === "demo/rainbow-hex.png" && h.cur === "rainbow-hex.png", "t5 Normal: the header picture is rainbow-hex.png", h.src + " / " + h.cur);
     report(h.h1Text === "weirdmode" && h.h1Top >= h.picBottom - 1 && h.tagTop >= h.h1Bottom - 1 && Math.abs(h.cx) <= 2,
@@ -241,12 +265,11 @@ const btn = (p, w) => p.locator("#tri button[data-tri=" + w + "]");
     const cats = t.requests.filter((u) => /hexmachine|catalog-v1/.test(u));
     report(off.length === 0 && cats.length === 0 && t.requests.every((u) => /^http:\/\/127\.0\.0\.1[:\/]/.test(u)),
       "t5 Normal: every request goes to this server, none to another host", JSON.stringify({ off, cats, n: t.requests.length }));
-    // Weird: the slot keeps rotating catalog hexes; back to Normal the rainbow hex is back.
-    await btn(p, "weird").click();
+    await inl(p, ".wm-weird").click();
     await p.waitForFunction(() => !!document.querySelector(".head .pic").getAttribute("data-weirdmode-asset"), null, { timeout: 8000 }).catch(() => {});
     const w = await p.evaluate(() => { const i = document.querySelector(".head .pic"); return { asset: i.getAttribute("data-weirdmode-asset"), src: i.getAttribute("src") }; });
     report(!!w.asset && w.src !== "demo/rainbow-hex.png", "t5 Weird: the header picture slot shows a catalog hex", JSON.stringify(w));
-    await btn(p, "normal").click();
+    await inl(p, ".wm-normal").click();
     await sleep(500);
     const n = await p.evaluate(() => { const i = document.querySelector(".head .pic"); return { asset: i.getAttribute("data-weirdmode-asset"), src: i.getAttribute("src") }; });
     report(!n.asset && n.src === "demo/rainbow-hex.png", "t5 back to Normal: the rainbow hex is back", JSON.stringify(n));
@@ -254,30 +277,66 @@ const btn = (p, w) => p.locator("#tri button[data-tri=" + w + "]");
     await t.ctx.close();
   }
 
-  // 6: narrow screen, light and dark, with screenshots.
+  // 6: narrow and wide screens, light and dark, with screenshots.
   for (const scheme of ["light", "dark"]) {
     for (const [w, h, name] of [[375, 812, "375"], [1280, 900, "1280"]]) {
       const t = await open(browser, { ctx: { viewport: { width: w, height: h }, colorScheme: scheme } });
       const p = t.page;
       const ov = async () => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-      const o1 = await ov();
+      const sizes = async () => p.evaluate(() => [...document.querySelector(".swhost weirdmode-switch").shadowRoot.querySelectorAll("button")].filter((b) => !b.hidden && b.getClientRects().length)
+        .map((b) => { const r = b.getBoundingClientRect(); return Math.round(r.width) + "x" + Math.round(r.height); }));
+      const fits = async () => p.evaluate(() => { const r = document.querySelector(".swhost weirdmode-switch").getBoundingClientRect(); return r.right <= innerWidth && r.left >= 0; });
+      const o1 = await ov(), z1 = await sizes();
       if (SHOTS) await p.screenshot({ path: join(SHOTS, `toggle-normal-${name}-${scheme}.png`) });
-      await btn(p, "weird").click();
+      await inl(p, ".wm-weird").click();
       await sleep(1500);
-      const o2 = await ov();
-      if (SHOTS && w === 1280) await p.screenshot({ path: join(SHOTS, `toggle-weird-${name}-${scheme}.png`) });
-      await btn(p, "holiday").click();
+      const o2 = await ov(), z2 = await sizes(), f2 = await fits();
+      if (SHOTS) await p.screenshot({ path: join(SHOTS, `toggle-weird-${name}-${scheme}.png`) });
+      await inl(p, ".wm-th").click();
       await sleep(1500);
       const o3 = await ov();
-      if (SHOTS && w === 1280) await p.screenshot({ path: join(SHOTS, `toggle-holiday-${name}-${scheme}.png`) });
-      report(o1 <= 0 && o2 <= 0 && o3 <= 0, `t6 ${w} px ${scheme}: no sideways scroll in Normal, Weird or Holiday Weird`, [o1, o2, o3].join(","));
-      if (w === 375) {
-        const sz = await p.evaluate(() => [...document.querySelectorAll("#tri button")].map((b) => Math.round(b.getBoundingClientRect().width) + "x" + Math.round(b.getBoundingClientRect().height)).join());
-        report(sz.split(",").every((x) => parseInt(x) >= 44 && parseInt(x.split("x")[1]) >= 44), "t6 375 px: buttons stay at least 44 px", sz);
-      }
+      if (SHOTS) await p.screenshot({ path: join(SHOTS, `toggle-holiday-${name}-${scheme}.png`) });
+      report(o1 <= 0 && o2 <= 0 && o3 <= 0, `t6 ${w} px ${scheme}: no sideways scroll in Normal, Weird or Holiday`, [o1, o2, o3].join(","));
+      report(f2 && [...z1, ...z2].every((x) => parseInt(x) >= 44 && parseInt(x.split("x")[1]) >= 44), `t6 ${w} px ${scheme}: the big switch fits and every part is at least 44 px`, z2.join(","));
       report(t.errors.length === 0, `t6 ${w} ${scheme}: no console errors`, t.errors.slice(0, 2).join(" | "));
       await t.ctx.close();
     }
+  }
+
+  // 7: a page that names no pictures: emoji, and Normal is exactly the word.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 900, height: 700 } });
+    const reqs = [];
+    const page = await ctx.newPage();
+    page.on("request", (r) => reqs.push(r.url()));
+    const errs = [];
+    page.on("pageerror", (e) => errs.push(String(e)));
+    await page.goto(PLAIN, { waitUntil: "load" });
+    await page.evaluate(() => new Promise((res) => {
+      const d = document.createElement("div"); d.setAttribute("data-weirdmode-switch", ""); d.id = "slot"; document.body.insertBefore(d, document.body.firstChild);
+      const s = document.createElement("script"); s.src = "../weirdmode.js"; s.setAttribute("data-fonts", "off"); s.onload = () => res(); document.head.appendChild(s);
+    }));
+    await sleep(300);
+    const info = () => page.evaluate(() => {
+      const h = document.querySelector("#slot weirdmode-switch"), r = h.shadowRoot, th = r.querySelector(".wm-th");
+      return { normalHtml: r.querySelector(".wm-normal").innerHTML, big: r.querySelector(".wm-sw").classList.contains("wm-big"), thHidden: th.hidden,
+        imgs: r.querySelectorAll("img").length, emoji: (th.querySelector(".wm-e") || {}).textContent || "", label: th.getAttribute("aria-label"), pack: weirdmode.pack() };
+    });
+    let i = await info();
+    report(i.normalHtml === "Normal" && !i.big && i.thHidden, "t7 no data-icon-normal: the Normal part is exactly the word; a plain data-weirdmode-switch is the small size; theme button hidden in Normal", JSON.stringify(i));
+    await page.evaluate(() => weirdmode.set("weird"));
+    await sleep(300);
+    i = await info();
+    report(!i.thHidden && i.imgs === 0 && i.emoji === "✨" && i.label === "Theme: All. Change theme", "t7 All with no data-icon-all: the sparkles emoji, no picture", JSON.stringify(i));
+    await page.evaluate(() => document.querySelector("#slot weirdmode-switch").shadowRoot.querySelector(".wm-th").click());
+    await sleep(300);
+    i = await info();
+    report(i.pack === "holiday" && i.emoji === "🎄" && i.imgs === 0 && i.label === "Theme: Holiday. Change theme", "t7 Holiday with no data-icon-holiday: the tree emoji", JSON.stringify(i));
+    await page.evaluate(() => weirdmode.set("normal"));
+    await sleep(300);
+    const off = reqs.filter((u) => !/^http:\/\/127\.0\.0\.1[:\/]/.test(u));
+    report(off.length === 0 && errs.length === 0, "t7 no request to another host, no script errors", JSON.stringify({ off, errs }));
+    await ctx.close();
   }
 
   await browser.close();

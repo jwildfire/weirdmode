@@ -1,4 +1,4 @@
-/*! weirdmode 0.8.0 | https://github.com/jwildfire/weirdmode */
+/*! weirdmode 0.9.0 | https://github.com/jwildfire/weirdmode */
 /* Weird mode for any web page: a Normal | Weird switch, and in Weird a set of animated
  * backgrounds (forty in all, thirty in the cycle, plus seventeen seasonal ones), and page
  * features you opt into by attribute. One file, no dependencies, no build step.
@@ -1810,7 +1810,7 @@
   // ---------------------------------------------------------------------------------------
   // Options, from the script tag that loaded this file
   // ---------------------------------------------------------------------------------------
-  var VERSION = "0.8.0";
+  var VERSION = "0.9.0";
   var root = doc.documentElement;
   var me = doc.currentScript;
   if (!me) {
@@ -1888,7 +1888,7 @@
   // The controls say "Themes"; in this file "theme" means the light or dark look.
   var PACKS_LABEL = "Themes", PACK_KEY = "weirdmode.pack";
   var PACKS = {
-    holiday: { label: "Holiday",
+    holiday: { label: "Holiday", emoji: "\uD83C\uDF84",
       backgrounds: ["blizzard-warp", "twinkle-wires", "candy-cane-swirl", "kaleidoflake", "aurora-pines", "ornament-drift",
         "quilt-stars", "quilt-cabin", "quilt-pinwheels", "quilt-geese", "quilt-trees"],
       titles: [4, 8, 9, 14, 19],
@@ -2784,7 +2784,7 @@
     var first = dark === null;
     dark = d;
     if (eng) eng.setDark(dark);
-    if (sw) setClass(sw.box, "wm-dark", dark);
+    (sws || []).forEach(function (z) { setClass(z.box, "wm-dark", dark); });
     if (tick) setClass(tick.strip, "wm-dark", dark);
     if (ctl) setClass(ctl.box, "wm-dark", dark);
     if (!first) fire("weirdmode:theme", { dark: dark });
@@ -3105,7 +3105,16 @@
     ".wm-sw button[aria-pressed=true]{background:#1d1a2f;color:#fffdf6}",
     ".wm-sw button.wm-weird[aria-pressed=true]{background:linear-gradient(90deg,#ff5f6d,#ffc371,#7dff6b,#3fd8ff,#b48cff);color:#1d1a2f}",
     ".wm-sw .wm-next,.wm-sw .wm-set{padding:0;width:30px}",
-    ".wm-sw .wm-next[hidden],.wm-sw .wm-set[hidden]{display:none}",
+    ".wm-sw .wm-next[hidden],.wm-sw .wm-set[hidden],.wm-sw .wm-th[hidden]{display:none}",
+    ".wm-sw .wm-th{padding:0;width:30px}",
+    ".wm-sw img{width:20px;height:20px;object-fit:contain;display:block;pointer-events:none}",
+    ".wm-sw .wm-ni{margin-right:5px}.wm-sw .wm-e{font:17px/1 sans-serif}",
+    ".wm-sw.wm-big{max-width:100%;padding:4px;border-width:3px;gap:4px;font-size:19px}",
+    ".wm-big button{height:52px;min-width:52px;padding:0 20px}",
+    ".wm-sw.wm-big .wm-next,.wm-sw.wm-big .wm-set,.wm-sw.wm-big .wm-th{padding:0;width:52px}",
+    ".wm-big svg{width:22px;height:22px}.wm-big img{width:32px;height:32px}.wm-big .wm-ni{width:26px;height:26px}.wm-big .wm-e{font-size:28px}",
+    "@media (max-width:480px){.wm-sw.wm-big{padding:3px;border-width:2px;gap:2px;font-size:15px}.wm-big button{height:44px;min-width:44px;padding:0 9px}",
+    ".wm-sw.wm-big .wm-next,.wm-sw.wm-big .wm-set,.wm-sw.wm-big .wm-th{width:44px}.wm-big img{width:28px;height:28px}.wm-big .wm-ni{width:22px;height:22px}.wm-big .wm-e{font-size:24px}}",
     ".wm-sw svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}",
     // Dark pages (the page's own verdict, not the system setting): a dark pill.
     ".wm-sw.wm-dark{background:#1d1a2f;color:#fffdf6;border-color:#fffdf6}",
@@ -3114,25 +3123,32 @@
     "@media (prefers-reduced-motion: no-preference){.wm-sw button{transition:background-color .15s}}"
   ].join("\n");
 
-  var sw = null; // { host, buttons }
+  var sw = null, sws = []; // sw: the corner switch; sws: every switch drawn, with those in [data-weirdmode-switch]
+  var THEME_IMG = '<span class="wm-e" aria-hidden="true">\u2728</span>';
 
-  function buildSwitch() {
-    if (sw || !ready) return;
+  // Draw one switch. A corner one is fixed to the window; an inline one fills a page element (big or not).
+  function mkSwitch(parent, big) {
     var host = doc.createElement("weirdmode-switch");
-    host.id = "weirdmode-switch";
-    var v = POSITION.split("-");
-    host.style.cssText = "all:initial!important;position:fixed!important;z-index:2147483647!important;display:block!important;" +
-      "margin:0!important;padding:0!important;border:0!important;width:auto!important;height:auto!important;transform:none!important;" +
-      v[0] + ":max(12px,env(safe-area-inset-" + v[0] + ",0px))!important;" +
-      v[1] + ":max(12px,env(safe-area-inset-" + v[1] + ",0px))!important;";
+    if (!parent) {
+      host.id = "weirdmode-switch";
+      var v = POSITION.split("-");
+      host.style.cssText = "all:initial!important;position:fixed!important;z-index:2147483647!important;display:block!important;" +
+        "margin:0!important;padding:0!important;border:0!important;width:auto!important;height:auto!important;transform:none!important;" +
+        v[0] + ":max(12px,env(safe-area-inset-" + v[0] + ",0px))!important;" +
+        v[1] + ":max(12px,env(safe-area-inset-" + v[1] + ",0px))!important;";
+    } else if (!host.attachShadow) return null;
+    else host.style.cssText = "all:initial!important;display:inline-block!important;max-width:100%!important";
     var shadow = host.attachShadow ? host.attachShadow({ mode: "open" }) : host;
     var cls = host.attachShadow ? "" : "weirdmode-switch-fallback";
     if (dark) cls += " wm-dark";
+    if (big) cls += " wm-big";
+    var ni = opt("data-icon-normal");
     var html = '<div class="wm-sw ' + cls + '" role="group" aria-label="Weird mode">' +
-      '<button type="button" class="wm-normal" data-set="normal" aria-pressed="false">Normal</button>' +
-      '<button type="button" class="wm-weird" data-set="weird" aria-pressed="false">Weird</button>' +
-      '<button type="button" class="wm-next" aria-label="Next background" title="Next background">' + ICON_NEXT + '</button>' +
-      '<button type="button" class="wm-set" aria-label="Weird mode settings" title="Weird mode settings" aria-expanded="false" hidden>' + ICON_SET + '</button>' +
+      '<button type="button" class="wm-normal" part="normal" data-set="normal" aria-pressed="false">' + (ni ? '<img class="wm-ni" alt="" src="' + esc(ni) + '">' : "") + 'Normal</button>' +
+      '<button type="button" class="wm-weird" part="weird" data-set="weird" aria-pressed="false">Weird</button>' +
+      '<button type="button" class="wm-th" part="theme" hidden></button>' +
+      '<button type="button" class="wm-next" part="next" aria-label="Next background" title="Next background">' + ICON_NEXT + '</button>' +
+      '<button type="button" class="wm-set" part="settings" aria-label="Weird mode settings" title="Weird mode settings" aria-expanded="false" hidden>' + ICON_SET + '</button>' +
       '</div>';
     if (host.attachShadow) {
       shadow.innerHTML = "<style>" + SWITCH_CSS + "</style>" + html;
@@ -3141,19 +3157,32 @@
       shadow.innerHTML = "<style>" + SWITCH_CSS.replace(/:host\{all:initial\}/, "").replace(/\.wm-sw/g, "#weirdmode-switch .wm-sw") + "</style>" + html;
     }
     var q = function (s) { return shadow.querySelector(s); };
-    var b = { normal: q(".wm-normal"), weird: q(".wm-weird"), next: q(".wm-next"), set: q(".wm-set") };
+    var b = { normal: q(".wm-normal"), weird: q(".wm-weird"), th: q(".wm-th"), next: q(".wm-next"), set: q(".wm-set") };
     b.normal.addEventListener("click", function () { set("normal"); });
     b.weird.addEventListener("click", function () { set("weird"); });
+    b.th.addEventListener("click", function () {
+      var n = [""].concat(Object.keys(PACKS));
+      setPack(n[(n.indexOf(PACK) + 1) % n.length]);
+    });
     b.next.addEventListener("click", function () { next(); });
     b.set.addEventListener("click", function () { if (ctlLevel === "switch") openControls("sidebar", b.set); else closeControls(); });
-    root.appendChild(host);
-    sw = { host: host, b: b, box: q(".wm-sw") };
+    (parent || root).appendChild(host);
+    var r = { host: host, b: b, box: q(".wm-sw"), parent: parent };
+    sws.push(r);
+    return r;
   }
+  function buildSwitch() { if (!sw && ready) sw = mkSwitch(null, false); }
 
   function removeSwitch() {
     if (!sw) return;
     if (sw.host.parentNode) sw.host.parentNode.removeChild(sw.host);
+    sws.splice(sws.indexOf(sw), 1);
     sw = null;
+  }
+  // The theme button's picture: the page's own (data-icon-<theme>), else the theme's emoji.
+  function themeIcon(n) {
+    var u = opt("data-icon-" + (n || "all"));
+    return u ? '<img alt="" src="' + esc(u) + '">' : n && PACKS[n].emoji ? '<span class="wm-e" aria-hidden="true">' + PACKS[n].emoji + "</span>" : THEME_IMG;
   }
 
   function syncSwitch() {
@@ -3161,14 +3190,25 @@
     if (ready) {
       if (SWITCH === "on" || (SWITCH === "weird-only" && weird)) buildSwitch(); else removeSwitch();
     }
-    if (sw) {
-      sw.b.normal.setAttribute("aria-pressed", String(!weird));
-      sw.b.weird.setAttribute("aria-pressed", String(weird));
-      sw.b.next.hidden = !weird;
-      var c = eng && eng.cur;
-      sw.b.next.title = c ? "Next background (now: " + c.name + ")" : "Next background";
-      sw.b.set.hidden = !weird || MAX === "switch";
-      sw.b.set.setAttribute("aria-expanded", String(ctlLevel !== "switch"));
+    if (ready && doc.querySelectorAll) {
+      var hs = doc.querySelectorAll("[data-weirdmode-switch]"), j, k;
+      for (j = 0; j < hs.length; j++) {
+        for (k = 0; k < sws.length && sws[k].parent !== hs[j]; k++);
+        if (k === sws.length) mkSwitch(hs[j], hs[j].getAttribute("data-weirdmode-switch") === "big");
+      }
+    }
+    var c = eng && eng.cur, th = PACK ? PACKS[PACK].label : "All", i2;
+    for (i2 = 0; i2 < sws.length; i2++) {
+      var z = sws[i2], zb = z.b;
+      zb.normal.setAttribute("aria-pressed", String(!weird));
+      zb.weird.setAttribute("aria-pressed", String(weird));
+      zb.next.hidden = !weird;
+      zb.next.title = c ? "Next background (now: " + c.name + ")" : "Next background";
+      zb.th.hidden = !weird;
+      var tt = "Theme: " + th + ". Change theme";
+      if (zb.th.title !== tt) { zb.th.title = tt; zb.th.setAttribute("aria-label", tt); zb.th.innerHTML = themeIcon(PACK); }
+      zb.set.hidden = !weird || MAX === "switch";
+      zb.set.setAttribute("aria-expanded", String(ctlLevel !== "switch"));
     }
     if (doc.querySelectorAll) {
       var btns = doc.querySelectorAll("[data-weirdmode-set]"), i;
