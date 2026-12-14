@@ -44,7 +44,7 @@
 
   /* Header */
   .head { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; align-items: center; }
-  .head .pic { grid-row: span 2; width: 88px; height: 88px; display: block; border-radius: 18px; }
+  .head .pic { grid-row: span 2; width: 88px; height: 88px; display: block; }
   .head h1 { font-size: 40px; margin: 0; }
   .head .tagline { margin: 0; font-weight: 700; font-size: 17px; }
   .head .intro, .head .bigrow, .head .install { grid-column: 1 / -1; }
@@ -105,7 +105,7 @@
          Until the catalog is read, or if it cannot be, it steps through the cat faces in demo/.
          If a page ever registers a picture source named "orange" or "ohm"
          (weirdmode.images.source(name, fn)), that source is used when the catalog is not. -->
-    <img class="pic" src="demo/cat-happy.svg" width="88" height="88" alt="Orange the cat" data-weirdmode-tilt
+    <img class="pic" src="demo/orange-hex.png" width="88" height="88" alt="Orange the cat" data-weirdmode-tilt
       data-weirdmode-images="source:catalog:hex, source:orange:hex, source:ohm, demo/cat-happy.svg, demo/cat-wink.svg, demo/cat-surprised.svg, demo/cat-sleepy.svg, demo/cat-love.svg, demo/cat-grumpy.svg, demo/cat-silly.svg">
     <h1 data-weirdmode-title=""><span data-weirdmode-title-accent>weird</span>mode</h1>
     <p class="tagline" data-weirdmode-taglines="Your website has been far too serious. We can help. | Now with one hundred percent more wobble. | The buttons still work. They just look happier. | Business in the front, party in the background. | Every page deserves a dance break. | Approved by nobody, enjoyed by everybody.">A Normal | Weird switch for your web pages.</p>
