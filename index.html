@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>weirdmode</title>
-<script src="weirdmode.js?v=0.9.0" id="weirdmode-script" data-seasonal="on" data-catalog="orange"
+<script src="weirdmode.js?v=0.10.0" id="weirdmode-script" data-seasonal="on" data-catalog="orange"
   data-icon-normal="demo/rainbow-hex.png" data-icon-all="demo/icon-orange.png" data-icon-holiday="demo/icon-tree.png"></script>
 <style>
   :root { --bg: #f4f1ea; --card: rgba(255, 253, 246, .96); --ink: #1d1a2f; --soft: #57536b; --line: #d9d3c4; --accent: #3a5bd9; --code: #efeae0; --tile: #ebe6da;
@@ -53,7 +53,7 @@
   .notes-intro { margin: 0; font-size: 14px; }
   @media (max-width: 560px) { .notes { grid-template-columns: minmax(0, 1fr); } }
   .row button[data-weirdmode-pack][aria-pressed="true"] { background: var(--ink); color: var(--bg); }
-  /* The switch with the two buttons that open the sidebar and the full view */
+  /* The switch with the two buttons that open the sidebar */
   .bigrow { display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: center; justify-content: center; padding: 6px; }
   .bigrow .opt { min-height: 44px; }
 
@@ -164,7 +164,7 @@
 
   <section class="card" aria-labelledby="controls">
     <h2 id="controls">Change what you see: the standard controls</h2>
-    <p>Every site that uses weirdmode gets the same controls, in three levels. Try them here.</p>
+    <p>Every site that uses weirdmode gets the same controls, in two levels. Try them here.</p>
     <p id="reload" hidden>Your browser kept an older copy of weirdmode.js. Reload the page to try the controls.</p>
     <ol class="levels">
       <li>
@@ -176,18 +176,18 @@
         <div class="row"><button type="button" data-weirdmode-controls="sidebar">Open the sidebar</button></div>
       </li>
       <li>
-        <p><b>The full view.</b> "Choose exactly…" opens a gallery for each part, so you can pick the exact background, title style, tagline, picture or Hex Machine picture. Rotate or Surprise me lets it change by itself again.</p>
-        <div class="row"><button type="button" data-weirdmode-controls="full">Open the full view</button></div>
+        <p><b>The pickers.</b> In the sidebar, expand a part (the arrow beside its name) to pick the exact background, title style, tagline, picture or Hex Machine picture. Rotate or Surprise me lets it change by itself again.</p>
+        <div class="row"><button type="button" id="b-pickers" data-weirdmode-controls="sidebar">Open the pickers</button></div>
       </li>
     </ol>
     <h3>On your own site</h3>
-    <p>Your choices are remembered on each visitor's browser. To keep things simple, cap the controls on the script tag: <code>data-controls="switch"</code> shows only the switch, <code>data-controls="sidebar"</code> stops at the sidebar. Any button with <code>data-weirdmode-controls="sidebar"</code> or <code>"full"</code> opens them from your page. The README lists every option.</p>
+    <p>Your choices are remembered on each visitor's browser. To keep things simple, cap the controls on the script tag: <code>data-controls="switch"</code> shows only the switch, <code>data-controls="sidebar"</code> is the default and the most there is. Any button with <code>data-weirdmode-controls="sidebar"</code> opens it from your page (<code>"full"</code> is an old name for the same thing). The README lists every option.</p>
     <p>To start every visitor on a theme, add <code>data-pack="holiday"</code> to the script tag; any button with <code>data-weirdmode-pack="holiday"</code> or <code>"all"</code> switches it from your page.</p>
   </section>
 
   <section class="card" aria-labelledby="themes">
     <h2 id="themes">Themes</h2>
-    <p>A theme narrows every part of Weird to things that belong together. Holiday has winter backgrounds, festive title styles, its own taglines and ticker lines, and Hex Machine pictures tagged for the holidays. All brings back everything. The sidebar and the full view have the same choice.</p>
+    <p>A theme narrows every part of Weird to things that belong together. Holiday has winter backgrounds, festive title styles, its own taglines and ticker lines, and Hex Machine pictures tagged for the holidays. All brings back everything. The sidebar has the same choice.</p>
     <div class="row" role="group" aria-label="Themes">
       <button type="button" data-weirdmode-pack="holiday" aria-pressed="false">Try Holiday</button>
       <button type="button" data-weirdmode-pack="all" aria-pressed="true">Back to All</button>
@@ -212,7 +212,7 @@
 &lt;img class="orange-banner" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="
      data-weirdmode-images="source:catalog:header" data-weirdmode-only="weird"&gt;
 &lt;img src="logo.png" alt="Site logo" data-weirdmode-images="source:catalog:hex+character"&gt;</pre>
-    <p>A slot with your own picture (the logo) keeps it in Normal; a slot that takes two kinds follows a pick of either in the full view. A slot with <code>data-weirdmode-only="weird"</code> and the tiny placeholder shows only in Weird. weirdmode sets no size, and header pictures are up to 1440 pixels wide, so size the slots in your CSS and hide them until a picture is in them:</p>
+    <p>A slot with your own picture (the logo) keeps it in Normal; a slot that takes two kinds follows a pick of either in the sidebar's picker. A slot with <code>data-weirdmode-only="weird"</code> and the tiny placeholder shows only in Weird. weirdmode sets no size, and header pictures are up to 1440 pixels wide, so size the slots in your CSS and hide them until a picture is in them:</p>
     <pre>.orange-banner { display: block; width: 100%; height: auto; aspect-ratio: 4 / 1; object-fit: contain; }
 .orange-banner:not([data-weirdmode-asset]) { display: none; }
 [hidden] { display: none !important; }</pre>

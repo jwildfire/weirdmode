@@ -1,4 +1,4 @@
-// Browser checks for packs (weirdmode 0.9.0): the Themes choice and the Holiday pack.
+// Browser checks for packs (weirdmode 0.10.0): the Themes choice and the Holiday pack.
 // Starts nothing itself: serve this folder, then run
 //   node tools/check-packs.mjs [base-url]          (default http://127.0.0.1:4897/)
 // Uses test/features.html, test/catalog.html with the holiday fixture (made by
@@ -107,7 +107,7 @@ const shadow = (page, js) => page.evaluate(new Function("return (function (r) {"
   {
     const t = await open(browser, { attrs: { "data-rotate": "1" } });
     const p = t.page;
-    report(await p.evaluate(() => weirdmode.pack() === null && weirdmode.version === "0.9.0"), "k1 All: pack() is null at load, version 0.9.0");
+    report(await p.evaluate(() => weirdmode.pack() === null && weirdmode.version === "0.10.0"), "k1 All: pack() is null at load, version 0.10.0");
     await p.evaluate(() => weirdmode.set("weird"));
     await sleep(400);
     const s = await feat(p);
@@ -249,25 +249,31 @@ const shadow = (page, js) => page.evaluate(new Function("return (function (r) {"
     await t2.ctx.close();
   }
 
-  // k6: the Themes control at level 3 (full view) shows what is in the pack.
+  // k6: the pickers in the sidebar show what is in the pack.
   {
     const t = await open(browser, { attrs: { "data-seasonal": "on" }, url: FEATURES + "?weirdmode-season=12" });
     const p = t.page;
-    await p.evaluate(() => weirdmode.controls.open("full"));
+    await p.evaluate(() => weirdmode.controls.open("sidebar"));
     await sleep(500);
-    const count = () => shadow(p, "var f = r.querySelector('.wm-full'); return { bg: f.querySelectorAll('[data-act=bg][data-id]:not([data-id=\"\"])').length, titles: f.querySelectorAll('[data-act=title]:not([data-v=\"\"])').length, seasonal: /Seasonal/.test(f.textContent), group: !!f.querySelector('[role=group][aria-label=Themes]'), note: (f.querySelector('.wm-body > p small') || {}).textContent || '' };");
+    const expand = async (sec) => { await shadow(p, "r.querySelector('[data-act=sec][data-sec=" + sec + "]').click();"); await sleep(400); };
+    const count = () => shadow(p, "var f = r.querySelector('.wm-pick:not([hidden]),.wm-pi:not([hidden])'); if (!f) return null; return { bg: f.querySelectorAll('[data-act=bg][data-id]:not([data-id=\"\"])').length, titles: f.querySelectorAll('[data-act=title]:not([data-v=\"\"])').length, seasonalRow: !!r.querySelector('[data-act=sec][data-sec=seasonal]'), seasonalSwitch: !!r.querySelector('[data-part=seasonal]'), group: !!r.querySelector('.wm-side [role=group][aria-label=Themes]'), note: (f.querySelector('p small') || {}).textContent || '' };");
+    await expand("titles");
     const all = await count();
-    await shadow(p, "r.querySelector('.wm-full [data-act=pack][data-v=holiday]').focus();");
+    await shadow(p, "r.querySelector('.wm-side [data-act=pack][data-v=holiday]').focus();");
     await p.keyboard.press("Space");
     await sleep(500);
     const hol = await count();
     const focus = await p.evaluate(() => { const a = document.getElementById("weirdmode-controls").shadowRoot.activeElement; return a && a.getAttribute("data-v"); });
-    report(all.group && all.titles === 19 && all.seasonal, "k6 full view, All: a Themes group, nineteen title styles, the Seasonal section", JSON.stringify(all));
-    report(hol.bg === H.backgrounds.length && hol.titles === H.titles.length && !hol.seasonal && /Only what is in Holiday/.test(hol.note),
-      "k6 full view, Holiday: only the pack's backgrounds and title styles, a note says so", JSON.stringify(hol));
-    const lines = await shadow(p, "return Array.prototype.map.call(r.querySelectorAll('.wm-full [data-act=tag]'), function (b) { return b.textContent; }).filter(Boolean);");
-    report(lines.length > 0 && lines.every((x) => H.taglines.indexOf(x) >= 0 || x === "Rotate" || /Rotate|Surprise/.test(x)), "k6 full view, Holiday: taglines listed are the pack's", lines.slice(0, 2).join(" | "));
-    report(focus === "holiday", "k6 full view: focus returns to the Holiday button after the rebuild", focus);
+    report(all && all.group && all.titles === 19 && all.seasonalRow && /^All: everything is shown here/.test(all.note), "k6 sidebar picker, All: a Themes group, nineteen title styles, a Seasonal backgrounds row", JSON.stringify(all));
+    report(hol && hol.titles === H.titles.length && !hol.seasonalRow && hol.seasonalSwitch && /Only what is in Holiday/.test(hol.note),
+      "k6 sidebar picker, Holiday: the open Titles picker narrows to the pack's styles with a note; Seasonal is a plain switch", JSON.stringify(hol));
+    await expand("backgrounds");
+    const bgs = await count();
+    report(bgs && bgs.bg === H.backgrounds.length && /Only what is in Holiday/.test(bgs.note), "k6 sidebar picker, Holiday: only the pack's backgrounds", JSON.stringify(bgs));
+    await expand("taglines");
+    const lines = await shadow(p, "return Array.prototype.map.call(r.querySelectorAll('.wm-pick [data-act=tag]'), function (b) { return b.textContent; }).filter(Boolean);");
+    report(lines.length > 0 && lines.every((x) => H.taglines.indexOf(x) >= 0 || /Rotate|Surprise/.test(x)), "k6 sidebar picker, Holiday: taglines listed are the pack's", lines.slice(0, 2).join(" | "));
+    report(focus === "holiday", "k6 sidebar: focus stays on the Holiday button after the rebuild", focus);
     await p.keyboard.press("Escape");
     await sleep(200);
     await t.ctx.close();
@@ -305,10 +311,10 @@ const shadow = (page, js) => page.evaluate(new Function("return (function (r) {"
     await p.evaluate(() => weirdmode.controls.open("sidebar"));
     await sleep(400);
     const o2 = await shadow(p, "var s = r.querySelector('.wm-side'), g = s.querySelector('[role=group][aria-label=Themes]'); return { page: document.documentElement.scrollWidth - innerWidth, side: s.scrollWidth - s.clientWidth, group: g.getBoundingClientRect().right - innerWidth };");
-    await p.evaluate(() => weirdmode.controls.open("full"));
-    await sleep(500);
-    const o3 = await shadow(p, "var f = r.querySelector('.wm-full'); return { page: document.documentElement.scrollWidth - innerWidth, full: f.scrollWidth - f.clientWidth };");
-    report(o1 <= 0 && o2.page <= 0 && o2.side <= 0 && o2.group <= 0 && o3.page <= 0 && o3.full <= 0, "k7 390 px: no sideways overflow on the page, the sidebar or the full view, with Holiday",
+    await shadow(p, "r.querySelector('[data-act=sec][data-sec=titles]').click();");
+    await sleep(400);
+    const o3 = await shadow(p, "var s = r.querySelector('.wm-side'), i = r.querySelector('.wm-pi:not([hidden])'); return { page: document.documentElement.scrollWidth - innerWidth, side: s.scrollWidth - s.clientWidth, inline: !!i && i.getBoundingClientRect().right - innerWidth };");
+    report(o1 <= 0 && o2.page <= 0 && o2.side <= 0 && o2.group <= 0 && o3.page <= 0 && o3.side <= 0 && o3.inline <= 0, "k7 390 px: no sideways overflow on the page, the sidebar or an open inline picker, with Holiday",
       JSON.stringify({ o1, o2, o3 }));
     await t.ctx.close();
   }

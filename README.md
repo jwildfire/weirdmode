@@ -46,7 +46,7 @@ All optional, as attributes on the script tag.
 | `data-rotate` | Seconds between title, tagline and picture changes | 12 |
 | `data-fonts` | `off`: no Google Fonts request; titles use system fonts | on |
 | `data-seasonal` | `on`: seasonal backgrounds take turns in their months | off |
-| `data-controls` | `switch`, `sidebar` or `full`: the highest level of the [standard controls](#controls) visitors can open | `full` |
+| `data-controls` | `switch` or `sidebar`: the highest level of the [standard controls](#controls) visitors can open (`full` is an old name for `sidebar`) | `sidebar` |
 | `data-pack` | `holiday`: every visitor starts with this pack until they choose another. See [Packs](#packs). | none (All) |
 | `data-icon-all`, `data-icon-holiday`, `data-icon-<pack>` | The address of a picture for that theme's button in the switch. See [The theme button](#the-theme-button). | an emoji |
 | `data-icon-normal` | The address of a small picture shown before the word Normal in the switch | none |
@@ -68,7 +68,6 @@ Your own buttons, anywhere on the page:
 <button data-weirdmode-shuffle>Shuffle</button>
 <label><input type="checkbox" data-weirdmode-hold> Stay on this one</label>
 <button data-weirdmode-controls="sidebar">Settings</button>
-<button data-weirdmode-controls="full">Choose exactly</button>
 <button data-weirdmode-controls="close">Close the controls</button>
 <button data-weirdmode-pack="holiday">Holiday</button>
 <button data-weirdmode-pack="all">Everything</button>
@@ -80,7 +79,7 @@ Kept in step with the mode:
 - `[data-weirdmode-hold]` checkboxes get `checked`.
 - `[data-weirdmode-pack]` buttons get `aria-pressed="true"` on the one for the pack in use (`all` when none is).
 
-Previous, Next and Shuffle turn Weird on first when it is off. So do the `data-weirdmode-controls` buttons, which also get `aria-expanded` while their level is open.
+Previous, Next and Shuffle turn Weird on first when it is off. So do the `data-weirdmode-controls` buttons, which also get `aria-expanded` while the sidebar is open. The value `"full"` is an old name for `"sidebar"` and still works.
 
 URL:
 - `?weirdmode=weird` or `?weirdmode=normal` shows that mode for this page view only. It does not change the visitor's saved choice, so a shared link never switches anyone's setting. Switching on the page afterwards saves as usual.
@@ -114,13 +113,13 @@ weirdmode.images.source("name", fn)
 weirdmode.panel("main.post") // set or change the reading panel; null turns it off; returns the selector in use
 weirdmode.panelSelector     // the selector in use, or null
 weirdmode.dark              // true when the page is judged (or set by data-theme) dark
-weirdmode.controls.open("sidebar") // or "full"; turns Weird on first. See Controls.
+weirdmode.controls.open("sidebar") // turns Weird on first ("full" is an old name for it). See Controls.
 weirdmode.parts.set("ticker", false) // turn one part off (saved); see Controls
 weirdmode.pin("titles", 7)  // always this title style; null lets it change again
 weirdmode.pack()            // the pack in use, or null for All; see Packs
 weirdmode.pack("holiday")   // choose one (saved); null or "all" for All
 weirdmode.packs             // what each pack holds
-weirdmode.version           // "0.9.0"
+weirdmode.version           // "0.10.0"
 weirdmode.state             // "normal", "running", "still", "hidden" or "paused"
 
 document.addEventListener("weirdmode:change", e => e.detail.mode);
@@ -171,11 +170,21 @@ What it costs, and the limits it keeps:
 
 ## Controls
 
-Every site that uses weirdmode gets the same controls, in three levels. Visitors move between them; nothing on your page has to be built.
+Every site that uses weirdmode gets the same controls, in two levels. Visitors move between them; nothing on your page has to be built.
 
-1. The switch. The small Normal | Weird switch in the corner. In Weird it also has a theme button, a next button and a settings button (a sliders icon, "Weird mode settings") that opens level 2.
-2. The sidebar. A panel at the right edge (a sheet at the bottom on screens under 600px wide). It has Normal | Weird, the background now showing with Previous, Next and Shuffle, an on/off switch for each part the page uses, "Change by itself", and "Choose exactly…" for level 3. It does not block the page. Esc or the close button closes it, and focus goes back to the button that opened it.
-3. The full view. A dialog (full screen on phones) with a collapsible section per part, each with that part's switch: live thumbnails of every background with "Surprise me" first, the seasonal backgrounds with their months, samples of the nineteen title styles, the page's taglines, and its pictures. Picking one shows it and keeps it; "Rotate" or "Surprise me" lets that part change by itself again. Only thumbnails on screen draw, and they stop when the section or the view closes.
+1. The switch. The small Normal | Weird switch in the corner. In Weird it also has a theme button, a next button and a settings button (a sliders icon, "Weird mode settings") that opens the sidebar.
+2. The sidebar. A panel at the right edge (a sheet at the bottom on screens under 600px wide). It has Normal | Weird, the background now showing with Previous, Next and Shuffle, the Themes choice, a list of the parts the page uses, and "Change by itself". It does not block the page. Esc or the close button closes it, and focus goes back to the button that opened it.
+
+Every part in the list has an on/off switch at the right. When a part has something to pick, its row also has an expand button (an arrow and the part's name). Expanding it pops open that part's picker:
+
+- Backgrounds: live thumbnails of every background with "Surprise me" first. The seasonal backgrounds, with their months, are their own row when the page uses them.
+- Titles: samples of the nineteen title styles. Taglines: the page's lines. Pictures: the page's pictures. Each Hex Machine picture type has its own row.
+- Picking one shows it and keeps it; "Rotate" or "Surprise me" lets that part change by itself again.
+- On a window at least 720px wide the picker is a panel beside the sidebar. Only one is open at a time; opening another replaces it. On narrower windows and phones it opens under its row, inside the sidebar.
+- Esc closes the picker first, and a second Esc closes the sidebar. Closing a picker puts focus back on its expand button.
+- Only the thumbnails of an open picker draw, and they stop when it closes.
+
+Switches show their state with the knob position, and a switch that is on also has a rainbow track.
 
 The parts are `backgrounds`, `seasonal`, `titles`, `taglines`, `pictures` and `ticker`. The controls list only the parts a page uses (seasonal only with `data-seasonal="on"` in a month that has a set). Turning a part off puts it back to Normal at once; turning backgrounds off also removes the page transparency and the reading panel. Switching to Normal closes the controls and leaves nothing behind.
 
@@ -183,15 +192,15 @@ Cap the levels on the script tag:
 
 ```html
 <script src="weirdmode.js" data-controls="switch"></script>  <!-- only the switch -->
-<script src="weirdmode.js" data-controls="sidebar"></script> <!-- no full view -->
+<script src="weirdmode.js" data-controls="sidebar"></script> <!-- the default: the sidebar and its pickers -->
 ```
 
-`data-switch="off"` still hides the switch; your own `data-weirdmode-controls` buttons can open the sidebar or full view instead.
+`data-switch="off"` still hides the switch; your own `data-weirdmode-controls` buttons can open the sidebar instead.
 
 ```js
-weirdmode.controls.open("sidebar")   // or "full"; capped by data-controls
+weirdmode.controls.open("sidebar")   // capped by data-controls; "full" works as "sidebar"
 weirdmode.controls.close()
-weirdmode.controls.level             // "switch", "sidebar" or "full"
+weirdmode.controls.level             // "switch" or "sidebar"
 weirdmode.controls.max               // the cap
 weirdmode.parts.get("titles")        // true or false
 weirdmode.parts.set("titles", false) // saved; fires weirdmode:parts
@@ -205,7 +214,7 @@ weirdmode.pin("titles", null)        // change by itself again
 weirdmode.pins()                     // { backgrounds, titles, taglines, pictures }
 ```
 
-The sidebar and the full view also have a Themes choice near the top: All, or one of the [packs](#packs). In the full view, choosing a pack narrows every section to what is in it.
+The sidebar also has a Themes choice near the top: All, or one of the [packs](#packs). When a pack is chosen, every picker shows only what is in it, and says so.
 
 ### The theme button
 
@@ -336,7 +345,7 @@ This project's home page (`index.html`) uses it: in Weird, a Hex Machine header,
 - Each asset is checked on its own; a bad one is dropped and the rest still work. Paths under a `custom` or `figures` folder, anything but PNG or GIF, and assets not marked `public` are refused.
 - A slot shows the assets of its types that are switched on and suit the page now: light or dark (an asset's dark variant is used on a dark page), and its months, if it lists any. When nothing fits, the slot goes back to its own picture. Under reduced motion an animated asset shows its still, or its first frame.
 - The picture carries `data-weirdmode-asset` and `data-weirdmode-asset-type`, and an `aria-label` from the asset's `alt`.
-- Each type is its own part, `catalog:<type>`: an indented switch under "Pictures" in the sidebar, and a gallery section in the full view to pin one asset or go back to Rotate. `weirdmode.parts.set("catalog:footer", false)` and `weirdmode.pin("catalog:footer", "gif-hacker-small")` do the same from script.
+- Each type is its own part, `catalog:<type>`: an indented switch under "Pictures" in the sidebar, and a picker (an expandable row) to pin one asset or go back to Rotate. `weirdmode.parts.set("catalog:footer", false)` and `weirdmode.pin("catalog:footer", "gif-hacker-small")` do the same from script.
 - If anything goes wrong (bad address, network, timeout, an HTTP error, too large, not JSON, another version, no usable asset), the page looks exactly as it would without a catalog, and one `console.info` line says why.
 
 From script:
@@ -514,7 +523,7 @@ Because the values are `var()` references, they switch with your theme: when `<h
 
 ## Storage
 
-`localStorage` keys `weirdmode.mode`, `weirdmode.bg`, `weirdmode.hold`, `weirdmode.parts` (the parts turned off) `weirdmode.pins` (the picks from the full view) and `weirdmode.pack` (the Themes choice, written only once a visitor makes one) only (catalog parts and pins are saved there too, as `catalog:<type>`; the catalog itself is never stored), all wrapped so private browsing cannot break the page. With `data-remember="off"` none of them is written. Loading the file twice is safe: the second copy does nothing.
+`localStorage` keys `weirdmode.mode`, `weirdmode.bg`, `weirdmode.hold`, `weirdmode.parts` (the parts turned off) `weirdmode.pins` (the picks from the pickers) and `weirdmode.pack` (the Themes choice, written only once a visitor makes one) only (catalog parts and pins are saved there too, as `catalog:<type>`; the catalog itself is never stored), all wrapped so private browsing cannot break the page. With `data-remember="off"` none of them is written. Loading the file twice is safe: the second copy does nothing.
 
 ## Comfort and performance
 
@@ -543,7 +552,7 @@ node tools/check.mjs http://127.0.0.1:4897/
 
 `tools/check-catalog.mjs` checks pictures from a catalog against `test/catalog.html`, using the copy of the fixture catalog in `test/catalog/` (made with `tools/pull-catalog.mjs`); `tools/check-sticker.mjs` checks the sticker sheet; `tools/check-toggle.mjs` checks the home page's big switch and theme button; `tools/check-packs.mjs` checks packs and the Themes control, with the holiday fixture `test/catalog/catalog-holiday.json` (code-drawn placeholders, made with `tools/make-holiday-fixture.mjs`). All take the same address.
 
-The home page (`index.html`) uses `data-catalog="orange"`. In the checks, requests to the Hex Machine's address are answered from the same fixture in `test/catalog/`, so no check reaches the network. `tools/check-catalog.mjs` checks the home page's slots, switches, gallery and offline behavior (checks w1 to w7). One separate run reads the real public catalog. It needs the network, and it is not part of the offline checks:
+The home page (`index.html`) uses `data-catalog="orange"`. In the checks, requests to the Hex Machine's address are answered from the same fixture in `test/catalog/`, so no check reaches the network. `tools/check-catalog.mjs` checks the home page's slots, switches, pickers and offline behavior (checks w1 to w7). One separate run reads the real public catalog. It needs the network, and it is not part of the offline checks:
 
 ```sh
 node tools/check-catalog.mjs --live http://127.0.0.1:4897/

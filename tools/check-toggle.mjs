@@ -1,4 +1,4 @@
-// Browser checks for the home page's big standard switch and the theme button (weirdmode 0.9.0).
+// Browser checks for the home page's big standard switch and the theme button (weirdmode 0.10.0).
 // Starts nothing itself: serve this folder, then run
 //   node tools/check-toggle.mjs [base-url]          (default http://127.0.0.1:4897/)
 // Needs Playwright with Chromium (WEIRDMODE_PLAYWRIGHT, WEIRDMODE_CHANNEL=chrome as in check.mjs).
@@ -201,7 +201,7 @@ const sleep2 = sleep;
     await sleep(300);
     s = await read(p);
     report(s.mode === "weird" && s.big.weird === "true" && s.big.thVisible, "t3 the corner switch to Weird: the big switch shows Weird and the theme button", JSON.stringify(s.big));
-    // The sidebar's and the full view's Themes choice.
+    // The sidebar's Themes choice, also with a picker open.
     await p.evaluate(() => weirdmode.controls.open("sidebar"));
     await sleep(400);
     await p.evaluate(() => { const h = [...document.querySelectorAll("*")].filter((e) => e.shadowRoot).map((e) => e.shadowRoot.querySelector("[data-act=pack][data-v=holiday]")).find(Boolean); if (h) h.click(); });
@@ -213,12 +213,12 @@ const sleep2 = sleep;
     await sleep(400);
     const side = await p.evaluate(() => { const r = [...document.querySelectorAll("*")].filter((e) => e.shadowRoot).map((e) => e.shadowRoot.querySelector("[data-act=pack][data-v='']")).find(Boolean); return r && r.getAttribute("aria-pressed"); });
     report(side === "true", "t3 the theme button with the sidebar open: the sidebar's All choice is pressed", String(side));
-    await p.evaluate(() => weirdmode.controls.open("full"));
+    await p.evaluate(() => { const b = [...document.querySelectorAll("*")].filter((e) => e.shadowRoot).map((e) => e.shadowRoot.querySelector("[data-act=sec][data-sec=backgrounds]")).find(Boolean); if (b) b.click(); });
     await sleep(400);
     await p.evaluate(() => { const h = [...document.querySelectorAll("*")].filter((e) => e.shadowRoot).map((e) => e.shadowRoot.querySelector("[data-act=pack][data-v=holiday]")).find(Boolean); if (h) h.click(); });
     await sleep(400);
     s = await read(p);
-    report(s.pack === "holiday" && file(s.big.thSrc) === "icon-tree.png", "t3 the full view's Holiday choice: the big switch shows the tree", file(s.big.thSrc));
+    report(s.pack === "holiday" && file(s.big.thSrc) === "icon-tree.png", "t3 Holiday chosen with a picker open: the big switch shows the tree", file(s.big.thSrc));
     report(t.errors.length === 0, "t3 no console errors", t.errors.slice(0, 2).join(" | "));
     await t.ctx.close();
   }

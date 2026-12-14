@@ -1,4 +1,4 @@
-/*! weirdmode 0.9.0 | https://github.com/jwildfire/weirdmode */
+/*! weirdmode 0.10.0 | https://github.com/jwildfire/weirdmode */
 /* Weird mode for any web page: a Normal | Weird switch, and in Weird a set of animated
  * backgrounds (forty in all, thirty in the cycle, plus seventeen seasonal ones), and page
  * features you opt into by attribute. One file, no dependencies, no build step.
@@ -18,13 +18,14 @@
  *   data-rotate="<seconds>"            titles, taglines and pictures change every N seconds (default 12)
  *   data-fonts="off"                   no Google Fonts request; titles use system fonts
  *   data-seasonal="on"                 seasonal backgrounds take turns in their months (default off)
- *   data-controls="switch|sidebar|full" the most the standard controls offer (default full)
+ *   data-controls="switch|sidebar"      the most the standard controls offer (default sidebar; "full" is an old name for it)
  *   data-catalog="orange|<address>"     a picture catalog for source:catalog slots (see README)
  *   data-pack="holiday"                a pack every visitor starts with (default none: All)
  *
- * Standard controls, three levels: 1 the switch; 2 a sidebar (in Weird, the switch's settings
- * button) with Previous, Next, Shuffle and an on/off switch per part; 3 a full view with a
- * gallery per part to choose exactly. Parts: backgrounds, seasonal, titles, taglines, pictures,
+ * Standard controls, two levels: 1 the switch; 2 a sidebar (in Weird, the switch's settings
+ * button) with Previous, Next, Shuffle and an on/off switch per part. A part with something to
+ * pick has an expand button that pops open its picker (beside the sidebar, or under the row on
+ * narrow windows) to choose exactly. Parts: backgrounds, seasonal, titles, taglines, pictures,
  * ticker. Turning a part off puts it back as in Normal while the rest stays Weird.
  * API: window.weirdmode.get() set("normal"|"weird") toggle() next() prev() shuffle() show(id)
  *      hold(true|false) preview(canvas, id) current()
@@ -37,7 +38,7 @@
  *      .version .state .frames .layer
  *      .seasonal (ids) .season (the set taking turns now) info(id) -> {id, name, kind, seasonal, months}
  *      rotate() taglines(el, [lines]) images.source(name, fn) images.next(img) .rotating
- *      controls.open("sidebar"|"full") controls.close() controls.level controls.max
+ *      controls.open("sidebar") ("full" works as "sidebar") controls.close() controls.level controls.max
  *      parts.get(name) parts.set(name, on) parts.all() parts.used()
  *      pin(part, value|null) pins(): backgrounds an id (shows and holds it), titles a style
  *        number 1-19 (every title), taglines a line's text, pictures a list entry or "source:name".
@@ -60,7 +61,7 @@
  *   [data-weirdmode-only="weird|normal"]    shown in that mode only
  * Page buttons: [data-weirdmode-set="normal|weird"] [data-weirdmode-toggle] (both get aria-pressed)
  *               [data-weirdmode-next] [data-weirdmode-prev] [data-weirdmode-shuffle]; checkbox [data-weirdmode-hold];
- *               [data-weirdmode-controls="sidebar|full|close"] (gets aria-expanded);
+ *               [data-weirdmode-controls="sidebar|close"] ("full" works as "sidebar"; gets aria-expanded);
  *               [data-weirdmode-pack="holiday|all"] (gets aria-pressed; a pack turns Weird on).
  * Reading panel variables: --weirdmode-panel-bg, --weirdmode-panel-radius, --weirdmode-panel-padding,
  *               --weirdmode-panel-shadow.
@@ -1810,7 +1811,7 @@
   // ---------------------------------------------------------------------------------------
   // Options, from the script tag that loaded this file
   // ---------------------------------------------------------------------------------------
-  var VERSION = "0.9.0";
+  var VERSION = "0.10.0";
   var root = doc.documentElement;
   var me = doc.currentScript;
   if (!me) {
@@ -1867,7 +1868,7 @@
   INTERVAL = INTERVAL >= 1 ? INTERVAL : 0;
   var holding = load(HOLD_KEY) === "1";
 
-  // Parts of Weird a reader turned off, and choices pinned in the full view.
+  // Parts of Weird a reader turned off, and choices pinned in the pickers.
   var PARTS_KEY = "weirdmode.parts", PINS_KEY = "weirdmode.pins";
   var PART_NAMES = ["backgrounds", "seasonal", "titles", "taglines", "pictures", "ticker"];
   var OFF = {}, PINS = {};
@@ -3220,7 +3221,7 @@
       var cbs = doc.querySelectorAll("[data-weirdmode-controls]");
       for (i = 0; i < cbs.length; i++) {
         var lv = cbs[i].getAttribute("data-weirdmode-controls");
-        if (lv === "sidebar" || lv === "full") cbs[i].setAttribute("aria-expanded", String(ctlLevel === lv));
+        if (lv === "sidebar" || lv === "full") cbs[i].setAttribute("aria-expanded", String(ctlLevel === "sidebar"));
       }
       var pks = doc.querySelectorAll("[data-weirdmode-pack]");
       for (i = 0; i < pks.length; i++) pks[i].setAttribute("aria-pressed", String(pks[i].getAttribute("data-weirdmode-pack").replace(/^all$/, "") === PACK));
@@ -3330,13 +3331,14 @@
   // ---------------------------------------------------------------------------------------
   // The standard controls. Level 1 is the switch above. Level 2, the sidebar: a drawer at the
   // right edge (a sheet at the bottom on narrow windows), not modal, with an on/off switch per
-  // part. Level 3, the full view: a dialog with a gallery per part. Both live in one shadow
-  // root, exist only while open, and only in Weird. data-controls caps the level.
+  // part. A part with something to pick has an expand button: its picker opens in a panel
+  // beside the sidebar, or under its row on narrow windows. All live in one shadow root, exist
+  // only while open, and only in Weird. data-controls="switch" keeps only the switch.
   // ---------------------------------------------------------------------------------------
-  var MAX = opt("data-controls");
-  if (MAX !== "switch" && MAX !== "sidebar") MAX = "full";
-  var RANK = { "switch": 0, sidebar: 1, full: 2 };
-  var ctlLevel = "switch", ctl = null; // { host, root, box, side, back, full, opener, thumbs }
+  var MAX = opt("data-controls"); // "full" is the old name for "sidebar"
+  if (MAX !== "switch") MAX = "sidebar";
+  var RANK = { "switch": 0, sidebar: 1 };
+  var ctlLevel = "switch", ctl = null; // { host, root, box, side, pick, opener, thumbs, open, wide }
   var ICON_X = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   var ICON_MORE = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg>';
   var MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
@@ -3345,17 +3347,17 @@
     ".wm-c{font:500 14px/1.35 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#1d1a2f;-webkit-text-size-adjust:100%}",
     ".wm-c *{box-sizing:border-box}",
     ".wm-c [hidden]{display:none!important}",
-    ".wm-c .wm-side,.wm-c .wm-full{position:fixed;background:#fffdf6;color:#1d1a2f;border:2px solid #1d1a2f;box-shadow:0 10px 40px rgba(0,0,0,.35);overscroll-behavior:contain}",
+    ".wm-c .wm-side,.wm-c .wm-pick{position:fixed;background:#fffdf6;color:#1d1a2f;border:2px solid #1d1a2f;box-shadow:0 10px 40px rgba(0,0,0,.35);overscroll-behavior:contain}",
     ".wm-c .wm-side{top:12px;right:12px;bottom:12px;width:320px;max-width:calc(100% - 24px);overflow:auto;border-radius:18px;padding:12px 16px 18px}",
-    ".wm-c .wm-back{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(12,10,24,.55)}",
-    ".wm-c .wm-full{top:4vh;left:16px;right:16px;max-width:1040px;max-height:92vh;margin:0 auto;display:flex;flex-direction:column;border-radius:20px;overflow:hidden}",
+    ".wm-c .wm-pick{top:12px;bottom:12px;right:344px;width:min(400px,calc(100% - 356px));display:flex;flex-direction:column;border-radius:18px;overflow:hidden}",
     ".wm-c .wm-body{overflow:auto;padding:4px 18px 22px;flex:1 1 auto;min-height:0}",
     "@media (max-width:599px){.wm-c .wm-side{top:auto;left:0;right:0;bottom:0;width:auto;max-width:none;max-height:72vh;border-radius:18px 18px 0 0;",
     " border-bottom:0;padding-bottom:max(18px,env(safe-area-inset-bottom,0px))}",
-    " .wm-c .wm-full{top:0;left:0;right:0;bottom:0;max-height:none;border:0;border-radius:0}}",
-    ".wm-c .wm-side:focus,.wm-c .wm-full:focus{outline:none}",
+    " .wm-c .wm-pick{display:none!important}",
+    " .wm-c.wm-c.wm-c button{min-height:44px;min-width:44px}}",
+    ".wm-c .wm-side:focus,.wm-c .wm-pick:focus{outline:none}",
     ".wm-c .wm-head{display:flex;align-items:center;gap:8px;padding:2px 0 8px}",
-    ".wm-c .wm-full>.wm-head{padding:10px 14px;border-bottom:2px solid rgba(29,26,47,.15)}",
+    ".wm-c .wm-pick>.wm-head{padding:10px 14px;border-bottom:2px solid rgba(29,26,47,.15)}",
     ".wm-c h2{flex:1;margin:0;font:800 18px/1.2 inherit;font-family:inherit}",
     ".wm-c h3{margin:16px 0 6px;font:800 12px/1.2 inherit;font-family:inherit;text-transform:uppercase;letter-spacing:.06em;opacity:.75}",
     ".wm-c h4{margin:14px 0 6px;font:700 14px/1.2 inherit;font-family:inherit}",
@@ -3378,12 +3380,13 @@
     ".wm-c .wm-tg{display:flex;width:100%;justify-content:space-between;padding:0 2px;font-weight:600}",
     ".wm-c .wm-knob{position:relative;flex:none;width:42px;height:24px;border-radius:999px;background:#bdb8ad}",
     ".wm-c .wm-knob::after{content:'';position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.4)}",
-    ".wm-c [aria-checked=true] .wm-knob{background:#1f8f4e}",
-    ".wm-c [aria-checked=true] .wm-knob::after{left:21px}",
-    ".wm-c .wm-sh{display:flex;align-items:center;gap:8px;margin-top:10px;border-top:2px solid rgba(29,26,47,.12);padding-top:8px}",
-    ".wm-c .wm-sh .wm-dis{flex:1;justify-content:flex-start;margin:0;padding:0 8px;font:800 16px/1.2 inherit;font-family:inherit;text-transform:none;letter-spacing:0;opacity:1}",
+    ".wm-c [aria-checked=true] .wm-knob,.wm-c.wm-dark [aria-checked=true] .wm-knob{background:linear-gradient(90deg,#ff5f6d,#ffc371,#7dff6b,#3fd8ff,#b48cff);box-shadow:inset 0 0 0 2px rgba(29,26,47,.55)}",
+    ".wm-c [aria-checked=true] .wm-knob::after{left:21px;box-shadow:0 0 0 1.5px #1d1a2f,0 1px 3px rgba(0,0,0,.4)}",
+    ".wm-c .wm-sh{display:flex;align-items:center;gap:8px}",
+    ".wm-c .wm-sh .wm-dis{flex:1;justify-content:flex-start;margin:0;padding:0 2px;font-weight:600}",
     ".wm-c .wm-sh .wm-tg{width:auto}",
-    ".wm-c .wm-sec:first-child>.wm-sh{border-top:0;margin-top:4px}",
+    ".wm-c .wm-sub{padding-left:18px}",
+    ".wm-c .wm-pi .wm-grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}",
     ".wm-c .wm-dis[aria-expanded=true] svg{transform:rotate(90deg)}",
     ".wm-c .wm-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}",
     ".wm-c .wm-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin:8px 0}",
@@ -3397,19 +3400,19 @@
     ".wm-c .wm-tt .wm-face{background:linear-gradient(135deg,#2d2747,#5b4a8a);color:#fffdf6;font-size:22px;font-weight:400;white-space:nowrap;overflow:hidden}",
     ".wm-c .wm-lines{display:flex;flex-direction:column;gap:6px;margin:8px 0}",
     ".wm-c .wm-line{justify-content:flex-start;text-align:left;border:2px solid rgba(29,26,47,.2);padding:8px 12px}",
-    ".wm-c .wm-tg.wm-sub{padding-left:18px;font-weight:500}",
     ".wm-c .wm-credit{margin:14px 0 0;opacity:.8}",
     ".wm-c .wm-credit a{color:inherit}",
-    ".wm-c.wm-dark .wm-side,.wm-c.wm-dark .wm-full{background:#1d1a2f;color:#fffdf6;border-color:#fffdf6}",
+    ".wm-c.wm-dark .wm-side,.wm-c.wm-dark .wm-pick{background:#1d1a2f;color:#fffdf6;border-color:#fffdf6}",
     ".wm-c.wm-dark button:hover{background:rgba(255,253,246,.14)}",
     ".wm-c.wm-dark .wm-seg button[aria-pressed=true]{background:#fffdf6;color:#1d1a2f}",
     ".wm-c.wm-dark .wm-knob{background:#5d5874}",
-    ".wm-c.wm-dark .wm-sh,.wm-c.wm-dark .wm-full>.wm-head{border-color:rgba(255,253,246,.2)}",
+    ".wm-c.wm-dark .wm-pick>.wm-head{border-color:rgba(255,253,246,.2)}",
+    ".wm-c.wm-dark [aria-checked=true] .wm-knob{box-shadow:inset 0 0 0 2px rgba(255,253,246,.7)}",
     ".wm-c.wm-dark .wm-line{border-color:rgba(255,253,246,.25)}",
     ".wm-c.wm-dark .wm-tile canvas,.wm-c.wm-dark .wm-tile img{background:#37324d}",
     "@keyframes weirdmode-in{from{transform:translateX(24px);opacity:0}}",
     "@keyframes weirdmode-up{from{transform:translateY(24px);opacity:0}}",
-    "@media (prefers-reduced-motion: no-preference){.wm-c .wm-side{animation:weirdmode-in .18s ease-out}.wm-c .wm-full{animation:weirdmode-up .18s ease-out}" +
+    "@media (prefers-reduced-motion: no-preference){.wm-c .wm-side,.wm-c .wm-pick{animation:weirdmode-in .18s ease-out}" +
       ".wm-c .wm-knob::after{transition:left .15s}}",
     "@media (prefers-reduced-motion: no-preference) and (max-width:599px){.wm-c .wm-side{animation-name:weirdmode-up}}"
   ].join("\n");
@@ -3421,12 +3424,23 @@
     return a;
   }
   // An on/off switch. The header ones keep their name for screen readers only.
-  function tg(attr, label, quiet, sub) {
-    return '<button type="button" class="wm-tg' + (sub ? " wm-sub" : "") + '" role="switch" aria-checked="false" ' + attr + '><span' +
+  function tg(attr, label, quiet) {
+    return '<button type="button" class="wm-tg" role="switch" aria-checked="false" ' + attr + '><span' +
       (quiet ? ' class="wm-vh"' : "") + ">" + label + '</span><span class="wm-knob" aria-hidden="true"></span></button>';
   }
-  // Catalog types sit indented under "Pictures" in the sidebar.
-  function partTg(n, quiet) { return tg('data-part="' + esc(n) + '"', esc(partLabel(n)), quiet, !quiet && isCatPart(n)); }
+  function partTg(n, quiet) { return tg('data-part="' + esc(n) + '"', esc(partLabel(n)), quiet); }
+
+  function hasPicker(n) {
+    if (n === "ticker") return false;
+    if (n === "seasonal") return !PACK && SEASONAL.length > 0;
+    return true;
+  }
+  function secId(n) { return "wm-s-" + String(n).replace(/[^a-z0-9-]/g, "_"); }
+  function row(n) {
+    return '<div class="wm-prow' + (isCatPart(n) ? " wm-sub" : "") + '"><div class="wm-sh">' +
+      '<button type="button" class="wm-dis" data-act="sec" data-sec="' + esc(n) + '" aria-expanded="false" aria-controls="' + secId(n) + '">' +
+        ICON_MORE + esc(partLabel(n)) + "</button>" + partTg(n, true) + '</div><div class="wm-pi" id="' + secId(n) + '" hidden></div></div>';
+  }
 
   function sideHtml() {
     var used = partsUsed();
@@ -3437,24 +3451,14 @@
       '<p class="wm-now" aria-live="polite"></p>' +
       '<div class="wm-row"><button type="button" class="wm-btn" data-act="prev">Previous</button>' +
       '<button type="button" class="wm-btn" data-act="next">Next</button><button type="button" class="wm-btn" data-act="shuffle">Shuffle</button></div>' +
-      "<h3>Parts</h3>" + used.map(function (n) { return partTg(n); }).join("") +
-      "<h3>Behavior</h3>" + tg("data-auto", "Change by itself") +
-      (MAX === "full" ? '<button type="button" class="wm-btn wm-wide" data-act="full">Choose exactly…</button>' : "");
+      "<h3>Parts</h3>" + used.map(function (n) { return hasPicker(n) ? row(n) : partTg(n); }).join("") +
+      "<h3>Behavior</h3>" + tg("data-auto", "Change by itself");
   }
   function packSeg() {
     return "<h3>" + PACKS_LABEL + '</h3><div class="wm-seg" role="group" aria-label="' + PACKS_LABEL + '">' +
       [""].concat(Object.keys(PACKS)).map(function (n) {
         return '<button type="button" data-act="pack" data-v="' + n + '" aria-pressed="false">' + (n ? esc(PACKS[n].label) : "All") + "</button>";
       }).join("") + "</div>";
-  }
-  function secId(n) { return "wm-s-" + String(n).replace(/[^a-z0-9-]/g, "_"); }
-  function section(n, body, open, extra) {
-    var head = body ?
-      '<button type="button" class="wm-dis" data-act="sec" data-sec="' + esc(n) + '" aria-expanded="' + !!open + '" aria-controls="' + secId(n) + '">' +
-        ICON_MORE + esc(partLabel(n)) + "</button>" :
-      '<h3 class="wm-dis">' + esc(partLabel(n)) + "</h3>";
-    return '<section class="wm-sec"><div class="wm-sh">' + head + partTg(n, true) + "</div>" +
-      (body ? '<div class="wm-sb" id="' + secId(n) + '"' + (open ? "" : " hidden") + ">" + (extra || "") + body + "</div>" : "") + "</section>";
   }
   function catGrid(t) {
     var dk = pageDark(), still = prefersReduced(), label = esc(partLabel("catalog:" + t)), et = esc(t);
@@ -3472,17 +3476,18 @@
     return '<button type="button" class="wm-tile" data-act="bg" data-id="' + d.id + '" aria-pressed="false">' +
       '<canvas aria-hidden="true"></canvas><span>' + esc(d.name) + m + "</span></button>";
   }
-  function fullHtml() {
-    var used = partsUsed(), out = [];
-    var main = packList("backgrounds") || PICKS.concat(LIST.filter(function (d) { return !d.seasonal && PICKS.indexOf(d.id) < 0; }).map(function (d) { return d.id; }));
-    out.push(section("backgrounds",
-      '<div class="wm-grid"><button type="button" class="wm-tile" data-act="bg" data-id="" aria-pressed="false">' +
+  function pickBody(n) {
+    var used = partsUsed(), out = "";
+    if (n === "backgrounds") {
+      var main = packList("backgrounds") || PICKS.concat(LIST.filter(function (d) { return !d.seasonal && PICKS.indexOf(d.id) < 0; }).map(function (d) { return d.id; }));
+      out = '<div class="wm-grid"><button type="button" class="wm-tile" data-act="bg" data-id="" aria-pressed="false">' +
         '<span class="wm-face">?</span><span>Surprise me</span></button>' +
-        main.map(function (id) { return BY_ID[id] ? bgTile(BY_ID[id]) : ""; }).join("") + "</div>" + (PACK ? "" :
-      '<div class="wm-sh"><h4 class="wm-dis">Seasonal</h4>' + (used.indexOf("seasonal") >= 0 ? partTg("seasonal", true) : "") + "</div>" +
-      "<p><small>" + (SEASON_IDS.length ? "These take turns in their months." : "Shown only when you choose one here.") + "</small></p>" +
-      '<div class="wm-grid">' + SEASONAL.map(bgTile).join("") + "</div>"), true));
-    if (used.indexOf("titles") >= 0) {
+        main.map(function (id) { return BY_ID[id] ? bgTile(BY_ID[id]) : ""; }).join("") + "</div>" + (PACK || hasPicker("seasonal") ? "" :
+        "<h4>Seasonal</h4><p><small>Shown only when you choose one here.</small></p>" +
+        '<div class="wm-grid">' + SEASONAL.map(bgTile).join("") + "</div>");
+    } else if (n === "seasonal") {
+      out = "<p><small>These take turns in their months.</small></p>" + '<div class="wm-grid">' + SEASONAL.map(bgTile).join("") + "</div>";
+    } else if (n === "titles") {
       var t0 = doc.querySelector("[data-weirdmode-title]"), text = t0 ? String(t0.textContent).replace(/\s+/g, " ").replace(/^ | $/g, "") : "";
       text = esc((text || "Weird").slice(0, 28));
       var tiles = ['<button type="button" class="wm-tile" data-act="title" data-v="" aria-pressed="false"><span class="wm-face">Aa</span><span>Rotate</span></button>'];
@@ -3493,45 +3498,36 @@
         tiles.push('<button type="button" class="wm-tile wm-tt" data-act="title" data-v="' + (i + 1) + '" aria-pressed="false">' +
           '<span class="wm-face" style="' + esc(css) + '">' + text + "</span><span>Style " + (i + 1) + "</span></button>");
       });
-      out.push(section("titles", '<div class="wm-grid">' + tiles.join("") + "</div>"));
-    }
-    if (used.indexOf("taglines") >= 0) {
+      out = '<div class="wm-grid">' + tiles.join("") + "</div>";
+    } else if (n === "taglines") {
       var tags = TAGS.filter(function (r) { return r.list.length && inPage(r.el); });
-      out.push(section("taglines", tags.map(function (r, k) {
+      out = tags.map(function (r, k) {
         return (tags.length > 1 ? "<h4>Tagline " + (k + 1) + "</h4>" : "") + '<div class="wm-lines">' +
           '<button type="button" class="wm-line" data-act="tag" data-v="" aria-pressed="false">Rotate</button>' +
           tagList(r).map(function (x) { return '<button type="button" class="wm-line" data-act="tag" data-v="' + esc(x) + '" aria-pressed="false">' + esc(x) + "</button>"; }).join("") +
           "</div>";
-      }).join("")));
-    }
-    if (used.indexOf("pictures") >= 0) {
+      }).join("");
+    } else if (n === "pictures") {
       var ims = IMGS.filter(function (r) { return inPage(r.el); });
-      out.push(section("pictures", ims.map(function (r, k) {
+      out = ims.map(function (r, k) {
         return (ims.length > 1 ? "<h4>Picture " + (k + 1) + "</h4>" : "") + '<div class="wm-grid">' +
           '<button type="button" class="wm-tile" data-act="pic" data-v="" aria-pressed="false"><span class="wm-face">?</span><span>Rotate</span></button>' +
-          r.sources.map(function (n) {
-            return '<button type="button" class="wm-tile" data-act="pic" data-v="source:' + esc(n) + '" aria-pressed="false">' +
-              '<span class="wm-face">From a script</span><span>' + esc(n) + "</span></button>";
+          r.sources.map(function (s) {
+            return '<button type="button" class="wm-tile" data-act="pic" data-v="source:' + esc(s) + '" aria-pressed="false">' +
+              '<span class="wm-face">From a script</span><span>' + esc(s) + "</span></button>";
           }).join("") +
           r.list.map(function (x) {
             return '<button type="button" class="wm-tile" data-act="pic" data-v="' + esc(x) + '" aria-pressed="false">' +
               '<img alt="" src="' + esc(x) + '"><span>' + esc(x.split("/").pop()) + "</span></button>";
           }).join("") + "</div>";
-      }).join("")));
+      }).join("");
+    } else if (isCatPart(n)) {
+      out = catGrid(n.slice(8)) + (CAT.credit ? '<p class="wm-credit"><small>' + esc(CAT.credit) + (CAT.home.indexOf("https://") === 0 ?
+        ' <a href="' + esc(CAT.home) + '" target="_blank" rel="noopener noreferrer">More</a>' : "") + "</small></p>" : "");
     }
-    var cats = used.filter(isCatPart);
-    cats.forEach(function (n) { out.push(section(n, catGrid(n.slice(8)))); });
-    if (cats.length && CAT.credit) {
-      out.push('<p class="wm-credit"><small>' + esc(CAT.credit) + (CAT.home.indexOf("https://") === 0 ?
-        ' <a href="' + esc(CAT.home) + '" target="_blank" rel="noopener noreferrer">More</a>' : "") + "</small></p>");
-    }
-    if (used.indexOf("ticker") >= 0) out.push(section("ticker", ""));
-    return '<div class="wm-head"><button type="button" class="wm-btn" data-act="back">Back</button>' +
-      '<h2 id="wm-full-h">Choose exactly</h2>' +
-      '<button type="button" class="wm-x" data-act="close" aria-label="Close">' + ICON_X + "</button></div>" +
-      '<div class="wm-body">' + packSeg() + "<p><small>" + (PACK ? "Only what is in " + esc(PACKS[PACK].label) +
-        " is shown below: its backgrounds, title styles, taglines, ticker lines and pictures. All shows everything." :
-        "All: everything is shown below. A theme narrows each part to things that belong together.") + "</small></p>" + out.join("") + "</div>";
+    return "<p><small>" + (PACK ? "Only what is in " + esc(PACKS[PACK].label) +
+      " is shown here: its backgrounds, title styles, taglines, ticker lines and pictures. All shows everything." :
+      "All: everything is shown here. A theme narrows each part to things that belong together.") + "</small></p>" + out;
   }
 
   function buildControls() {
@@ -3543,48 +3539,38 @@
     var shadow = host.attachShadow ? host.attachShadow({ mode: "open" }) : host;
     var css = host.attachShadow ? CTL_CSS : CTL_CSS.replace(/:host\{all:initial\}/, "").replace(/\.wm-c(?![\w-])/g, "#weirdmode-controls .wm-c");
     shadow.innerHTML = "<style>" + css + '</style><div class="wm-c' + (dark ? " wm-dark" : "") + '">' +
-      '<div class="wm-side" role="dialog" aria-labelledby="wm-side-h" tabindex="-1" hidden></div><div class="wm-back" hidden></div>' +
-      '<div class="wm-full" role="dialog" aria-modal="true" aria-labelledby="wm-full-h" tabindex="-1" hidden></div></div>';
+      '<div class="wm-side" role="dialog" aria-labelledby="wm-side-h" tabindex="-1" hidden></div>' +
+      '<div class="wm-pick" role="dialog" aria-labelledby="wm-pick-h" tabindex="-1" hidden></div></div>';
     var q = function (s) { return shadow.querySelector(s); };
-    ctl = { host: host, root: shadow, box: q(".wm-c"), side: q(".wm-side"), back: q(".wm-back"), full: q(".wm-full"), opener: null, thumbs: null };
+    ctl = { host: host, root: shadow, box: q(".wm-c"), side: q(".wm-side"), pick: q(".wm-pick"), opener: null, thumbs: null, open: null, wide: false };
     ctl.box.addEventListener("click", onCtlClick);
     ctl.box.addEventListener("keydown", onCtlKey);
     root.appendChild(host);
   }
-  function focusables() {
-    return toArray(ctl.full.querySelectorAll("button")).filter(function (b) { return b.getClientRects().length > 0; });
-  }
   function onCtlKey(e) {
-    if (e.key === "Escape" || e.key === "Esc") { e.preventDefault(); e.stopPropagation(); closeControls(); return; }
-    if (e.key !== "Tab" || ctlLevel !== "full") return;
-    var f = focusables();
-    if (!f.length) return;
-    var i = f.indexOf(ctl.root.activeElement || doc.activeElement);
-    if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
-    else if (!e.shiftKey && (i < 0 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+    if (e.key === "Escape" || e.key === "Esc") { e.preventDefault(); e.stopPropagation(); if (!closePicker(true)) closeControls(); }
   }
-  // While the full view is open, focus that wanders onto the page comes back.
-  function onFocusIn(e) { if (ctl && ctlLevel === "full" && e.target !== ctl.host) ctl.full.focus(); }
+  function secBtn(n) {
+    var l = ctl.root.querySelectorAll("[data-act=sec]");
+    for (var i = 0; i < l.length; i++) if (l[i].getAttribute("data-sec") === n) return l[i];
+    return null;
+  }
   function onCtlClick(e) {
-    if (e.target === ctl.back) { closeControls(); return; }
     var b = e.target && e.target.closest ? e.target.closest("button") : null;
     if (!b) return;
     var a = b.getAttribute("data-act"), v = b.getAttribute("data-v"), p = b.getAttribute("data-part");
     if (p) { setPart(p, b.getAttribute("aria-checked") !== "true"); return; }
     if (b.hasAttribute("data-auto")) { hold(!holding); return; }
     if (a === "close") closeControls();
-    else if (a === "back") openControls("sidebar");
-    else if (a === "full") openControls("full");
+    else if (a === "pickclose") closePicker(true);
     else if (a === "normal" || a === "weird") set(a);
     else if (a === "pack") setPack(v);
     else if (a === "next") next();
     else if (a === "prev") prev();
     else if (a === "shuffle") shuffle();
     else if (a === "sec") {
-      var body = ctl.root.querySelector("#" + secId(b.getAttribute("data-sec"))), open = b.getAttribute("aria-expanded") !== "true";
-      b.setAttribute("aria-expanded", String(open));
-      if (body) body.hidden = !open;
-      if (b.getAttribute("data-sec") === "backgrounds") { if (open) startThumbs(); else stopThumbs(); }
+      var n = b.getAttribute("data-sec");
+      if (ctl.open === n) closePicker(true); else openPicker(n, true);
     } else if (a === "bg") { v = b.getAttribute("data-id"); if (!v) setPart("backgrounds", true); pin("backgrounds", v); }
     else if (a === "cat") {
       var cp = "catalog:" + b.getAttribute("data-type");
@@ -3596,77 +3582,96 @@
       pin(part, v);
     }
   }
+  // A part's picker: beside the sidebar if there is room, else under its row.
+  function openPicker(n, focus) {
+    if (!ctl || !hasPicker(n) || partsUsed().indexOf(n) < 0) return false;
+    var btn = secBtn(n);
+    if (!btn) return false;
+    closePicker(false);
+    var wide = (win.innerWidth || 0) >= 720, label = partLabel(n), box;
+    ctl.open = n; ctl.wide = wide;
+    if (wide) {
+      ctl.pick.innerHTML = '<div class="wm-head"><h2 id="wm-pick-h">' + esc(label) + '</h2><button type="button" class="wm-x" data-act="pickclose" aria-label="Close ' +
+        esc(label) + '">' + ICON_X + '</button></div><div class="wm-body">' + pickBody(n) + "</div>";
+      ctl.pick.hidden = false;
+      btn.setAttribute("aria-controls", "wm-pick");
+      box = ctl.pick;
+    } else {
+      box = btn.parentNode.parentNode.querySelector(".wm-pi");
+      box.innerHTML = pickBody(n);
+      box.hidden = false;
+    }
+    btn.setAttribute("aria-expanded", "true");
+    toArray(box.querySelectorAll("img")).forEach(function (im) {
+      im.addEventListener("error", function () { im.parentNode.hidden = true; });
+    });
+    syncControls();
+    startThumbs();
+    if (focus) (wide ? ctl.pick : btn).focus();
+    return true;
+  }
+  function closePicker(refocus) {
+    if (!ctl || !ctl.open) return false;
+    var n = ctl.open, btn = secBtn(n);
+    stopThumbs();
+    ctl.open = null;
+    ctl.pick.hidden = true; ctl.pick.innerHTML = "";
+    toArray(ctl.root.querySelectorAll(".wm-pi")).forEach(function (x) { x.hidden = true; x.innerHTML = ""; });
+    if (btn) { btn.setAttribute("aria-expanded", "false"); btn.setAttribute("aria-controls", secId(n)); }
+    if (refocus && btn) btn.focus();
+    return true;
+  }
   function startThumbs() {
-    if (!ctl || ctl.thumbs || ctlLevel !== "full") return;
-    var sec = ctl.root.querySelector("#wm-s-backgrounds");
-    if (!sec || sec.hidden) return;
-    ctl.thumbs = thumbnails(toArray(sec.querySelectorAll("canvas")).map(function (c) {
+    if (!ctl || ctl.thumbs || !ctl.open) return;
+    var cs = toArray(ctl.root.querySelectorAll(".wm-pick canvas,.wm-pi canvas"));
+    if (!cs.length) return;
+    ctl.thumbs = thumbnails(cs.map(function (c) {
       return { canvas: c, id: c.parentNode.getAttribute("data-id") };
     }), { maxSize: 240, onfail: function (c) { c.parentNode.hidden = true; } });
   }
   function stopThumbs() { if (ctl && ctl.thumbs) { ctl.thumbs.stop(); ctl.thumbs = null; } }
-  // The page behind the full view does not scroll.
-  function lockScroll(on) {
-    var st = doc.getElementById("weirdmode-lock");
-    if (on && !st) {
-      st = doc.createElement("style");
-      st.id = "weirdmode-lock";
-      st.textContent = "html,html>body{overflow:hidden!important}";
-      (doc.head || root).appendChild(st);
-    } else if (!on && st && st.parentNode) st.parentNode.removeChild(st);
+  function onCtlResize() {
+    if (!ctl || !ctl.open || ((win.innerWidth || 0) >= 720) === ctl.wide) return;
+    var n = ctl.open, f = deepActive(), had = f && (ctl.pick.contains(f) || f === ctl.pick);
+    closePicker(false);
+    openPicker(n, false);
+    if (had) { var b = secBtn(n); if (b) b.focus(); }
   }
 
   function openControls(lv, opener) {
-    if ((lv !== "sidebar" && lv !== "full") || RANK[lv] > RANK[MAX] || !ready) return ctlLevel;
+    if (lv === "full") lv = "sidebar"; // the old name
+    if (lv !== "sidebar" || RANK[lv] > RANK[MAX] || !ready) return ctlLevel;
     if (mode !== "weird") set("weird");
     if (mode !== "weird" || lv === ctlLevel) return ctlLevel;
-    var was = ctlLevel;
     if (!ctl) { buildControls(); ctl.opener = opener || deepActive(); }
     ctlLevel = lv;
-    if (lv === "sidebar") {
-      stopThumbs(); lockScroll(false);
-      doc.removeEventListener("focusin", onFocusIn, true);
-      ctl.full.hidden = ctl.back.hidden = true;
-      ctl.full.innerHTML = "";
-      ctl.side.innerHTML = sideHtml();
-      ctl.side.hidden = false;
-    } else {
-      ctl.side.hidden = true;
-      ctl.full.innerHTML = fullHtml();
-      ctl.full.hidden = ctl.back.hidden = false;
-      hideBrokenTiles();
-      lockScroll(true);
-      doc.addEventListener("focusin", onFocusIn, true);
-    }
+    ctl.side.innerHTML = sideHtml();
+    ctl.side.hidden = false;
+    win.addEventListener("resize", onCtlResize);
     syncSwitch();
-    if (lv === "full") { startThumbs(); ctl.full.focus(); }
-    else (was === "full" && ctl.side.querySelector("[data-act=full]") || ctl.side).focus();
+    ctl.side.focus();
     fire("weirdmode:controls", { level: ctlLevel });
     return ctlLevel;
   }
-  function hideBrokenTiles() {
-    toArray(ctl.full.querySelectorAll("img")).forEach(function (im) {
-      im.addEventListener("error", function () { im.parentNode.hidden = true; });
-    });
-  }
-  // The catalog became ready with the controls open: draw the open level again.
+  // Catalog ready or Theme changed with the controls open: redraw, keeping picker, scroll and focus.
   function catRebuild() {
     if (!ctl) return;
-    if (ctlLevel === "sidebar") ctl.side.innerHTML = sideHtml();
-    else if (ctlLevel === "full") {
-      stopThumbs();
-      ctl.full.innerHTML = fullHtml();
-      hideBrokenTiles();
-      startThumbs();
-    }
+    var n = ctl.open, f = deepActive(), sc = ctl.side.scrollTop, sig = null, inPick = false;
+    function sg(x) { return ["act", "v", "sec", "part", "auto"].map(function (k) { return x.getAttribute("data-" + k); }).join("|"); }
+    if (f && f.getAttribute && ctl.root.contains(f)) { if (ctl.pick.contains(f) || f === ctl.pick) inPick = true; else sig = sg(f); }
+    closePicker(false);
+    ctl.side.innerHTML = sideHtml();
+    ctl.side.scrollTop = sc;
+    if (n && hasPicker(n) && partsUsed().indexOf(n) >= 0) openPicker(n, false);
+    if (inPick && ctl.open) ctl.pick.focus();
+    else if (sig) toArray(ctl.side.querySelectorAll("button")).some(function (x) { return sg(x) === sig && (x.focus(), true); });
     syncControls();
   }
   function closeControls() {
     if (!ctl) return ctlLevel;
     var c = ctl, op = c.opener;
     stopThumbs();
-    lockScroll(false);
-    doc.removeEventListener("focusin", onFocusIn, true);
+    win.removeEventListener("resize", onCtlResize);
     ctl = null;
     ctlLevel = "switch";
     if (c.host.parentNode) c.host.parentNode.removeChild(c.host);
@@ -3803,11 +3808,7 @@
         syncTimer();
       }
     }
-    if (ctl && ctlLevel === "full") {
-      var f = deepActive(), refocus = f && f.getAttribute && f.getAttribute("data-act") === "pack";
-      catRebuild();
-      if (refocus) ctl.root.querySelector('[data-act=pack][data-v="' + PACK + '"]').focus();
-    }
+    if (ctl) catRebuild();
     syncSwitch();
     fire("weirdmode:pack", { pack: PACK || null });
     return PACK;
@@ -4127,6 +4128,7 @@
     var cb = t.closest("[data-weirdmode-controls]");
     if (cb) {
       var lv = cb.getAttribute("data-weirdmode-controls");
+      if (lv === "full") lv = "sidebar";
       if (lv === "close" || lv === ctlLevel) closeControls(); else openControls(lv, cb);
       return;
     }

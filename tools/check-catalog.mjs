@@ -1,4 +1,4 @@
-// Browser checks for pictures from a catalog (weirdmode 0.9.0). Starts nothing itself: copy the
+// Browser checks for pictures from a catalog (weirdmode 0.10.0). Starts nothing itself: copy the
 // fixture with tools/pull-catalog.mjs, serve this folder, then run
 //   node tools/check-catalog.mjs [base-url]          (default http://127.0.0.1:4897/)
 // The home page (index.html) uses data-catalog="orange": its checks answer the Hex Machine's
@@ -174,10 +174,10 @@ if (LIVE) {
     report(["orange-banner", "orange-char", "orange-scene", "orange-footer", "pic"].every((k) => s[k].asset && s[k].shown),
       "live: every home page slot shows a Hex Machine picture",
       ["orange-banner", "orange-char", "orange-scene", "orange-footer", "pic"].map((k) => k + "=" + s[k].asset).join(", "));
-    await page.evaluate(() => window.weirdmode.controls.open("full"));
+    await page.evaluate(() => window.weirdmode.controls.open("sidebar"));
     await sleep(800);
     const secs = await catSections(page);
-    report(sameSet(secs, HOME_TYPES), "live: the full view has a section for each of the five types", secs.join(", "));
+    report(sameSet(secs, HOME_TYPES), "live: the sidebar has an expandable row for each of the five types", secs.join(", "));
     report(errors.length === 0 && bad.length === 0, "live: no console error, no failed response", JSON.stringify({ errors, bad }));
     await ctx.close();
   } finally {
@@ -354,7 +354,7 @@ try {
     await t.ctx.close();
   }
 
-  // v11 Level 2 and v12 Level 3.
+  // v11 the sidebar rows and v12 the pickers.
   {
     const t = await open(browser);
     const p = t.page;
@@ -362,7 +362,7 @@ try {
     await p.evaluate(() => window.weirdmode.controls.open("sidebar"));
     await sleep(300);
     const sw = await shadow(p, `return [...root.querySelectorAll("[data-part^='catalog:']")].map(b => ({ n: b.getAttribute("data-part"),
-      label: b.textContent.trim(), role: b.getAttribute("role"), checked: b.getAttribute("aria-checked"), sub: b.classList.contains("wm-sub") }));`);
+      label: b.textContent.trim(), role: b.getAttribute("role"), checked: b.getAttribute("aria-checked"), sub: b.closest(".wm-prow").classList.contains("wm-sub") }));`);
     const want = ["Headers", "Footers", "Hexes", "Characters", "Scenes", "Background pictures", "Classic Orange"];
     const labels = sw.map((x) => x.label);
     report(want.every((w) => labels.includes(w)) && sw.length === want.length && sw.every((x) => x.role === "switch" && x.checked === "true" && x.sub),
@@ -378,16 +378,14 @@ try {
       JSON.stringify({ afterSetOff: sc, afterClick: sc2, partOn: on2 }));
     await p.screenshot({ path: join(shots, "catalog-sidebar.png") });
 
-    await p.evaluate(() => window.weirdmode.controls.open("full"));
-    await sleep(300);
     const secs = await shadow(p, `return [...root.querySelectorAll("[data-act=sec]")].filter(b => /^catalog:/.test(b.getAttribute("data-sec"))).map(b => ({
       n: b.getAttribute("data-sec"), exp: b.getAttribute("aria-expanded"), hidden: root.getElementById(b.getAttribute("aria-controls")).hidden }));`);
-    report(secs.length === 7 && secs.every((x) => x.exp === "false" && x.hidden), "v12 Level 3: one collapsed section per catalog type", secs.map((x) => x.n).join(", "));
+    report(secs.length === 7 && secs.every((x) => x.exp === "false" && x.hidden), "v12 Sidebar: one collapsed row per catalog type", secs.map((x) => x.n).join(", "));
     await shadow(p, `root.querySelector("[data-sec='catalog:footer']").click();`);
     await sleep(300);
-    const tiles = await shadow(p, `const b = root.getElementById("wm-s-catalog_footer"); return { hidden: b.hidden,
+    const tiles = await shadow(p, `const b = root.querySelector(".wm-pick"); return { hidden: b.hidden, open: root.querySelector("[data-sec='catalog:footer']").getAttribute("aria-expanded"), title: b.querySelector("h2").textContent,
       tiles: [...b.querySelectorAll("[data-act=cat]")].map(x => x.getAttribute("data-v") + "|" + x.textContent.trim()) };`);
-    report(!tiles.hidden && tiles.tiles.length === 3 && tiles.tiles[0] === "|?Rotate", "v12 Level 3: Footers opens to a Rotate tile and 2 asset tiles", tiles.tiles.join(", "));
+    report(!tiles.hidden && tiles.open === "true" && tiles.title === "Footers" && tiles.tiles.length === 3 && tiles.tiles[0] === "|?Rotate", "v12 Sidebar: the Footers picker opens to a Rotate tile and 2 asset tiles", tiles.tiles.join(", "));
     await p.screenshot({ path: join(shots, "catalog-full.png") });
     await shadow(p, `root.querySelector("[data-act=cat][data-v='gif-hacker-small']").click();`);
     await sleep(300);
@@ -398,7 +396,7 @@ try {
     const pin2 = await p.evaluate(() => window.weirdmode.pins()["catalog:footer"]);
     const rot = await shadow(p, `return root.querySelector("[data-act=cat][data-type=footer][data-v='']").getAttribute("aria-pressed");`);
     report(pressed === "true" && pin1 === "gif-hacker-small" && pin2 === undefined && rot === "true",
-      "v12 Level 3: a tile pins its asset and is pressed; Rotate clears the pin", JSON.stringify({ pressed, pin1, pin2: pin2 === undefined ? "none" : pin2, rotate: rot }));
+      "v12 Picker: a tile pins its asset and is pressed; Rotate clears the pin", JSON.stringify({ pressed, pin1, pin2: pin2 === undefined ? "none" : pin2, rotate: rot }));
     await t.ctx.close();
   }
 
@@ -428,15 +426,13 @@ try {
     await p.evaluate(() => window.weirdmode.controls.open("sidebar"));
     await sleep(300);
     const side = await shadow(p, `return root.querySelector("[data-part='catalog:footer']").textContent;`);
-    await p.evaluate(() => window.weirdmode.controls.open("full"));
-    await sleep(200);
     await shadow(p, `root.querySelector("[data-sec='catalog:footer']").click();`);
     await sleep(400);
-    const full = await shadow(p, `return { head: root.querySelector("[data-sec='catalog:footer']").textContent,
+    const full = await shadow(p, `return { head: root.querySelector("[data-sec='catalog:footer']").textContent + "|" + root.querySelector(".wm-pick h2").textContent,
       tile: root.querySelector("[data-act=cat][data-v='gif-hacker-small']").textContent, xs: root.querySelectorAll("img[src='x']").length };`);
     const x = await p.evaluate(() => ({ x: window.__x, imgs: document.querySelectorAll("img[src='x']").length }));
     report(side.indexOf(evil) >= 0 && full.head.indexOf(evil) >= 0 && full.tile.indexOf(evil) >= 0 && x.x === undefined && x.imgs === 0 && full.xs === 0,
-      "v14 Escaping: catalog text shows as text in levels 2 and 3, no script ran, no extra img", JSON.stringify({ __x: x.x === undefined ? "undefined" : x.x, imgs: x.imgs + full.xs }));
+      "v14 Escaping: catalog text shows as text in the sidebar rows and the picker, no script ran, no extra img", JSON.stringify({ __x: x.x === undefined ? "undefined" : x.x, imgs: x.imgs + full.xs }));
     await t.ctx.close();
   }
 
@@ -492,15 +488,13 @@ try {
     await p.evaluate(() => window.weirdmode.parts.set("catalog:header", true));
     const on = await waitAsset(p, "orange-banner", "header-menorah");
     report(off && !sOff["orange-banner"].shown && on, "w3 Home page, level 2: Headers off hides the banner; on again shows it");
-    await p.evaluate(() => window.weirdmode.controls.open("full"));
-    await sleep(300);
     const secs = await catSections(p);
-    report(sameSet(secs, HOME_TYPES), "w4 Home page, level 3: a section for each of the five types", secs.join(", "));
+    report(sameSet(secs, HOME_TYPES), "w4 Home page, sidebar: an expandable row for each of the five types", secs.join(", "));
     await shadow(p, `root.querySelector("[data-sec='catalog:footer']").click();`);
     await sleep(300);
     await shadow(p, `root.querySelector("[data-act=cat][data-type=footer][data-v='gif-high-five-once']").click();`);
     const pinned = await waitAsset(p, "orange-footer", "gif-high-five-once");
-    report(pinned, "w4 Home page, level 3: picking a footer tile shows that footer");
+    report(pinned, "w4 Home page, picker: picking a footer tile shows that footer");
     await p.evaluate(() => { window.weirdmode.pin("catalog:footer", null); window.weirdmode.controls.close && window.weirdmode.controls.close(); });
     // Unpinning lets the slots rotate again, and those picture requests are reported a moment
     // later. Let them land before counting, so only requests made after Normal are counted.

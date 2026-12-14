@@ -132,11 +132,11 @@ const ctlState = (page) => page.evaluate(() => {
   while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
   return {
     level: weirdmode.controls.level, mode: weirdmode.get(), host: !!h,
-    side: !!q(".wm-side") && !q(".wm-side").hidden, full: !!q(".wm-full") && !q(".wm-full").hidden,
+    side: !!q(".wm-side") && !q(".wm-side").hidden, pick: !!q(".wm-pick") && !q(".wm-pick").hidden,
+    open: R ? [...R.querySelectorAll("[data-act=sec][aria-expanded=true]")].map((b) => b.getAttribute("data-sec")) : [],
     now: q(".wm-now") ? q(".wm-now").textContent : null,
     marked: R ? [...R.querySelectorAll("[data-act=bg][aria-current=true]")].map((b) => b.getAttribute("data-id")) : [],
-    active: a ? (a.id || a.getAttribute("data-act") || a.className || a.tagName) : null,
-    lock: !!document.getElementById("weirdmode-lock")
+    active: a ? (a.id || a.getAttribute("data-act") || a.className || a.tagName) : null
   };
 });
 
@@ -436,7 +436,7 @@ try {
   }
 
   // g: every background draws as a live tile, and the home page's standard controls drive the
-  // backgrounds: pick one in the full view, Next and Previous in the sidebar, "Change by
+  // backgrounds: pick one in a sidebar picker, Next and Previous in the sidebar, "Change by
   // itself", and the page's own Normal | Weird buttons.
   {
     const ctx = await browser.newContext({ viewport: { width: 1000, height: 800 } });
@@ -477,20 +477,22 @@ try {
     await page.setViewportSize({ width: 1000, height: 800 });
     await page.evaluate(() => { demoTiles.stop(); document.getElementById("bench").remove(); });
 
-    // The page's "Open the full view" button turns Weird on; a tile there shows and keeps one.
-    await page.locator('main .row [data-weirdmode-controls="full"]').click();
+    // The page's "Open the pickers" button turns Weird on and opens the sidebar; a tile in the Backgrounds picker shows and keeps one.
+    await page.locator("#b-pickers").click();
+    await sleep(400);
+    await page.locator('#weirdmode-controls [data-act=sec][data-sec="backgrounds"]').click();
     await sleep(400);
     await page.locator('#weirdmode-controls [data-act=bg][data-id="lava-lamp"]').click();
     await sleep(300);
     let p = await ctlState(page);
     const cur = await page.evaluate(() => [weirdmode.current(), weirdmode.holding]);
-    report(p.mode === "weird" && p.level === "full" && cur[0] === "lava-lamp" && cur[1] === true && p.marked.join() === "lava-lamp", "g. full view: a page button turns Weird on; a tile shows that background, marks only it and holds it", JSON.stringify({ cur: cur[0], holding: cur[1], marked: p.marked }));
+    report(p.mode === "weird" && p.level === "sidebar" && p.pick && cur[0] === "lava-lamp" && cur[1] === true && p.marked.join() === "lava-lamp", "g. sidebar picker: a page button turns Weird on; a tile shows that background, marks only it and holds it", JSON.stringify({ cur: cur[0], holding: cur[1], marked: p.marked }));
 
-    // Back to the sidebar: it names the background; Next and Previous move it.
-    await page.locator("#weirdmode-controls [data-act=back]").click();
+    // Close the picker: the sidebar names the background; Next and Previous move it.
+    await page.locator("#weirdmode-controls [data-act=pickclose]").click();
     await sleep(200);
     p = await ctlState(page);
-    report(p.level === "sidebar" && p.now === "Showing: Lava Lamp", "g. Back goes to the sidebar, which names the background", p.level + ", \"" + p.now + "\"");
+    report(p.level === "sidebar" && !p.pick && p.now === "Showing: Lava Lamp", "g. Closing the picker leaves the sidebar, which names the background", p.level + ", \"" + p.now + "\"");
     await page.locator("#weirdmode-controls [data-act=next]").click();
     await sleep(300);
     const p2 = await ctlState(page), n2 = await page.evaluate(() => [weirdmode.current(), weirdmode.names[weirdmode.current()]]);
@@ -1176,7 +1178,7 @@ try {
     await sleep(300);
     let c = await ctlState(page);
     const exp1 = (await setBtn(page)).expanded;
-    report(c.level === "sidebar" && c.side && !c.full && /wm-side/.test(c.active) && exp1 === "true", "t. level 2: the settings button opens the sidebar, moves focus into it, aria-expanded=true", JSON.stringify({ level: c.level, active: c.active, expanded: exp1 }));
+    report(c.level === "sidebar" && c.side && !c.pick && /wm-side/.test(c.active) && exp1 === "true", "t. level 2: the settings button opens the sidebar, moves focus into it, aria-expanded=true", JSON.stringify({ level: c.level, active: c.active, expanded: exp1 }));
     await page.keyboard.press("Escape");
     await sleep(200);
     c = await ctlState(page);
@@ -1190,14 +1192,14 @@ try {
     report(c.level === "switch" && !c.host, "t. the sidebar's close button closes it", c.level);
     // By the API.
     const api = await page.evaluate(() => { const a = weirdmode.controls.open("sidebar"); const b = weirdmode.controls.level; const m = weirdmode.controls.max; weirdmode.controls.close(); return [a, b, m, weirdmode.controls.level, !!document.getElementById("weirdmode-controls")]; });
-    report(api[0] === "sidebar" && api[1] === "sidebar" && api[2] === "full" && api[3] === "switch" && !api[4], "t. controls.open/close/level/max from script", api.join(","));
+    report(api[0] === "sidebar" && api[1] === "sidebar" && api[2] === "sidebar" && api[3] === "switch" && !api[4], "t. controls.open/close/level/max from script", api.join(","));
     // By a page button, from Normal: Weird first; the button gets aria-expanded; Esc returns focus to it.
     await page.evaluate(() => weirdmode.set("normal"));
     await page.locator("#b-sidebar").click();
     await sleep(300);
     c = await ctlState(page);
     const pe = await page.evaluate(() => [document.getElementById("b-sidebar").getAttribute("aria-expanded"), document.getElementById("b-full").getAttribute("aria-expanded")]);
-    report(c.mode === "weird" && c.level === "sidebar" && pe[0] === "true" && pe[1] === "false", "t. a page button opens the sidebar from Normal, turning Weird on; aria-expanded follows", JSON.stringify({ mode: c.mode, expanded: pe }));
+    report(c.mode === "weird" && c.level === "sidebar" && pe[0] === "true" && pe[1] === "true", "t. a page button opens the sidebar from Normal, turning Weird on; aria-expanded follows", JSON.stringify({ mode: c.mode, expanded: pe }));
     await page.keyboard.press("Escape");
     await sleep(200);
     c = await ctlState(page);
@@ -1250,60 +1252,123 @@ try {
       "t. a part turned off and a pin are saved and come back after a reload", JSON.stringify({ parts: store[0], pins: store[1], tag: r.tag }));
     await page.evaluate(() => { weirdmode.parts.set("ticker", true); weirdmode.pin("taglines", null); });
 
-    // Level 3: the full view.
-    await page.locator("#b-full").click();
-    await sleep(800);
-    c = await ctlState(page);
-    const modal = await page.evaluate(() => { const f = document.getElementById("weirdmode-controls").shadowRoot.querySelector(".wm-full"); return [f.getAttribute("role"), f.getAttribute("aria-modal"), document.getElementById("b-full").getAttribute("aria-expanded")]; });
-    report(c.level === "full" && c.full && !c.side && c.lock && modal.join() === "dialog,true,true", "t. level 3: a page button opens the full view, a modal dialog; the page behind does not scroll", JSON.stringify({ level: c.level, lock: c.lock, modal }));
-    const secs = () => page.evaluate(() => [...document.getElementById("weirdmode-controls").shadowRoot.querySelectorAll("[data-act=sec]")].map((b) => { const body = b.getRootNode().getElementById(b.getAttribute("aria-controls")); return b.getAttribute("data-sec") + ":" + b.getAttribute("aria-expanded") + ":" + (body ? !body.hidden : "none"); }));
+    // The pickers: every part with something to pick is an expandable row in the sidebar.
+    await page.evaluate(() => weirdmode.controls.open("sidebar"));
+    await sleep(500);
+    const SH = "document.getElementById('weirdmode-controls').shadowRoot";
+    const secs = () => page.evaluate(() => [...document.getElementById("weirdmode-controls").shadowRoot.querySelectorAll("[data-act=sec]")].map((b) => b.getAttribute("data-sec") + ":" + b.getAttribute("aria-expanded")));
     const sec0 = await secs();
+    const rows = await page.evaluate(() => [...document.getElementById("weirdmode-controls").shadowRoot.querySelectorAll(".wm-side .wm-prow")].map((r) => {
+      const e = r.querySelector("[data-act=sec]"), sw = r.querySelector("[data-part]");
+      const t = document.getElementById("weirdmode-controls").shadowRoot.getElementById(e.getAttribute("aria-controls"));
+      return { sec: e.getAttribute("data-sec"), switchRight: !!sw && sw.getBoundingClientRect().left > e.getBoundingClientRect().left, hasCtl: !!t, label: e.textContent.trim().length > 0 };
+    }));
+    const plain = await page.evaluate(() => [...document.getElementById("weirdmode-controls").shadowRoot.querySelectorAll(".wm-side [data-part]")].filter((b) => !b.closest(".wm-prow")).map((b) => b.getAttribute("data-part")));
+    report(rows.length >= 4 && rows.every((r) => r.switchRight && r.hasCtl && r.label) && plain.join() === "ticker" && sec0.every((x) => /:false$/.test(x)),
+      "t. every part with something to pick is an expandable row with its switch at the right; Ticker stays a plain switch; all start collapsed", JSON.stringify({ rows: rows.map((r) => r.sec), plain, sec0 }));
+    await page.screenshot({ path: join(shots, "t-sidebar-parts-1280.png") });
+
+    // One picker at a time, beside the sidebar at 1280.
     await page.locator('#weirdmode-controls [data-act=sec][data-sec="titles"]').click();
+    await sleep(300);
+    c = await ctlState(page);
+    const pk = await page.evaluate(() => { const R = document.getElementById("weirdmode-controls").shadowRoot, p = R.querySelector(".wm-pick"), s = R.querySelector(".wm-side"), pb = p.getBoundingClientRect(), sb = s.getBoundingClientRect(); return { right: Math.round(pb.right) <= Math.round(sb.left) + 1, top: Math.round(pb.top) === Math.round(sb.top), bottom: Math.round(pb.bottom) === Math.round(sb.bottom), w: Math.round(pb.width), title: (p.querySelector("h2") || {}).textContent, close: !!p.querySelector("[data-act=pickclose]"), ctl: R.querySelector('[data-act=sec][data-sec="titles"]').getAttribute("aria-controls") }; });
+    report(c.pick && c.open.join() === "titles" && pk.right && pk.top && pk.bottom && pk.w >= 340 && pk.w <= 420 && /^Titles?/i.test(pk.title || "") && pk.close && /wm-pick/.test(pk.ctl) && /wm-pick/.test(c.active || ""),
+      "t. expanding a row opens its picker as a panel beside the sidebar (same top and bottom, 340-420 px, title, close button) and moves focus into it", JSON.stringify({ open: c.open, pk, active: c.active }));
     await page.locator('#weirdmode-controls [data-act=sec][data-sec="backgrounds"]').click();
-    await sleep(150);
-    const sec1 = await secs();
-    report(sec0.indexOf("backgrounds:true:true") >= 0 && sec0.indexOf("titles:false:false") >= 0 && sec1.indexOf("titles:true:true") >= 0 && sec1.indexOf("backgrounds:false:false") >= 0,
-      "t. level 3: sections expand and collapse", sec0.join(" ") + " -> " + sec1.join(" "));
-    await page.locator('#weirdmode-controls [data-act=sec][data-sec="backgrounds"]').click();
+    await sleep(300);
+    c = await ctlState(page);
+    const ttl = await page.evaluate(() => document.getElementById("weirdmode-controls").shadowRoot.querySelector(".wm-pick h2").textContent);
+    report(c.open.join() === "backgrounds" && /Background/i.test(ttl), "t. only one picker is open at a time: opening Backgrounds replaces Titles", JSON.stringify({ open: c.open, ttl }));
+    // Live thumbnails run only while a picker is open.
+    await page.screenshot({ path: join(shots, "t-picker-1280.png") });
     await sleep(1200);
-    const drawn = await page.evaluate(() => [...document.getElementById("weirdmode-controls").shadowRoot.querySelectorAll("[data-act=bg] canvas")].slice(0, 6).map((c) => {
+    const drawn = await page.evaluate(() => [...document.getElementById("weirdmode-controls").shadowRoot.querySelectorAll(".wm-pick [data-act=bg] canvas")].slice(0, 6).map((c) => {
       if (!c.width) return false;
       const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let mn = 255, mx = 0;
       for (let i = 0; i < d.length; i += 16) { mn = Math.min(mn, d[i]); mx = Math.max(mx, d[i]); }
       return mx - mn > 20;
     }));
-    report(drawn.filter(Boolean).length >= 4, "t. level 3: background tiles on screen show live pictures", drawn.join(","));
+    report(drawn.filter(Boolean).length >= 4, "t. background tiles in the open picker show live pictures", drawn.join(","));
     await page.locator('#weirdmode-controls [data-act=bg][data-id="matrix-rain"]').click();
     await sleep(300);
     const bg = await page.evaluate(() => [weirdmode.current(), weirdmode.holding, weirdmode.pins().backgrounds]);
     c = await ctlState(page);
-    report(bg[0] === "matrix-rain" && bg[1] === true && bg[2] === "matrix-rain" && c.marked.join() === "matrix-rain", "t. level 3: a background tile shows it, holds it and is marked", bg.join(","));
+    report(bg[0] === "matrix-rain" && bg[1] === true && bg[2] === "matrix-rain" && c.marked.join() === "matrix-rain", "t. a background tile in the picker shows it, holds it and is marked", bg.join(","));
+    await page.locator('#weirdmode-controls [data-act=sec][data-sec="titles"]').click();
+    await sleep(300);
     await page.locator('#weirdmode-controls [data-act=title][data-v="7"]').click();
     await page.evaluate(() => weirdmode.rotate());
     await sleep(200);
     const t7 = await page.evaluate(() => [document.getElementById("title").getAttribute("data-weirdmode-style"), weirdmode.pins().titles,
       document.getElementById("weirdmode-controls").shadowRoot.querySelector('[data-act=title][data-v="7"]').getAttribute("aria-pressed")]);
-    report(t7[0] === "7" && t7[1] === 7 && t7[2] === "true", "t. level 3: a title style pins every title, through a rotate", t7.join(","));
+    report(t7[0] === "7" && t7[1] === 7 && t7[2] === "true", "t. a title style in the picker pins every title, through a rotate", t7.join(","));
     await page.locator('#weirdmode-controls [data-act=title][data-v=""]').click();
+    await page.locator('#weirdmode-controls [data-act=sec][data-sec="backgrounds"]').click();
+    await sleep(300);
     await page.locator('#weirdmode-controls [data-act=bg][data-id=""]').click();
     await sleep(200);
     const un = await page.evaluate(() => [weirdmode.pins().titles, weirdmode.pins().backgrounds, weirdmode.holding]);
     const pinEv = await page.evaluate(() => window.__ev.filter((e) => e[0] === "pin").map((e) => e[1].part + "=" + e[1].value));
-    report(un[0] === null && un[1] === null && un[2] === false, "t. level 3: Rotate and Surprise me unpin, and backgrounds change by themselves again", un.join(","));
+    report(un[0] === null && un[1] === null && un[2] === false, "t. Rotate and Surprise me unpin, and backgrounds change by themselves again", un.join(","));
     report(pinEv.indexOf("titles=7") >= 0 && pinEv.indexOf("titles=null") >= 0, "t. weirdmode:pin fires", pinEv.join(" "));
-    // Focus stays inside while the full view is open.
-    let inside = true;
-    for (let k = 0; k < 120; k++) {
-      await page.keyboard.press("Tab");
-      const a = await page.evaluate(() => document.activeElement && document.activeElement.id);
-      if (a !== "weirdmode-controls") { inside = false; break; }
-    }
-    report(inside, "t. level 3: Tab keeps focus inside the full view");
-    await page.screenshot({ path: join(shots, "t-full-1280.png") });
+    // Escape: first the picker, then the sidebar. Focus goes back to the expand button, then to the page button.
+    c = await ctlState(page);
+    await page.keyboard.press("Escape");
+    await sleep(250);
+    const e1 = await ctlState(page);
+    await page.keyboard.press("Escape");
+    await sleep(250);
+    const e2 = await ctlState(page);
+    report(c.pick && !e1.pick && e1.side && e1.level === "sidebar" && e1.active === "sec" && e2.level === "switch" && !e2.host,
+      "t. Esc closes the picker first and puts focus on its expand button; a second Esc closes the sidebar", JSON.stringify({ before: c.pick, e1: [e1.pick, e1.side, e1.active], e2: [e2.level, e2.host] }));
+    // Collapse by the row's own button, and by the picker's close button; focus returns to the expand button.
+    await page.evaluate(() => weirdmode.controls.open("sidebar"));
+    await sleep(400);
+    const sb = '#weirdmode-controls [data-act=sec][data-sec="taglines"]';
+    await page.locator(sb).click();
+    await sleep(250);
+    const o1 = await ctlState(page);
+    await page.locator(sb).click();
+    await sleep(250);
+    const o2 = await ctlState(page);
+    await page.locator(sb).click();
+    await sleep(250);
+    await page.locator("#weirdmode-controls .wm-pick [data-act=pickclose]").click();
+    await sleep(250);
+    const o3 = await ctlState(page);
+    report(o1.open.join() === "taglines" && o1.pick && !o2.pick && o2.open.length === 0 && !o3.pick && o3.open.length === 0 && o3.active === "sec" && o3.side,
+      "t. collapsing the row or pressing the picker's close button closes the picker; focus returns to the expand button", JSON.stringify({ o1: [o1.open, o1.pick], o2: [o2.open, o2.pick], o3: [o3.open, o3.pick, o3.active] }));
+    // Keyboard: Enter on the expand button opens it, Tab reaches a tile, Space picks it.
+    await page.locator(sb).focus();
+    await page.keyboard.press("Enter");
+    await sleep(250);
+    const k1 = await ctlState(page);
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    const kfocus = await page.evaluate(() => { let a = document.getElementById("weirdmode-controls").shadowRoot.activeElement; return a && [a.getAttribute("data-act"), !!a.closest(".wm-pick")]; });
+    report(k1.pick && k1.open.join() === "taglines" && kfocus && kfocus[1], "t. keyboard: Enter on the expand button opens the picker and Tab walks into its tiles", JSON.stringify({ open: k1.open, kfocus }));
+    await page.keyboard.press("Escape");
+    await sleep(200);
+    await page.screenshot({ path: join(shots, "t-sidebar-after-1280.png") });
     await page.keyboard.press("Escape");
     await sleep(200);
     c = await ctlState(page);
-    report(c.level === "switch" && !c.host && !c.lock && c.active === "b-full", "t. Esc closes the full view, frees the page and returns focus to its button", JSON.stringify({ level: c.level, active: c.active, lock: c.lock }));
+    report(c.level === "switch" && !c.host, "t. Esc closes the sidebar", c.level);
+    // A page button for the old name "full" opens the sidebar and keeps its aria-expanded in step.
+    await page.locator("#b-full").click();
+    await sleep(500);
+    c = await ctlState(page);
+    const fe = await page.evaluate(() => [document.getElementById("b-full").getAttribute("aria-expanded"), document.getElementById("b-sidebar").getAttribute("aria-expanded")]);
+    report(c.level === "sidebar" && c.side && !c.pick && fe.join() === "true,true", "t. the old data-weirdmode-controls=\"full\" button opens the sidebar", JSON.stringify({ level: c.level, expanded: fe }));
+    await page.keyboard.press("Escape");
+    await sleep(200);
+    c = await ctlState(page);
+    report(c.level === "switch" && c.active === "b-full", "t. Esc after the old \"full\" button returns focus to it", JSON.stringify({ level: c.level, active: c.active }));
+    await page.evaluate(() => weirdmode.controls.open("full"));
+    await sleep(300);
+    c = await ctlState(page);
+    report(c.level === "sidebar" && c.side, "t. controls.open(\"full\") opens the sidebar", c.level);
 
     // Normal leaves nothing of the controls behind.
     await page.evaluate(() => weirdmode.controls.open("full"));
@@ -1318,6 +1383,102 @@ try {
     }));
     report(!left.host && left.wm === 0 && left.styles.length === 0 && left.level === "switch", "t. Normal closes the controls and leaves no wm- element and no weirdmode style", JSON.stringify(left));
     report(errors.length === 0, "t. no console errors", errors.join(" | "));
+    await ctx.close();
+  }
+
+  // t: the rainbow switch, thumbnails that stop with the picker, a narrow window, a 375 px phone, and data-controls="full".
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await ctx.addInitScript(RAF_COUNTER);
+    const { page, errors } = await controlsPage(ctx);
+    await page.evaluate(() => { weirdmode.set("weird"); weirdmode.controls.open("sidebar"); });
+    await sleep(500);
+    const RB = "linear-gradient";
+    const track = (theme) => page.evaluate((th) => {
+      const R = document.getElementById("weirdmode-controls").shadowRoot, box = R.querySelector(".wm-c");
+      box.classList.toggle("wm-dark", th === "dark");
+      const out = {};
+      for (const sw of R.querySelectorAll(".wm-side [role=switch]")) {
+        const k = sw.querySelector(".wm-knob") || sw, cs = getComputedStyle(k);
+        out[sw.getAttribute("data-part") || sw.hasAttribute("data-auto") && "auto" || "x"] = [sw.getAttribute("aria-checked"), cs.backgroundImage.indexOf("linear-gradient") === 0 && /255, 95, 109/.test(cs.backgroundImage) && /180, 140, 255/.test(cs.backgroundImage), cs.backgroundColor];
+      }
+      return out;
+    }, theme);
+    for (const th of ["light", "dark"]) {
+      const o = await track(th), ons = Object.values(o).filter((v) => v[0] === "true"), offs = Object.values(o).filter((v) => v[0] === "false");
+      report(ons.length > 0 && ons.every((v) => v[1]), "t. rainbow: a switch that is on has the rainbow track (" + th + ")", JSON.stringify(o));
+      await page.locator('#weirdmode-controls .wm-side [data-part="ticker"]').click();
+      await sleep(200);
+      const o2 = await track(th);
+      report(o2.ticker[0] === "false" && !o2.ticker[1] && o2.ticker[2] !== "rgba(0, 0, 0, 0)", "t. rainbow: a switch turned off goes back to plain gray (" + th + ")", JSON.stringify(o2.ticker));
+      await page.locator('#weirdmode-controls .wm-side [data-part="ticker"]').click();
+      await sleep(200);
+    }
+    await page.evaluate(() => document.getElementById("weirdmode-controls").shadowRoot.querySelector(".wm-c").classList.remove("wm-dark"));
+    const knob = await page.evaluate(() => { const k = document.getElementById("weirdmode-controls").shadowRoot.querySelector('.wm-side [data-part="titles"] .wm-knob'); const a = getComputedStyle(k, "::after"); return [a.backgroundColor, a.boxShadow, k.getBoundingClientRect().width > 20]; });
+    report(knob[0] !== "rgba(0, 0, 0, 0)" && /rgb/.test(knob[1]) && knob[2], "t. rainbow: the knob stays visible (a dark ring) on the colored track", JSON.stringify(knob));
+    await page.screenshot({ path: join(shots, "t-rainbow-1280.png"), clip: { x: 880, y: 0, width: 400, height: 800 } });
+
+    // Thumbnails run only while a picker is open.
+    await page.evaluate(() => weirdmode.parts.set("backgrounds", false));
+    await sleep(500);
+    const rafOver = async (ms) => { const a = await page.evaluate(() => window.__raf); await sleep(ms); return (await page.evaluate(() => window.__raf)) - a; };
+    const idle = await rafOver(800);
+    await page.locator('#weirdmode-controls [data-act=sec][data-sec="backgrounds"]').click();
+    await sleep(800);
+    const live = await rafOver(800);
+    await page.locator('#weirdmode-controls [data-act=sec][data-sec="backgrounds"]').click();
+    await sleep(600);
+    const after = await rafOver(800);
+    report(live > idle + 10 && after <= idle + 5, "t. thumbnails animate only while a picker is open", JSON.stringify({ idle, live, after }));
+    await page.evaluate(() => weirdmode.parts.set("backgrounds", true));
+    await ctx.close();
+    report(errors.length === 0, "t. no console errors", errors.join(" | "));
+  }
+
+  // t: a window too narrow for both panels falls back to the inline picker.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 700, height: 800 } });
+    const { page, errors } = await controlsPage(ctx);
+    await page.evaluate(() => { weirdmode.set("weird"); weirdmode.controls.open("sidebar"); });
+    await sleep(400);
+    await page.locator('#weirdmode-controls [data-act=sec][data-sec="backgrounds"]').click();
+    await sleep(400);
+    const n = await page.evaluate(() => { const R = document.getElementById("weirdmode-controls").shadowRoot, e = R.querySelector('[data-act=sec][data-sec="backgrounds"]'), b = R.getElementById(e.getAttribute("aria-controls")), pk = R.querySelector(".wm-pick"); return { inline: !!b && !b.hidden && !!b.closest(".wm-side") && b.getBoundingClientRect().height > 50, pkShown: !!pk && !pk.hidden && getComputedStyle(pk).display !== "none", sw: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
+    report(n.inline && !n.pkShown && n.sw <= 0, "t. 700 px: too narrow for a side panel, so the picker opens inline", JSON.stringify(n));
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await sleep(500);
+    const w = await ctlState(page);
+    const wide = await page.evaluate(() => { const pk = document.getElementById("weirdmode-controls").shadowRoot.querySelector(".wm-pick"); return !!pk && !pk.hidden && getComputedStyle(pk).display !== "none"; });
+    report(w.open.join() === "backgrounds" && wide, "t. widening the window moves the open picker into the side panel", JSON.stringify({ open: w.open, wide }));
+    report(errors.length === 0, "t. no console errors", errors.join(" | "));
+    await ctx.close();
+  }
+
+  // t: a 375 px phone, light and dark.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 375, height: 760 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, colorScheme: "dark" });
+    const { page, errors } = await controlsPage(ctx);
+    await page.evaluate(() => { weirdmode.set("weird"); weirdmode.controls.open("sidebar"); });
+    await sleep(500);
+    await page.locator('#weirdmode-controls [data-act=sec][data-sec="backgrounds"]').click();
+    await sleep(900);
+    const r = await page.evaluate(() => { const R = document.getElementById("weirdmode-controls").shadowRoot, e = R.querySelector('[data-act=sec][data-sec="backgrounds"]'), b = R.getElementById(e.getAttribute("aria-controls")), s = R.querySelector(".wm-side"); return { under: !b.hidden && b.getBoundingClientRect().top >= e.getBoundingClientRect().bottom - 1, side: s.scrollWidth - s.clientWidth, page: document.documentElement.scrollWidth - document.documentElement.clientWidth, right: Math.round(b.getBoundingClientRect().right) <= 376 }; });
+    report(r.under && r.side <= 0 && r.page <= 0 && r.right, "t. 375 px: the Backgrounds picker is inline under its row with no sideways scroll", JSON.stringify(r));
+    await page.screenshot({ path: join(shots, "t-picker-375.png") });
+    report(errors.length === 0, "t. no console errors", errors.join(" | "));
+    await ctx.close();
+  }
+
+  // t: data-controls="full" is an old name for "sidebar".
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1000, height: 700 } });
+    const b = await controlsPage(ctx, { "data-controls": "full" });
+    const o = await b.page.evaluate(() => { weirdmode.set("weird"); return [weirdmode.controls.max, weirdmode.controls.open("full"), weirdmode.controls.level, weirdmode.controls.open("sidebar")]; });
+    await sleep(300);
+    const side = await b.page.evaluate(() => { const R = document.getElementById("weirdmode-controls").shadowRoot; return [!!R.querySelector(".wm-side"), R.querySelectorAll(".wm-full,[data-act=full]").length]; });
+    report(o.join() === "sidebar,sidebar,sidebar,sidebar" && side[0] && side[1] === 0, "t. data-controls=\"full\" behaves as \"sidebar\": max and level say sidebar, no full view", JSON.stringify({ o, side }));
+    report(b.errors.length === 0, "t. no console errors", b.errors.join(" | "));
     await ctx.close();
   }
 
@@ -1354,12 +1515,12 @@ try {
     const b = await controlsPage(ctx2, { "data-controls": "sidebar" });
     const o2 = await b.page.evaluate(() => [weirdmode.controls.open("full"), weirdmode.controls.open("sidebar"), weirdmode.controls.open("full"),
       document.getElementById("weirdmode-controls").shadowRoot.querySelectorAll("[data-act=full]").length]);
-    report(o2[0] === "switch" && o2[1] === "sidebar" && o2[2] === "sidebar" && o2[3] === 0, "t. data-controls=\"sidebar\": the sidebar opens, the full view does not, no \"Choose exactly\"", o2.join(","));
+    report(o2[0] === "sidebar" && o2[1] === "sidebar" && o2[2] === "sidebar" && o2[3] === 0, "t. data-controls=\"sidebar\": the sidebar opens; \"full\" is an old name for it; no Choose exactly button", o2.join(","));
     report(b.errors.length === 0, "t. no console errors", b.errors.join(" | "));
     await ctx2.close();
   }
 
-  // t: phone width: the sidebar is a bottom sheet; the full view fills the screen.
+  // t: phone width: the sidebar is a bottom sheet; a picker opens inline.
   {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
     const { page, errors } = await controlsPage(ctx);
@@ -1371,14 +1532,22 @@ try {
     });
     report(r.l === 0 && r.r === r.vw && r.b === r.vh && r.t > 0 && r.sw <= r.cw, "t. 390 px: the sidebar is a bottom sheet, no sideways scroll", JSON.stringify(r));
     await page.screenshot({ path: join(shots, "t-sidebar-390.png") });
-    await page.evaluate(() => weirdmode.controls.open("full"));
-    await sleep(1200);
+    // The picker opens inline under its row on a phone; nothing scrolls sideways, focus stays on the expand button.
+    await page.locator('#weirdmode-controls [data-act=sec][data-sec="titles"]').click();
+    await sleep(500);
     const f = await page.evaluate(() => {
-      const b = document.getElementById("weirdmode-controls").shadowRoot.querySelector(".wm-full").getBoundingClientRect();
-      return { w: Math.round(b.width), h: Math.round(b.height), vw: innerWidth, vh: innerHeight, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth };
+      const R = document.getElementById("weirdmode-controls").shadowRoot, e = R.querySelector('[data-act=sec][data-sec="titles"]'), row = e.closest(".wm-prow"), body = R.getElementById(e.getAttribute("aria-controls")), s = R.querySelector(".wm-side");
+      const bb = body.getBoundingClientRect(), eb = e.getBoundingClientRect(), pk = R.querySelector(".wm-pick");
+      let a = R.activeElement;
+      return { under: !body.hidden && bb.top >= eb.bottom - 1 && row.contains(body), inView: bb.right <= innerWidth + 1 && bb.left >= -1, sideOver: s.scrollWidth - s.clientWidth, sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth, pkHidden: !pk || getComputedStyle(pk).display === "none" || pk.hidden, expanded: e.getAttribute("aria-expanded"), onBtn: a === e, tiles: body.querySelectorAll("[data-act=title]").length, small: [...R.querySelectorAll("button")].filter((b) => b.getClientRects().length && (b.getBoundingClientRect().height < 43.5)).map((b) => b.getAttribute("data-act") + ":" + Math.round(b.getBoundingClientRect().height)).slice(0, 4) };
     });
-    report(f.w === f.vw && f.h === f.vh && f.sw <= f.cw, "t. 390 px: the full view fills the screen, no sideways scroll", JSON.stringify(f));
-    await page.screenshot({ path: join(shots, "t-full-390.png") });
+    report(f.under && f.inView && f.sideOver <= 0 && f.sw <= f.cw && f.pkHidden && f.expanded === "true" && f.onBtn && f.tiles > 3, "t. 390 px: the picker opens inline under its row, no sideways scroll, focus stays on the expand button", JSON.stringify(f));
+    report(f.small.length === 0, "t. 390 px: buttons in the controls are at least 44 px tall", f.small.join(" "));
+    await page.screenshot({ path: join(shots, "t-picker-390.png") });
+    await page.keyboard.press("Escape");
+    await sleep(300);
+    const fc = await ctlState(page);
+    report(fc.level === "sidebar" && fc.open.length === 0 && fc.active === "sec", "t. 390 px: Esc closes the inline picker first and returns focus to its expand button", JSON.stringify({ level: fc.level, open: fc.open, active: fc.active }));
     report(errors.length === 0, "t. no console errors", errors.join(" | "));
     await ctx.close();
   }
@@ -1393,9 +1562,9 @@ try {
     await page.evaluate(() => weirdmode.controls.open("sidebar"));
     await sleep(500);
     await page.screenshot({ path: join(shots, "u-home-sidebar-1280.png") });
-    await page.evaluate(() => weirdmode.controls.open("full"));
+    await page.evaluate(() => document.getElementById("weirdmode-controls").shadowRoot.querySelector('[data-act=sec][data-sec="backgrounds"]').click());
     await sleep(1500);
-    await page.screenshot({ path: join(shots, "u-home-full-1280.png") });
+    await page.screenshot({ path: join(shots, "u-home-picker-1280.png") });
     await ctx.close();
     const ctx2 = await browser.newContext({ viewport: { width: 1000, height: 760 } });
     const { page: blog, errors } = await blogPage(ctx2, null, "?weirdmode=weird");
