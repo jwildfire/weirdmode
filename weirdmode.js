@@ -1,4 +1,4 @@
-/*! weirdmode 0.13.1 | https://github.com/jwildfire/weirdmode */
+/*! weirdmode 0.14.0 | https://github.com/jwildfire/weirdmode */
 /* Weird mode for any web page: a Normal | Weird switch, and in Weird a set of animated
  * backgrounds (forty in all, thirty in the cycle, plus seventeen seasonal ones), and page
  * features you opt into by attribute. One file, no dependencies, no build step.
@@ -8,7 +8,8 @@
  * Options, all optional, as attributes on that script tag:
  *   data-switch="on|off|weird-only|controls"  the floating switch (default on); "controls": no mode buttons, only the
  *                                      control buttons (theme picture, skip, settings), shown in Weird only
- *   data-switch-style="toggle|segments"  one mode button (default) or the two-part Normal | Weird switch
+ *   data-switch-style="toggle|segments|modes"  one mode button (default), the two-part Normal | Weird switch, or
+ *                                      three hexes: Light, Dark, Weird (Light and Dark ask the page for that look)
  *   data-toggle-face="words|emoji|both|hex"  what the toggle shows (default words: "Get weird?" / "Meh")
  *   data-toggle-on-label, data-toggle-off-label  replace the two words (the accessible name only, for emoji and hex)
  *   data-title-skip="19,7"             title styles (1 to 19) that are never chosen
@@ -18,6 +19,8 @@
  *   data-layer="behind|over"           where the backgrounds go (default behind)
  *   data-panel="<css selector list>"   behind only: these elements get an opaque reading panel in Weird
  *   data-theme="light|dark"            force the light/dark verdict (default: judged from the page)
+ *   data-scheme-attribute="data-theme|data-*|off"  the attribute the Light and Dark hexes set on <html>
+ *                                      (default data-theme; off: set nothing, listen for "weirdmode:scheme")
  *   data-start="weird"                 first visit starts in Weird
  *   data-pause="<css selector>"        hold the animation while this selector matches
  *   data-remember="off"                do not save the choice
@@ -45,6 +48,7 @@
  *      .version .state .frames .layer
  *      .seasonal (ids) .season (the set taking turns now) info(id) -> {id, name, kind, seasonal, months}
  *      refresh() rescans the page for titles, taglines, pictures, placements and page buttons
+ *      scheme() -> "light"|"dark" (the verdict); scheme("light"|"dark") asks the page, as the hexes do
  *      switch.get() switch.set({style, face}) redraws the script-level switch now (not saved; fires "weirdmode:switch")
  *      rotate() taglines(el, [lines]) images.source(name, fn) images.next(img) .rotating
  *      controls.open("sidebar") ("full" works as "sidebar") controls.close() controls.level controls.max
@@ -65,7 +69,8 @@
  *      "weirdmode:theme" (detail.dark), "weirdmode:ready" (detail.mode, .version; once, as the script runs),
  *      "weirdmode:parts" (detail.part, .on), "weirdmode:controls" (detail.level),
  *      "weirdmode:pin" (detail.part, .value), "weirdmode:catalog" (detail = catalogState),
- *      "weirdmode:pack" (detail.pack, null for All), "weirdmode:skit" (detail.name, .playing).
+ *      "weirdmode:pack" (detail.pack, null for All), "weirdmode:skit" (detail.name, .playing),
+ *      "weirdmode:scheme" (detail.scheme "light"|"dark"; cancelable: then no attribute is set).
  * Attribute: <html data-weirdmode="normal|weird">, set in both modes as soon as the script runs.
  * Page features, active in Weird only, put back exactly in Normal:
  *   [data-weirdmode-title="" | "1".."19"]  a title style (empty rotates); child [data-weirdmode-title-accent]
@@ -1827,7 +1832,7 @@
   // ---------------------------------------------------------------------------------------
   // Options, from the script tag that loaded this file
   // ---------------------------------------------------------------------------------------
-  var VERSION = "0.13.1";
+  var VERSION = "0.14.0";
   var root = doc.documentElement;
   var me = doc.currentScript;
   if (!me) {
@@ -1837,8 +1842,10 @@
   function opt(n) { return me && me.getAttribute ? me.getAttribute(n) : null; }
   var SWITCH = opt("data-switch") || "on";
   if (SWITCH !== "off" && SWITCH !== "weird-only" && SWITCH !== "controls") SWITCH = "on";
-  // data-switch-style: "toggle" (one mode button, the default) or "segments" (Normal | Weird). The face, and the two words, as options.
-  var SW_STYLE = opt("data-switch-style") === "segments" ? "segments" : "toggle";
+  // data-switch-style: "toggle" (one mode button, the default), "segments" (Normal | Weird) or "modes" (Light, Dark, Weird hexes).
+  // The face, and the two words, as options.
+  function swStyle(v) { return v === "segments" || v === "modes" ? v : "toggle"; }
+  var SW_STYLE = swStyle(opt("data-switch-style"));
   function faceName(v) { return v === "emoji" || v === "both" || v === "hex" ? v : "words"; }
   var FACE = faceName(opt("data-toggle-face"));
   // data-title-skip="19,7": title styles never chosen (ignored when it would leave none; set after NSTYLES is known).
@@ -1864,6 +1871,9 @@
   // The light/dark verdict, forced by the page or judged (null until first judged).
   var THEME = opt("data-theme");
   if (THEME !== "light" && THEME !== "dark") THEME = null;
+  // The attribute the Light and Dark hexes set on <html> (never stored, never set at load); "off": none.
+  var SCHEME_ATTR = opt("data-scheme-attribute");
+  if (SCHEME_ATTR !== "off" && !/^data-[a-z0-9-]{1,40}$/.test(SCHEME_ATTR || "")) SCHEME_ATTR = "data-theme";
   // A CSS selector list, or null. One the browser cannot parse is ignored, never thrown.
   function validSelector(s) {
     if (typeof s !== "string") return null;
@@ -3382,7 +3392,7 @@
     var first = dark === null;
     dark = d;
     if (eng) eng.setDark(dark);
-    (sws || []).forEach(function (z) { setClass(z.box, "wm-dark", dark); });
+    (sws || []).forEach(function (z) { setClass(z.box, "wm-dark", dark); if (z.b.lt) mdPress(z); });
     if (tick) setClass(tick.strip, "wm-dark", dark);
     if (ctl) setClass(ctl.box, "wm-dark", dark);
     if (!first) fire("weirdmode:theme", { dark: dark });
@@ -3750,7 +3760,17 @@
     ".wm-sw.wm-hx button{height:auto;min-height:40px;min-width:40px;padding:0 6px}",
     ".wm-sw.wm-hx button[aria-pressed=true],.wm-sw.wm-hx.wm-dark button[aria-pressed=true]{background:transparent}",
     ".wm-sw.wm-hx .wm-hxs{width:1.5em;height:1.5em}",
-    "@media (prefers-reduced-motion: no-preference){.wm-sw button{transition:background-color .15s}}"
+    // Light, Dark, Weird (data-switch-style="modes"): three hexes, the toggle's sizes; the pressed one is larger and ringed.
+    ".wm-sw.wm-md .wm-hb{padding:0;width:40px}",
+    ".wm-sw.wm-md .wm-hb[aria-pressed]{background:transparent;color:inherit}",
+    ".wm-sw.wm-md .wm-hb:hover{background:rgba(29,26,47,.1)}.wm-sw.wm-md.wm-dark .wm-hb:hover{background:rgba(255,253,246,.14)}",
+    ".wm-sw.wm-md .wm-hb[aria-pressed=true]{box-shadow:inset 0 0 0 2px currentColor}",
+    ".wm-sw.wm-md .wm-hb .wm-hxs{width:22px;height:22px}",
+    ".wm-sw.wm-md .wm-hb[aria-pressed=true] .wm-hxs{width:28px;height:28px}",
+    ".wm-sw.wm-md.wm-big .wm-hb{width:48px}.wm-sw.wm-md.wm-big .wm-hb .wm-hxs{width:26px;height:26px}",
+    ".wm-sw.wm-md.wm-big .wm-hb[aria-pressed=true] .wm-hxs{width:34px;height:34px}",
+    "@media (max-width:480px){.wm-sw.wm-md.wm-big .wm-hb{width:44px}}",
+    "@media (prefers-reduced-motion: no-preference){.wm-sw button{transition:background-color .15s}.wm-sw.wm-md .wm-hxs{transition:width .15s,height .15s}}"
   ].join("\n");
 
   var sw = null, sws = []; // sw: the corner switch; sws: every switch drawn, with those in [data-weirdmode-switch]
@@ -3764,6 +3784,12 @@
   var FACE_EMOJI = ["\uD83C\uDF86", "\uD83E\uDDD1\u200D\uD83D\uDCBC"]; // fireworks, office worker
   var FACE_WORDS = ["Get weird?", "Meh"];
   var ACT_NAMES = ["Turn Weird mode on", "Back to Normal"];
+  // A Light or Dark hex for the modes switch: a white or near-black fill, outlined in the pill's ink.
+  function mdHex(c, part, fill, name) {
+    return '<button type="button" class="wm-hb ' + c + '" part="' + part + '" aria-pressed="false" aria-label="' + name + '" title="' + name + '">' +
+      (fill ? '<svg class="wm-hxs" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="wm-hxp" d="M12 1.6l9 5.2v10.4l-9 5.2-9-5.2V6.8z" fill="' +
+      fill + '" stroke-width="1.6" stroke-linejoin="round"/></svg>' : HEX_SVG) + "</button>";
+  }
 
   // The settings of one switch: its kind and, for a toggle, its face and words. A placement element can carry its own
   // data-toggle-face and labels; the rest come from the script tag.
@@ -3772,7 +3798,7 @@
     var v = parent ? String(parent.getAttribute("data-weirdmode-switch") || "").toLowerCase() : "", tk = v.split(/\s+/);
     var has = function (w) { return tk.indexOf(w) >= 0; };
     var kind = !parent ? (SWITCH === "controls" ? "controls" : SW_STYLE) :
-      has("hex") ? "hex" : has("toggle") ? "toggle" : has("segments") ? "segments" : SW_STYLE;
+      has("hex") ? "hex" : has("toggle") ? "toggle" : has("segments") ? "segments" : has("modes") ? "modes" : SW_STYLE;
     var face = kind === "hex" ? "hex" : faceName(at("data-toggle-face"));
     return { kind: kind, big: has("big"), sig: kind + "|" + has("big") + "|" + face + "|" + at("data-toggle-on-label") + "|" + at("data-toggle-off-label"),
       face: face, labels: [at("data-toggle-on-label"), at("data-toggle-off-label")] };
@@ -3807,7 +3833,8 @@
     var cls = host.attachShadow ? "" : "weirdmode-switch-fallback";
     if (dark) cls += " wm-dark";
     if (big) cls += " wm-big";
-    if (kind === "toggle") cls += " wm-tg";
+    if (kind === "toggle" || kind === "modes") cls += " wm-tg";
+    if (kind === "modes") cls += " wm-md";
     if (kind === "hex") cls += " wm-hx";
     var ni = opt("data-icon-normal");
     var ctls = '<button type="button" class="wm-th" part="theme" hidden></button>' +
@@ -3817,10 +3844,13 @@
     if (kind === "toggle" || kind === "hex") {
       inner = '<button type="button" class="wm-main' + (sp.face === "emoji" || sp.face === "hex" ? " wm-ic" : "") + '" part="toggle" aria-pressed="false">' + faceHtml(sp) + "</button>" +
         (kind === "toggle" ? '<span class="wm-sep" aria-hidden="true" hidden></span>' + ctls : "");
+    } else if (kind === "modes") {
+      inner = mdHex("wm-lt", "light", "#fff", "Light mode") + mdHex("wm-dk", "dark", "#1d1a2f", "Dark mode") + mdHex("wm-weird", "weird", "", "Weird mode") +
+        '<span class="wm-sep" aria-hidden="true" hidden></span>' + ctls;
     } else if (kind === "controls") inner = ctls;
     else inner = '<button type="button" class="wm-normal" part="normal" data-set="normal" aria-pressed="false">' + (ni ? '<img class="wm-ni" alt="" src="' + esc(ni) + '">' : "") + 'Normal</button>' +
       '<button type="button" class="wm-weird" part="weird" data-set="weird" aria-pressed="false">Weird</button>' + ctls;
-    var html = '<div class="wm-sw ' + cls + '"' + (kind === "hex" ? "" : ' role="group" aria-label="' + (kind === "controls" ? "Weird mode controls" : "Weird mode") + '"') + ">" + inner + "</div>";
+    var html = '<div class="wm-sw ' + cls + '"' + (kind === "hex" ? "" : ' role="group" aria-label="' + (kind === "controls" ? "Weird mode controls" : kind === "modes" ? "Light, Dark or Weird" : "Weird mode") + '"') + ">" + inner + "</div>";
     if (host.attachShadow) {
       shadow.innerHTML = "<style>" + SWITCH_CSS + "</style>" + html;
     } else {
@@ -3828,7 +3858,7 @@
       shadow.innerHTML = "<style>" + SWITCH_CSS.replace(/:host\{all:initial\}/, "").replace(/\.wm-sw/g, "#weirdmode-switch .wm-sw") + "</style>" + html;
     }
     var q = function (s) { return shadow.querySelector(s); };
-    var b = { normal: q(".wm-normal"), weird: q(".wm-weird"), th: q(".wm-th"), next: q(".wm-next"), set: q(".wm-set"), main: q(".wm-main") };
+    var b = { normal: q(".wm-normal"), weird: q(".wm-weird"), th: q(".wm-th"), next: q(".wm-next"), set: q(".wm-set"), main: q(".wm-main"), lt: q(".wm-lt"), dk: q(".wm-dk") };
     if (b.main) {
       b.normal = b.weird = b.main;
       b.main.addEventListener("click", function () { set(mode === "weird" ? "normal" : "weird"); });
@@ -3836,6 +3866,11 @@
       var tn = q(".wm-fn .wm-t"), tw = q(".wm-fw .wm-t");
       if (tn) tn.textContent = sp.labels[0] || FACE_WORDS[0];
       if (tw) tw.textContent = sp.labels[1] || FACE_WORDS[1];
+    } else if (b.lt) {
+      // Light and Dark: back to Normal, then ask the page for that look; focus stays on the hex pressed.
+      [b.lt, b.dk].forEach(function (x) { x.addEventListener("click", function () { askScheme(x === b.dk ? "dark" : "light"); x.focus(); }); });
+      b.weird.addEventListener("click", function () { set("weird"); });
+      b.normal = b.lt;
     } else {
       if (b.normal) b.normal.addEventListener("click", function () { set("normal"); });
       if (b.weird) b.weird.addEventListener("click", function () { set("weird"); });
@@ -3872,6 +3907,22 @@
     return u ? '<img alt="" src="' + esc(u) + '">' : n && PACKS[n].emoji ? '<span class="wm-e" aria-hidden="true">' + PACKS[n].emoji + "</span>" : THEME_IMG;
   }
 
+  // The modes switch: exactly one hex pressed, from the truth (Weird, else the page's verdict), never from the request.
+  function mdPress(z) {
+    var w = mode === "weird", d = !w && !!dark;
+    z.b.lt.setAttribute("aria-pressed", String(!w && !d));
+    z.b.dk.setAttribute("aria-pressed", String(d));
+    z.b.weird.setAttribute("aria-pressed", String(w));
+  }
+  // Light or Dark: Normal first, then a cancelable "weirdmode:scheme"; unless canceled, the attribute on <html>.
+  // Stores nothing: keeping the choice is the page's job. The verdict (and the pressed hex) follows the page.
+  function askScheme(n) {
+    if (n !== "light" && n !== "dark") return false;
+    if (mode === "weird") set("normal");
+    if (fire("weirdmode:scheme", { scheme: n }, true) && SCHEME_ATTR !== "off") root.setAttribute(SCHEME_ATTR, n);
+    return true;
+  }
+
   function syncSwitch() {
     var weird = mode === "weird";
     if (ready) {
@@ -3902,6 +3953,9 @@
         if (zb.main.getAttribute("aria-label") !== nm) { zb.main.setAttribute("aria-label", nm); zb.main.title = sp.face === "emoji" || sp.face === "hex" ? nm : act; }
         var sep = z.box.querySelector(".wm-sep");
         if (sep) sep.hidden = !weird;
+      } else if (zb.lt) {
+        mdPress(z);
+        z.box.querySelector(".wm-sep").hidden = !weird;
       } else if (zb.normal) {
         zb.normal.setAttribute("aria-pressed", String(!weird));
         zb.weird.setAttribute("aria-pressed", String(weird));
@@ -4426,11 +4480,11 @@
   // ---------------------------------------------------------------------------------------
   // Public API
   // ---------------------------------------------------------------------------------------
-  function fire(type, d) {
+  function fire(type, d, c) {
     var e;
-    try { e = new CustomEvent(type, { bubbles: true, detail: d }); }
-    catch (x) { e = doc.createEvent("CustomEvent"); e.initCustomEvent(type, true, false, d); }
-    doc.dispatchEvent(e);
+    try { e = new CustomEvent(type, { bubbles: true, cancelable: !!c, detail: d }); }
+    catch (x) { e = doc.createEvent("CustomEvent"); e.initCustomEvent(type, true, !!c, d); }
+    return doc.dispatchEvent(e);
   }
 
   function apply() {
@@ -4832,7 +4886,7 @@
       // Redraws the script-level switch (and placements that follow it) now. Not saved.
       set: function (o) {
         o = o || {};
-        if (o.style === "toggle" || o.style === "segments") SW_STYLE = o.style;
+        if (swStyle(o.style) === o.style) SW_STYLE = o.style;
         if (o.face === "words" || o.face === "emoji" || o.face === "both" || o.face === "hex") FACE = o.face;
         if (ready) { removeSwitch(); syncSwitch(); }
         fire("weirdmode:switch", { style: SW_STYLE, face: FACE });
@@ -4844,6 +4898,7 @@
       // A skit's name and description: the catalog's words (plain text), or null for a built-in one.
       about: function (n) { var k = catSkitOf(String(n)); return k ? { id: k.id, name: k.name, alt: k.alt } : null; }
     },
+    scheme: function (n) { return arguments.length ? askScheme(n) : api.dark ? "dark" : "light"; },
     pin: pin,
     pins: pins,
     pack: function (n) { return (arguments.length ? setPack(n) : PACK) || null; },

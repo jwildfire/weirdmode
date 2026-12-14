@@ -6,14 +6,20 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>weirdmode</title>
-<script src="weirdmode.js?v=0.13.1" id="weirdmode-script" data-seasonal="on" data-catalog="orange"
+<script>
+  // This page's own Light or Dark choice (made with the switch's hexes), applied before the first paint.
+  try { var hs = localStorage.getItem("weirdmode-home-scheme"); if (hs === "light" || hs === "dark") document.documentElement.setAttribute("data-theme", hs); } catch (e) {}
+</script>
+<script src="weirdmode.js?v=0.14.0" id="weirdmode-script" data-switch-style="modes" data-seasonal="on" data-catalog="orange"
   data-icon-normal="demo/rainbow-hex.png" data-icon-all="demo/icon-orange.png" data-icon-holiday="demo/icon-tree.png"></script>
 <style>
-  :root { --bg: #f4f1ea; --card: rgba(255, 253, 246, .96); --ink: #1d1a2f; --soft: #57536b; --line: #d9d3c4; --accent: #3a5bd9; --code: #efeae0; --tile: #ebe6da;
-    --rainbow: linear-gradient(90deg, #ff5f6d, #ffc371, #7dff6b, #3fd8ff, #b48cff); }
+  /* Light by default, dark when the system says so, and the switch's Light or Dark hex (html[data-theme]) over both. */
+  :root { color-scheme: light; --bg: #f4f1ea; --card: rgba(255, 253, 246, .96); --ink: #1d1a2f; --soft: #57536b; --line: #d9d3c4; --accent: #3a5bd9; --code: #efeae0; --tile: #ebe6da;
+    --rainbow: linear-gradient(90deg, #ff5f6d, #ffc371, #7dff6b, #3fd8ff, #b48cff); --on-rainbow: #1d1a2f; --mock-edge: #fffdf6; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #15131f; --card: rgba(29, 26, 47, .96); --ink: #f3efe6; --soft: #b6b0c8; --line: #3a3550; --accent: #8ea6ff; --code: #26223a; --tile: #26223a; }
+    :root:not([data-theme="light"]) { color-scheme: dark; --bg: #15131f; --card: rgba(29, 26, 47, .96); --ink: #f3efe6; --soft: #b6b0c8; --line: #3a3550; --accent: #8ea6ff; --code: #26223a; --tile: #26223a; }
   }
+  :root[data-theme="dark"] { color-scheme: dark; --bg: #15131f; --card: rgba(29, 26, 47, .96); --ink: #f3efe6; --soft: #b6b0c8; --line: #3a3550; --accent: #8ea6ff; --code: #26223a; --tile: #26223a; }
   * { box-sizing: border-box; }
   html { background: var(--bg); color: var(--ink); }
   body { margin: 0; background: var(--bg); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -35,11 +41,11 @@
      parts are drawn here with ::part(), so they follow each part in and out of view (no hover needed). */
   .swhost { padding-top: 38px; max-width: 100%; }
   .swhost weirdmode-switch::part(toggle), .swhost weirdmode-switch::part(normal), .swhost weirdmode-switch::part(weird), .swhost weirdmode-switch::part(theme),
-  .swhost weirdmode-switch::part(next), .swhost weirdmode-switch::part(settings) { position: relative; }
+  .swhost weirdmode-switch::part(next), .swhost weirdmode-switch::part(settings), .swhost weirdmode-switch::part(light), .swhost weirdmode-switch::part(dark) { position: relative; }
   .swhost weirdmode-switch::part(toggle)::before, .swhost weirdmode-switch::part(normal)::before, .swhost weirdmode-switch::part(weird)::before,
-  .swhost weirdmode-switch::part(theme)::before, .swhost weirdmode-switch::part(next)::before, .swhost weirdmode-switch::part(settings)::before {
+  .swhost weirdmode-switch::part(light)::before, .swhost weirdmode-switch::part(dark)::before, .swhost weirdmode-switch::part(theme)::before, .swhost weirdmode-switch::part(next)::before, .swhost weirdmode-switch::part(settings)::before {
     position: absolute; left: 50%; top: -34px; transform: translateX(-50%); width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
-    font: 800 13px/1 system-ui, sans-serif; background: var(--rainbow); color: #1d1a2f; box-shadow: 0 0 0 2px var(--card); pointer-events: none; }
+    font: 800 13px/1 system-ui, sans-serif; background: var(--rainbow); color: var(--on-rainbow); box-shadow: 0 0 0 2px var(--card); pointer-events: none; }
   .swhost weirdmode-switch::part(toggle)::before { content: "1"; }
   .swhost weirdmode-switch::part(normal)::before { content: "1"; }
   .swhost weirdmode-switch::part(weird)::before { content: "2"; }
@@ -49,24 +55,34 @@
   .pager[data-type="segments"] .swhost weirdmode-switch::part(theme)::before { content: "3"; }
   .pager[data-type="segments"] .swhost weirdmode-switch::part(next)::before { content: "4"; }
   .pager[data-type="segments"] .swhost weirdmode-switch::part(settings)::before { content: "5"; }
-  .pager { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; justify-items: center; padding: 6px; border-radius: 14px; }
+  .pager[data-type="modes"] .swhost weirdmode-switch::part(light)::before { content: "1"; }
+  .pager[data-type="modes"] .swhost weirdmode-switch::part(dark)::before { content: "2"; }
+  .pager[data-type="modes"] .swhost weirdmode-switch::part(weird)::before { content: "3"; }
+  .pager[data-type="modes"] .swhost weirdmode-switch::part(theme)::before { content: "4"; }
+  .pager[data-type="modes"] .swhost weirdmode-switch::part(next)::before { content: "5"; }
+  .pager[data-type="modes"] .swhost weirdmode-switch::part(settings)::before { content: "6"; }
+  .pager { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; justify-items: center; padding: 6px; border-radius: 14px; }
   .pager:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
-  .pager .prow { display: flex; align-items: center; justify-content: center; gap: 8px; max-width: 100%; }
-  .pager .prow .swhost { min-width: 0; overflow-x: auto; overflow-y: hidden; padding-left: 4px; padding-right: 4px; }
-  @media (max-width: 560px) { .pager .prow { flex-wrap: wrap; width: 100%; } .pager .prow .swhost { order: -1; flex: 1 0 100%; overflow: visible; padding-left: 0; padding-right: 0; display: flex; justify-content: center; } }
-  .pager .pbtn { min-width: 44px; min-height: 44px; flex: none; font-size: 22px; line-height: 1; }
-  .pager .plabel { margin: 0; font-size: 14px; text-align: center; }
-  .pager .plabel code { white-space: normal; overflow-wrap: anywhere; }
-  .pager .hint { margin: 0; font-size: 13px; color: var(--soft); text-align: center; }
+  .pager .swhost { min-width: 0; overflow-x: auto; overflow-y: hidden; padding-left: 4px; padding-right: 4px; display: flex; justify-content: center; }
+  @media (max-width: 560px) { .pager .swhost { width: 100%; overflow: visible; padding-left: 0; padding-right: 0; } }
+  /* The stepper under the switch: a small arrow, the count, a small arrow. 28px circles in 32px buttons. */
+  .pstep { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; color: var(--soft); }
+  .pstep button { position: relative; width: 32px; height: 32px; min-height: 32px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center;
+    font-size: 18px; line-height: 1; color: var(--ink); }
+  .pstep button::before { content: ""; position: absolute; inset: 2px; border: 1.5px solid var(--line); border-radius: 50%; }
+  .pstep button:hover::before { border-color: var(--ink); }
+  .pstep .pcount { min-width: 3.2em; text-align: center; font-variant-numeric: tabular-nums; }
+  .vh { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
   .notes { counter-reset: nn; }
   .notes li { counter-increment: nn; }
-  .notes li.seg-only, .notes li.tg-only { display: none; }
+  .notes li.seg-only, .notes li.tg-only, .notes li.md-only { display: none; }
   .pager[data-type="segments"] ~ .notes li.seg-only { display: grid; }
-  .pager:not([data-type="segments"]) ~ .notes li.tg-only { display: grid; }
+  .pager[data-type="modes"] ~ .notes li.md-only { display: grid; }
+  .pager:not([data-type="segments"]):not([data-type="modes"]) ~ .notes li.tg-only { display: grid; }
   .notes .n::before { content: counter(nn); }
   .notes { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; text-align: left; justify-self: stretch; }
   .notes li { display: grid; grid-template-columns: 24px 1fr; gap: 0 10px; align-items: start; margin: 0; font-size: 15px; line-height: 1.4; min-width: 0; }
-  .notes .n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 800 13px/1 system-ui, sans-serif; background: var(--rainbow); color: #1d1a2f; }
+  .notes .n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 800 13px/1 system-ui, sans-serif; background: var(--rainbow); color: var(--on-rainbow); }
   .notes b { display: block; }
   .notes .w { color: var(--soft); font-size: 13px; }
   .notes-intro { margin: 0; font-size: 14px; }
@@ -127,12 +143,12 @@
   .mk-meh { font: 700 3cqw/1 system-ui, sans-serif; padding: 1.4cqw 2.4cqw; border-radius: 99cqw; background: #e6e3dc; color: #4d4a5a; }
   .mk-pill i { width: 5cqw; height: 5cqw; border-radius: 50%; background: #ebe6da; border: .4cqw solid #1d1a2f; }
   .mk-cat { position: absolute; left: 40%; bottom: 11.4cqw; font-size: 8cqw; line-height: 1; }
-  .dot { position: absolute; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 800 13px/1 system-ui, sans-serif; background: var(--rainbow); color: #1d1a2f; box-shadow: 0 0 0 2px #fffdf6, 0 1px 4px rgba(0, 0, 0, .4); }
+  .dot { position: absolute; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 800 13px/1 system-ui, sans-serif; background: var(--rainbow); color: var(--on-rainbow); box-shadow: 0 0 0 2px var(--mock-edge), 0 1px 4px rgba(0, 0, 0, .4); }
   .d1 { right: 1.5%; top: 2%; } .d2 { left: 33%; top: 6%; } .d3 { left: 78%; top: 35%; } .d4 { left: 3%; top: 4%; }
   .d5 { left: 12%; bottom: 3.5cqw; } .d6 { right: 3%; bottom: 14.5cqw; } .d7 { left: 54%; bottom: 14cqw; }
   .legend { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; }
   .legend li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 0 10px; align-items: start; font-size: 14.5px; line-height: 1.4; }
-  .legend .n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 800 13px/1 system-ui, sans-serif; background: var(--rainbow); color: #1d1a2f; }
+  .legend .n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 800 13px/1 system-ui, sans-serif; background: var(--rainbow); color: var(--on-rainbow); }
   .legend li.more .n { background: var(--tile); color: var(--ink); }
   .legend b { display: block; }
   .legend .row { display: inline-flex; margin: 2px 0 0; }
@@ -148,7 +164,7 @@
   .levels { margin: 0; padding: 0; list-style: none; display: grid; gap: 14px; counter-reset: lv; }
   .levels li { display: grid; grid-template-columns: 34px 1fr; gap: 2px 12px; align-items: start; min-width: 0; }
   .levels li::before { counter-increment: lv; content: counter(lv); grid-row: span 3; width: 34px; height: 34px; border-radius: 50%;
-    display: grid; place-items: center; font-weight: 800; background: var(--rainbow); color: #1d1a2f; }
+    display: grid; place-items: center; font-weight: 800; background: var(--rainbow); color: var(--on-rainbow); }
   .levels p, .levels .row { margin: 0; min-width: 0; }
   .levels .row { margin-top: 6px; }
   .facts { margin: 8px 0 0; padding-left: 20px; }
@@ -186,16 +202,19 @@
     </div>
     <p class="tagline" data-weirdmode-taglines="Your website has been far too serious. We can help. | Now with one hundred percent more wobble. | The buttons still work. They just look happier. | Business in the front, party in the background. | Every page deserves a dance break. | Approved by nobody, enjoyed by everybody.">A Normal | Weird switch for your web pages.</p>
     <p class="soft intro">One script line gives any page a Weird button. Weird adds moving backgrounds and playful titles, taglines and pictures. Normal puts everything back exactly as it was.</p>
-    <div class="pager" id="pager" role="group" tabindex="0" data-type="words" aria-label="Switch types. Press Left or Right arrow, or use the buttons, to see the next type.">
-      <div class="prow">
-        <button type="button" class="opt pbtn" id="pprev" aria-label="Previous switch type">&#x2039;</button>
-        <div class="swhost" data-weirdmode-switch="big"></div>
-        <button type="button" class="opt pbtn" id="pnext" aria-label="Next switch type">&#x203A;</button>
+    <div class="pager" id="pager" role="group" tabindex="0" data-type="modes" aria-label="Switch types. Press Left or Right arrow, or use the buttons, to see the next type.">
+      <div class="swhost" data-weirdmode-switch="big"></div>
+      <div class="pstep">
+        <button type="button" id="pprev" aria-label="Previous switch type">&#x2039;</button>
+        <span class="pcount" id="pcount">1 / 6</span>
+        <button type="button" id="pnext" aria-label="Next switch type">&#x203A;</button>
       </div>
-      <p class="plabel" id="plabel" aria-live="polite"></p>
-      <p class="hint">Left and Right arrow keys page through the types. Press the switch itself to turn Weird on.</p>
+      <p class="vh" id="plive" aria-live="polite"></p>
     </div>
     <ol class="notes" id="notes">
+      <li class="md-only"><span class="n" aria-hidden="true"></span><span><b>Light</b> The page in its light look.</span></li>
+      <li class="md-only"><span class="n" aria-hidden="true"></span><span><b>Dark</b> The page in its dark look.</span></li>
+      <li class="md-only"><span class="n" aria-hidden="true"></span><span><b>Weird</b> Turns Weird on.</span></li>
       <li class="tg-only"><span class="n" aria-hidden="true"></span><span><b>Mode button</b> <span id="mode-note"></span></span></li>
       <li class="seg-only"><span class="n" aria-hidden="true"></span><span><b>Normal</b> The page as you wrote it, exactly.</span></li>
       <li class="seg-only"><span class="n" aria-hidden="true"></span><span><b>Weird</b> Moving backgrounds and playful titles, taglines and pictures.</span></li>
@@ -239,13 +258,13 @@
       <li class="more"><span class="n" aria-hidden="true">+</span><span><b>Pictures from a catalog</b> Orange the cat's hexes, scenes and footers. <code>data-catalog="orange"</code></span></li>
       <li class="more"><span class="n" aria-hidden="true">+</span><span><b>Content for one mode</b> Shown in Weird only, or Normal only. <code>data-weirdmode-only</code></span></li>
       <li class="more"><span class="n" aria-hidden="true">+</span><span><b>Reading panel</b> Keeps text readable over a busy background. <code>data-panel="main"</code></span></li>
-      <li class="more"><span class="n" aria-hidden="true">+</span><span><b>Light and dark</b> Everything follows your page's look. Nothing to set.</span></li>
+      <li class="more"><span class="n" aria-hidden="true">+</span><span><b>Light and dark</b> Everything follows your page's look. Nothing to set. The Light, Dark, Weird switch can also ask your page for its other look.</span></li>
     </ol>
   </section>
 
   <section class="card" id="toggle" aria-labelledby="toggle-h">
     <h2 id="toggle-h">Toggle</h2>
-    <p>The switch is one button. Normal shows an invitation; Weird shows the way back, then the theme, skip and settings buttons. Every one below is live: press any of them and they all change together. The option that draws it is under it.</p>
+    <p>The switch is one button by default. Normal shows an invitation; Weird shows the way back, then the theme, skip and settings buttons. Every one below is live: press any of them and they all change together. The option that draws it is under it.</p>
     <div class="tgrid">
       <div class="tcell"><b>Words (the default)</b><div data-weirdmode-switch="toggle" data-toggle-face="words"></div><code>data-toggle-face="words"</code></div>
       <div class="tcell"><b>Emoji</b><div data-weirdmode-switch="toggle" data-toggle-face="emoji"></div><code>data-toggle-face="emoji"</code></div>
@@ -257,12 +276,13 @@
         <div class="lds" role="group" aria-label="Light, Dark and Weird (a demo; Light and Dark change nothing here)"><button type="button" aria-pressed="true">Light</button><button type="button" aria-pressed="false">Dark</button><span data-weirdmode-switch="hex"></span></div>
         <code>data-weirdmode-switch="hex"</code></div>
       <div class="tcell"><b>Two parts</b><div data-weirdmode-switch="segments"></div><code>data-switch-style="segments"</code></div>
+      <div class="tcell"><b>Light, Dark and Weird</b><div data-weirdmode-switch="modes"></div><code>data-switch-style="modes"</code></div>
     </div>
     <h3>Try it on this page</h3>
     <p class="soft">This changes the switch in the corner (docked in the ticker strip while Weird is on) and the big one at the top. Nothing is saved.</p>
     <div class="row" role="group" aria-label="Try a look for this page's switch" id="tryit">
       <button type="button" data-try="words">Words</button><button type="button" data-try="emoji">Emoji</button><button type="button" data-try="both">Both</button>
-      <button type="button" data-try="hex">Hex</button><button type="button" data-try="segments">Two parts</button>
+      <button type="button" data-try="hex">Hex</button><button type="button" data-try="segments">Two parts</button><button type="button" data-try="modes">Light, Dark, Weird</button>
     </div>
     <pre>weirdmode.switch.set({ style: "toggle", face: "emoji" })</pre>
   </section>
@@ -374,6 +394,7 @@
   // The big diagram pages through the switch types. It calls weirdmode.switch.set, and follows the
   // weirdmode:switch event, so it can never disagree with the corner switch or the picker.
   var TYPES = [
+    { style: "modes", face: "words", code: 'data-switch-style="modes"', name: "Light, Dark, Weird" },
     { style: "toggle", face: "words", code: 'data-toggle-face="words"', name: "Words", note: 'Turns Weird on. In Weird it reads "Meh" and takes you back to the page exactly as it was.' },
     { style: "toggle", face: "emoji", code: 'data-toggle-face="emoji"', name: "Emoji", note: "Fireworks turn Weird on. In Weird it shows an office worker and takes you back to the page exactly as it was." },
     { style: "toggle", face: "both", code: 'data-toggle-face="both"', name: "Emoji and words", note: 'Turns Weird on. In Weird it reads "Meh" and takes you back to the page exactly as it was.' },
@@ -382,21 +403,24 @@
   ];
   function typeIndex(c) {
     for (var i = 0; i < TYPES.length; i++) {
-      if (c.style === "segments" ? TYPES[i].style === "segments" : (TYPES[i].style === "toggle" && TYPES[i].face === c.face)) return i;
+      if (c.style !== "toggle" ? TYPES[i].style === c.style : (TYPES[i].style === "toggle" && TYPES[i].face === c.face)) return i;
     }
     return 0;
   }
   var pager = document.getElementById("pager");
+  // The type's name is announced (not shown); the count under the switch says where you are.
+  var shown = -1;
   function showType(c) {
-    var t = TYPES[typeIndex(c)];
+    var i = typeIndex(c), t = TYPES[i], key = t.style === "toggle" ? t.face : t.style;
     if (pager) {
-      pager.setAttribute("data-type", t.style === "segments" ? "segments" : t.face);
-      document.getElementById("plabel").innerHTML = t.name + ": <code></code>";
-      document.getElementById("plabel").querySelector("code").textContent = t.code;
+      pager.setAttribute("data-type", key);
+      document.getElementById("pcount").textContent = (i + 1) + " / " + TYPES.length;
+      if (shown >= 0 && shown !== i) document.getElementById("plive").textContent = t.name + " (" + (i + 1) + " of " + TYPES.length + ")";
+      shown = i;
       document.getElementById("mode-note").textContent = t.note || "";
     }
     var tr2 = document.getElementById("tryit");
-    if (tr2) [].forEach.call(tr2.querySelectorAll("button"), function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-try") === (t.style === "segments" ? "segments" : t.face))); });
+    if (tr2) [].forEach.call(tr2.querySelectorAll("button"), function (b) { b.setAttribute("aria-pressed", String(b.getAttribute("data-try") === key)); });
   }
   function pageType(d) {
     if (!wm || !wm["switch"]) return;
@@ -423,6 +447,11 @@
       pageType(e.key === "ArrowRight" ? 1 : -1);
     });
   }
+  // This page keeps its own Light or Dark choice from the switch's hexes (the library stores nothing).
+  document.addEventListener("weirdmode:scheme", function (e) {
+    var s = e.detail && e.detail.scheme;
+    if (s === "light" || s === "dark") try { localStorage.setItem("weirdmode-home-scheme", s); } catch (x) {}
+  });
   // The demo's Light and Dark buttons only mark themselves; they never touch this page's own look.
   var lds = document.querySelector(".lds");
   if (lds) lds.addEventListener("click", function (e) {
@@ -439,7 +468,7 @@
       var b = e.target.closest && e.target.closest("button");
       if (!b || !wm || !wm["switch"]) return;
       var v = b.getAttribute("data-try");
-      wm["switch"].set(v === "segments" ? { style: "segments" } : { style: "toggle", face: v });
+      wm["switch"].set(v === "segments" || v === "modes" ? { style: v } : { style: "toggle", face: v });
       tryMark();
     });
     tryMark();

@@ -1,6 +1,6 @@
 # weirdmode
 
-A Weird button for web pages (a Normal | Weird two-part switch is one option). In Weird, animated backgrounds run behind (or over) the page: forty of them, thirty in a slow crossfading cycle, plus seasonal ones. Your titles, taglines, pictures and a news ticker can join in. One file, no dependencies, no build step, plain ES5-style JavaScript that runs on old tablets.
+A Weird button for web pages (a Normal | Weird two-part switch and a Light, Dark, Weird switch are options). In Weird, animated backgrounds run behind (or over) the page: forty of them, thirty in a slow crossfading cycle, plus seasonal ones. Your titles, taglines, pictures and a news ticker can join in. One file, no dependencies, no build step, plain ES5-style JavaScript that runs on old tablets.
 
 Demo: `index.html` in this folder (served at https://jwildfire.github.io/weirdmode/ once published).
 
@@ -34,7 +34,7 @@ All optional, as attributes on the script tag.
 | Attribute | Values | Default |
 |---|---|---|
 | `data-switch` | `on`, `off` (no floating switch; use your own buttons, below), `weird-only` (switch shown only while Weird), `controls` (no mode button: only the theme, next and settings buttons, and only in Weird; use your own buttons to turn Weird on) | `on` |
-| `data-switch-style` | `toggle` (one button that turns Weird on and off) or `segments` (the two-part Normal \| Weird switch, as in 0.11.0) | `toggle` |
+| `data-switch-style` | `toggle` (one button that turns Weird on and off), `segments` (the two-part Normal \| Weird switch, as in 0.11.0) or `modes` (three hexes: Light, Dark and Weird; see [Light and dark pages](#light-and-dark-pages)) | `toggle` |
 | `data-toggle-face` | `words` ("Get weird?" / "Meh"), `emoji` (fireworks / office worker), `both`, `hex` (a rainbow hexagon, gray in Weird) | `words` |
 | `data-toggle-on-label`, `data-toggle-off-label` | Your own words for the button: the on label is the text and name while Normal (press to turn Weird on), the off label while Weird. With the emoji and hex faces they are the accessible name only. Text only, never markup. | Get weird? / Meh |
 | `data-switch-offset` | `16`, or `12 24` (x then y, px): how far the floating switch sits in from its corner. The CSS variables `--weirdmode-switch-x` and `--weirdmode-switch-y` on the root win if set. Ignored while the switch is docked in the ticker strip. To put the switch somewhere else entirely, mount it with a [`data-weirdmode-switch` placement](#the-switch-inside-your-page) (including `hex`). | `12` |
@@ -44,6 +44,7 @@ All optional, as attributes on the script tag.
 | `data-layer` | `behind`, `over` | `behind` |
 | `data-panel` | A CSS selector list, for example `main.post` or `article, .sidebar`. With the `behind` layer, in Weird, these elements get a reading panel: the page's own background color, rounded corners and a soft shadow. See [Text-heavy sites](#text-heavy-sites). | none |
 | `data-theme` | `light` or `dark`: tell weirdmode what the page is instead of letting it judge. See [Light and dark pages](#light-and-dark-pages). | judged |
+| `data-scheme-attribute` | The attribute the `modes` switch's Light and Dark hexes set on `<html>`: `data-` and up to 40 lowercase letters, digits or dashes (`data-color-mode`), or `off` to set nothing (listen for `weirdmode:scheme` instead). Anything else means the default. | `data-theme` |
 | `data-start` | `weird`: a first visit starts in Weird | Normal |
 | `data-catalog` | `orange` (the Hex Machine's catalog) or the address of a catalog file: pictures for `source:catalog` slots. See [Pictures from a catalog](#pictures-from-a-catalog). | none |
 | `data-pause` | A CSS selector. The animation holds while it matches (for example a game overlay that is open). | none |
@@ -120,6 +121,8 @@ weirdmode.images.source("name", fn)
 weirdmode.panel("main.post") // set or change the reading panel; null turns it off; returns the selector in use
 weirdmode.panelSelector     // the selector in use, or null
 weirdmode.dark              // true when the page is judged (or set by data-theme) dark
+weirdmode.scheme()          // "light" or "dark": the same verdict, as a word
+weirdmode.scheme("dark")    // what the Dark hex does: back to Normal, then ask the page; true for "light"/"dark", else false
 weirdmode.controls.open("sidebar") // turns Weird on first ("full" is an old name for it). See Controls.
 weirdmode.parts.set("ticker", false) // turn one part off (saved); see Controls
 weirdmode.pin("titles", 7)  // always this title style; null lets it change again
@@ -129,9 +132,9 @@ weirdmode.pack()            // the pack in use, or null for All; see Packs
 weirdmode.pack("holiday")   // choose one (saved); null or "all" for All
 weirdmode.packs             // what each pack holds
 weirdmode.refresh()         // bind elements added after load (titles, taglines, pictures, tickers, set buttons, switch placements); safe to call again
-weirdmode.switch.get()      // { style: "toggle"|"segments", face: "words"|"emoji"|"both"|"hex" }
+weirdmode.switch.get()      // { style: "toggle"|"segments"|"modes", face: "words"|"emoji"|"both"|"hex" }
 weirdmode.switch.set({ style: "toggle", face: "emoji" }) // redraw every switch now; not saved; unknown values are ignored
-weirdmode.version           // "0.13.1"
+weirdmode.version           // "0.14.0"
 weirdmode.state             // "normal", "running", "still", "hidden" or "paused"
 
 document.addEventListener("weirdmode:change", e => e.detail.mode);
@@ -139,6 +142,7 @@ document.addEventListener("weirdmode:background", e => e.detail.id);
 document.addEventListener("weirdmode:hold", e => e.detail.holding);
 document.addEventListener("weirdmode:rotate", e => e.detail.count);
 document.addEventListener("weirdmode:theme", e => e.detail.dark);
+document.addEventListener("weirdmode:scheme", e => e.detail.scheme); // "light" or "dark"; cancelable
 document.addEventListener("weirdmode:parts", e => [e.detail.part, e.detail.on]);
 document.addEventListener("weirdmode:pin", e => [e.detail.part, e.detail.value]);
 document.addEventListener("weirdmode:controls", e => e.detail.level);
@@ -190,7 +194,7 @@ What it costs, and the limits it keeps:
 
 Every site that uses weirdmode gets the same controls, in two levels. Visitors move between them; nothing on your page has to be built.
 
-1. The switch. The small toggle button in the corner (or the two-part Normal | Weird switch with `data-switch-style="segments"`). In Weird it also has a theme button, a next button and a settings button (a sliders icon, "Weird mode settings") that opens the sidebar.
+1. The switch. The small toggle button in the corner (or the two-part Normal | Weird switch with `data-switch-style="segments"`, or three hexes, Light, Dark and Weird, with `data-switch-style="modes"`). In Weird it also has a theme button, a next button and a settings button (a sliders icon, "Weird mode settings") that opens the sidebar.
 2. The sidebar. A panel at the right edge (a sheet at the bottom on screens under 600px wide). It has Normal | Weird, the background now showing with Previous, Next and Shuffle, the Themes choice, a list of the parts the page uses, and "Change by itself". It does not block the page. Esc or the close button closes it, and focus goes back to the button that opened it.
 
 Every part in the list has an on/off switch at the right. When a part has something to pick, its row also has an expand button (an arrow and the part's name). Expanding it pops open that part's picker:
@@ -248,19 +252,23 @@ By default each theme has an emoji (sparkles for All, a tree for Holiday; a pack
 
 ### The switch inside your page
 
-An element with `data-weirdmode-switch` gets the same standard switch drawn inside it, in the style the script tag sets (the toggle unless `data-switch-style="segments"`). The value picks a variant: `big` (large, tap targets at least 44px, fitting a 375px screen), `toggle`, `hex` and `segments` force that style for this placement. `hex` is a lone hexagon button of about 1.5em with no control buttons and no pill, made to sit inline, for example beside a site's own Light and Dark buttons: pressing it turns Weird on and off and does not change the page's own light or dark state. `data-toggle-face`, `data-toggle-on-label` and `data-toggle-off-label` on the placement override the script's for that one. The corner switch is unaffected (set `data-switch="off"` to hide it), and every copy stays in sync. Its parts are exposed as `part` names (`normal`, `weird`, `theme`, `next`, `settings`), so your CSS can reach them, for example `weirdmode-switch::part(theme)`.
+An element with `data-weirdmode-switch` gets the same standard switch drawn inside it, in the style the script tag sets (the toggle unless `data-switch-style` says `segments` or `modes`). The value picks a variant: `big` (large, tap targets at least 44px, fitting a 375px screen), `toggle`, `hex`, `segments` and `modes` force that style for this placement. `hex` is a lone hexagon button of about 1.5em with no control buttons and no pill, made to sit inline, for example beside a site's own Light and Dark buttons: pressing it turns Weird on and off and does not change the page's own light or dark state. `data-toggle-face`, `data-toggle-on-label` and `data-toggle-off-label` on the placement override the script's for that one. The corner switch is unaffected (set `data-switch="off"` to hide it), and every copy stays in sync. Its parts are exposed as `part` names (`normal`, `weird`, `theme`, `next`, `settings`, and `light`, `dark`, `weird` in `modes`), so your CSS can reach them, for example `weirdmode-switch::part(theme)`.
 
 ```html
 <div data-weirdmode-switch="big"></div>
 ```
 
-A Light / Dark / Weird row:
+A Light / Dark / Weird row, drawn by weirdmode:
 
 ```html
-<span class="theme-buttons"><button>Light</button><button>Dark</button><span data-weirdmode-switch="hex"></span></span>
+<div data-weirdmode-switch="modes"></div>
 ```
 
+Its Light and Dark hexes ask your page for that look (see [Light and dark pages](#light-and-dark-pages)). The old way still works: your own Light and Dark buttons beside a lone hex, `<span data-weirdmode-switch="hex"></span>`.
+
 The toggle is one real button with `aria-pressed`. Its accessible name always says what pressing does ("Get weird?. Turn Weird mode on", "Meh. Back to Normal"), it is at least 40px tall (44px in `big`), it has a visible focus ring, and reduced motion is respected. In Weird it is followed by the control buttons. Corner, docked in the ticker strip, or inline, it works the same. Switch markup added later is drawn by `weirdmode.refresh()`.
+
+The `modes` switch is three real buttons in one group, named "Light mode", "Dark mode" and "Weird mode", each with `aria-pressed`. Exactly one is pressed: Weird while Weird is on, otherwise Dark or Light from the page's light or dark verdict (what the page is, not what was asked for). The pressed hex is larger and ringed. Each is 40px (44px in `big`); in Weird the control buttons follow them. Without shadow DOM support only the corner switch is drawn.
 
 The controls sit in their own shadow root, follow the page's light or dark look, work from the keyboard, and respect reduced motion.
 
@@ -553,6 +561,26 @@ When the verdict changes, weirdmode updates the blend, the switch, the ticker an
 
 `data-theme="dark"` (or `"light"`) on the script tag sets the verdict and stops the judging. `weirdmode.dark` reads it.
 
+### The Light and Dark hexes
+
+The `modes` switch (`data-switch-style="modes"`, or `data-weirdmode-switch="modes"` in your page) has a Light hex and a Dark hex beside the Weird one. weirdmode has no light or dark look of its own to give your page, so pressing one asks your page for it:
+
+1. If Weird is on, it goes back to Normal first, exactly as the Weird hex or `set("normal")` would.
+2. It fires `weirdmode:scheme` on `document` with `detail.scheme` `"light"` or `"dark"`. The event is cancelable.
+3. Unless a listener called `preventDefault()`, it sets `<html data-theme="dark">` (or `"light"`). `data-scheme-attribute="data-color-mode"` on the script tag names another attribute; `data-scheme-attribute="off"` sets none, so only your listener acts.
+
+```js
+document.addEventListener("weirdmode:scheme", e => {
+  e.preventDefault();                        // set nothing on <html>; do it your way
+  myTheme.use(e.detail.scheme);              // "light" or "dark"
+  localStorage.setItem("my-scheme", e.detail.scheme);
+});
+```
+
+Your page keeps the choice: weirdmode stores nothing for it and never sets the attribute when the page loads. Remember it yourself and apply it in `<head>` before the first paint, as this repository's `index.html` does. The pressed hex follows the verdict, judged again after the change, so a page that ignores the request keeps showing its real look. `weirdmode.scheme("dark")` does what the Dark hex does; `weirdmode.scheme()` returns the verdict as `"light"` or `"dark"`.
+
+With `data-theme` on the script tag, the verdict is forced: the hexes still fire the event and set the attribute, but the pressed hex always shows the forced look.
+
 ### The sticker sheet on your own colors
 
 `weirdmode-sticker.css` is an optional companion stylesheet: cream cards, thick outlines and hard shadows in Weird. Its colors are `--wm-*` variables set on `html[data-weirdmode="weird"]`. To have it use your site's colors, and follow your light and dark themes, point them at your own variables in a stylesheet loaded after it:
@@ -599,7 +627,7 @@ python3 -m http.server 4897 --bind 127.0.0.1
 node tools/check.mjs http://127.0.0.1:4897/
 ```
 
-`tools/check-catalog.mjs` checks pictures from a catalog against `test/catalog.html`, using the copy of the fixture catalog in `test/catalog/` (made with `tools/pull-catalog.mjs`); `tools/check-sticker.mjs` checks the sticker sheet; `tools/check-toggle.mjs` checks the home page's big switch and theme button (against the two-part `segments` arrangement, which `check.mjs` and these older checks request with `data-switch-style="segments"`); `tools/check-switch-style.mjs` checks the toggle, its faces and labels, the hex placement, `refresh()`, `data-switch="controls"`, click-off, title-skip, skip, the ticker click, the home page's pager, the corner offset, the ready hook and the sidebar offset; `tools/check-skits.mjs` checks skits from a catalog with tiny sheets and a catalog it makes itself, served by request interception (no files needed); `tools/check-packs.mjs` checks packs and the Themes control, with the holiday fixture `test/catalog/catalog-holiday.json` (code-drawn placeholders, made with `tools/make-holiday-fixture.mjs`). All take the same address.
+`tools/check-catalog.mjs` checks pictures from a catalog against `test/catalog.html`, using the copy of the fixture catalog in `test/catalog/` (made with `tools/pull-catalog.mjs`); `tools/check-sticker.mjs` checks the sticker sheet; `tools/check-toggle.mjs` checks the home page's big switch and theme button (against the two-part `segments` arrangement, which `check.mjs` and these older checks request with `data-switch-style="segments"`); `tools/check-modes.mjs` checks the Light, Dark, Weird switch, the `weirdmode:scheme` request and the home page's stepper and remembered look; `tools/check-switch-style.mjs` checks the toggle, its faces and labels, the hex placement, `refresh()`, `data-switch="controls"`, click-off, title-skip, skip, the ticker click, the home page's pager, the corner offset, the ready hook and the sidebar offset; `tools/check-skits.mjs` checks skits from a catalog with tiny sheets and a catalog it makes itself, served by request interception (no files needed); `tools/check-packs.mjs` checks packs and the Themes control, with the holiday fixture `test/catalog/catalog-holiday.json` (code-drawn placeholders, made with `tools/make-holiday-fixture.mjs`). All take the same address.
 
 The home page (`index.html`) uses `data-catalog="orange"`. In the checks, requests to the Hex Machine's address are answered from the same fixture in `test/catalog/`, so no check reaches the network. `tools/check-catalog.mjs` checks the home page's slots, switches, pickers and offline behavior (checks w1 to w7). One separate run reads the real public catalog. It needs the network, and it is not part of the offline checks:
 

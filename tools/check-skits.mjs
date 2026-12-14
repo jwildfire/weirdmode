@@ -1,4 +1,4 @@
-// Browser checks for skits from a catalog (weirdmode 0.13.1): sprite sheets and skits read from a
+// Browser checks for skits from a catalog (weirdmode 0.14.0): sprite sheets and skits read from a
 // catalog's "sheets" and "skits". Starts nothing itself: serve this folder, then run
 //   node tools/check-skits.mjs [base-url]          (default http://127.0.0.1:4897/)
 // Needs no files of its own: the test page, the catalog and its sheets (tiny PNGs drawn here) are

@@ -218,7 +218,9 @@ const browser = await chromium.launch(process.env.WEIRDMODE_CHANNEL ? { channel:
 // The checks in this file were written for the two-part switch, so every page they load is served with
 // data-switch-style="segments" on its weirdmode script tag, and scripts added by the checks get it too. The
 // toggle itself (the default) is checked in check-toggle.mjs and check-switch-style.mjs.
-const seg = (html) => html.replace(/<script src="(\.\.\/)?weirdmode\.js([^"]*)"(?![^>]*data-switch-style)/g, (m) => m + ' data-switch-style="segments"');
+// Since 0.14.0 the home page's tag asks for data-switch-style="modes"; that is taken off first, so it gets segments too.
+const seg = (html) => html.replace(/(<script src="(?:\.\.\/)?weirdmode\.js[^"]*"[^>]*?) data-switch-style="modes"/g, "$1")
+  .replace(/<script src="(\.\.\/)?weirdmode\.js([^"]*)"(?![^>]*data-switch-style)/g, (m) => m + ' data-switch-style="segments"');
 const SEG_INIT = () => {
   const add = (n) => { if (n && n.tagName === "SCRIPT" && /weirdmode\.js/.test(n.getAttribute("src") || "") && !n.hasAttribute("data-switch-style")) n.setAttribute("data-switch-style", "segments"); return n; };
   for (const k of ["appendChild", "insertBefore"]) { const o = Node.prototype[k]; Node.prototype[k] = function (n) { add(n); return o.apply(this, arguments); }; }

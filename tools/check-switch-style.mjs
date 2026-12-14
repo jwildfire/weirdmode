@@ -1,4 +1,4 @@
-// Browser checks for the toggle switch, the new options and the home page's pager (weirdmode 0.13.1).
+// Browser checks for the toggle switch, the new options and the home page's pager (weirdmode 0.14.0).
 // Starts nothing itself: serve this folder, then run
 //   node tools/check-switch-style.mjs [base-url]          (default http://127.0.0.1:4897/)
 // Needs Playwright with Chromium (WEIRDMODE_PLAYWRIGHT, WEIRDMODE_CHANNEL=chrome as in check.mjs).
@@ -178,13 +178,13 @@ const count = (p, sel) => p.evaluate((s) => document.querySelectorAll(s).length,
     const t = await open(browser);
     const p = t.page;
     const cells = await p.evaluate(() => [...document.querySelectorAll(".tcell")].map((c) => [c.querySelector("b").textContent.trim(), c.querySelector("code").textContent.trim()]));
-    report(cells.length === 8, "s3 the Toggle section shows eight variants, each labeled and with its option as code", cells.map((c) => c[0]).join(" | "));
+    report(cells.length === 9 && /modes/.test(cells[8][1]), "s3 the Toggle section shows nine variants (the last is Light, Dark and Weird), each labeled and with its option as code", cells.map((c) => c[0]).join(" | "));
     const rows = await p.evaluate(() => [...document.querySelectorAll(".tcell")].map((c) => {
       const hs = [...c.querySelectorAll("weirdmode-switch")];
       return hs.map((h) => [...h.shadowRoot.querySelectorAll("button")].filter((b) => !b.hidden && b.getClientRects().length).map((b) => (b.getAttribute("aria-label") || b.textContent).trim().replace(/\s+/g, " ")));
     }));
-    report(rows.every((r) => r.length === 1) && rows[4][0][0].indexOf("Go wild") === 0 && rows[3][0].length === 1 && rows[6][0].length === 1 && rows[7][0].join("|").indexOf("Normal") >= 0,
-      "s3 each variant is one working placement; custom words show; the hex placement is one button; segments shows Normal and Weird", JSON.stringify(rows));
+    report(rows.every((r) => r.length === 1) && rows[4][0][0].indexOf("Go wild") === 0 && rows[3][0].length === 1 && rows[6][0].length === 1 && rows[7][0].join("|").indexOf("Normal") >= 0 && rows[8][0].join("|") === "Light mode|Dark mode|Weird mode",
+      "s3 each variant is one working placement; custom words show; the hex placement is one button; segments shows Normal and Weird; modes shows three hexes", JSON.stringify(rows));
     const hx = await btns(p, ".lds weirdmode-switch");
     const fs = hx && hx[0].fs;
     report(hx.length === 1 && hx[0].part === "toggle" && hx[0].w >= 40 && hx[0].h >= 40 && Math.abs(hx[0].svgW - fs * 1.5) <= 4,
@@ -420,37 +420,49 @@ const count = (p, sel) => p.evaluate((s) => document.querySelectorAll(s).length,
   {
     const t = await open(browser);
     const p = t.page;
-    const types = [["toggle", "words"], ["toggle", "emoji"], ["toggle", "both"], ["toggle", "hex"], ["segments", "words"]];
+    const types = [["modes", "words"], ["toggle", "words"], ["toggle", "emoji"], ["toggle", "both"], ["toggle", "hex"], ["segments", "words"]];
+    const NAMES = ["Light, Dark, Weird", "Words", "Emoji", "Emoji and words", "Rainbow hex", "Two parts"];
     const state = () => p.evaluate(() => {
       const pg = document.getElementById("pager"), g = weirdmode["switch"].get();
       const rows = [...document.querySelectorAll("#notes li")].filter((l) => getComputedStyle(l).display !== "none").length;
       const bigH = document.querySelector("#pager weirdmode-switch").shadowRoot;
-      return { type: pg.getAttribute("data-type"), style: g.style, face: g.face, label: document.getElementById("plabel").textContent, rows, bigSegments: !!bigH.querySelector(".wm-normal"), bigFace: bigH.querySelector(".wm-main") ? bigH.querySelector(".wm-main").innerText.trim().replace(/\s+/g, " ") + ([...bigH.querySelectorAll("svg")].some((v) => v.getClientRects().length) ? "[svg]" : "") : "", corner: document.querySelectorAll("#weirdmode-switch").length };
+      return { type: pg.getAttribute("data-type"), style: g.style, face: g.face, count: document.getElementById("pcount").textContent, live: document.getElementById("plive").textContent, rows, bigSegments: !!bigH.querySelector(".wm-normal"), bigModes: !!bigH.querySelector(".wm-lt"), bigFace: bigH.querySelector(".wm-main") ? bigH.querySelector(".wm-main").innerText.trim().replace(/\s+/g, " ") + ([...bigH.querySelectorAll("svg")].some((v) => v.getClientRects().length) ? "[svg]" : "") : "", corner: document.querySelectorAll("#weirdmode-switch").length };
     });
     const s0 = await state();
-    report(s0.type === "words" && s0.style === "toggle" && s0.rows === 4 && /data-toggle-face="words"/.test(s0.label), "s11 the pager starts on words (not stored), four legend rows", JSON.stringify(s0));
+    report(s0.type === "modes" && s0.style === "modes" && s0.rows === 6 && s0.bigModes && s0.count === "1 / 6" && s0.live === "", "s11 the pager starts on Light, Dark, Weird (the page's data-switch-style, not stored), six legend rows, count 1 / 6, nothing announced yet", JSON.stringify(s0));
     await p.evaluate(() => document.getElementById("pager").focus());
-    const fr = await p.evaluate(() => { const e = document.getElementById("pager"); const s = getComputedStyle(e); return [e.getAttribute("role"), e.getAttribute("aria-label").length > 0, e.tabIndex, e.querySelector("#plabel").getAttribute("aria-live")]; });
-    report(fr[0] === "group" && fr[1] && fr[2] === 0 && fr[3] === "polite", "s11 the pager is a focusable group with a name and a live label", JSON.stringify(fr));
+    const fr = await p.evaluate(() => { const e = document.getElementById("pager"), l = document.getElementById("plive"), r = l.getBoundingClientRect(); return [e.getAttribute("role"), e.getAttribute("aria-label").length > 0, e.tabIndex, l.getAttribute("aria-live"), r.width <= 1 && r.height <= 1, !document.getElementById("plabel") && !e.querySelector(".hint")]; });
+    report(fr[0] === "group" && fr[1] && fr[2] === 0 && fr[3] === "polite" && fr[4] && fr[5], "s11 the pager is a focusable group with a name and a visually hidden live region; no visible caption or hint", JSON.stringify(fr));
     const seq = [];
-    for (let i = 1; i <= 5; i++) {
+    for (let i = 1; i <= 6; i++) {
       await p.keyboard.press("ArrowRight"); await sleep(200);
-      const s = await state(), e = types[i % 5];
+      const s = await state(), k = i % 6, e = types[k];
       seq.push(s.type);
-      const bigOk = e[0] === "segments" ? s.bigSegments && s.rows === 5 : !s.bigSegments && s.rows === 4 && (e[1] === "hex" ? /\[svg\]/.test(s.bigFace) : e[1] === "emoji" ? /^🎆$/.test(s.bigFace) : e[1] === "both" ? s.bigFace.indexOf("🎆") === 0 && /Get weird/.test(s.bigFace) : s.bigFace === "Get weird?");
-      report(s.style === e[0] && s.face === e[1] && s.corner === 1 && bigOk && (e[0] === "segments" ? /data-switch-style="segments"/ : new RegExp('data-toggle-face="' + e[1] + '"')).test(s.label),
-        "s11 Right arrow " + i + ": the diagram, its label, its legend rows and the corner switch all show " + e.join("/"), JSON.stringify(s));
-      if (i <= 5) await shot(p, "pager-" + (e[0] === "segments" ? "segments" : e[1]) + "-1280");
+      const bigOk = e[0] === "modes" ? s.bigModes && s.rows === 6 : e[0] === "segments" ? s.bigSegments && s.rows === 5 : !s.bigSegments && !s.bigModes && s.rows === 4 && (e[1] === "hex" ? /\[svg\]/.test(s.bigFace) : e[1] === "emoji" ? /^🎆$/.test(s.bigFace) : e[1] === "both" ? s.bigFace.indexOf("🎆") === 0 && /Get weird/.test(s.bigFace) : s.bigFace === "Get weird?");
+      report(s.style === e[0] && (e[0] !== "toggle" || s.face === e[1]) && s.corner === 1 && bigOk && s.count === (k + 1) + " / 6" && s.live.indexOf(NAMES[k]) === 0,
+        "s11 Right arrow " + i + ": the diagram, the count, the announcement, its legend rows and the corner switch all show " + e.join("/"), JSON.stringify(s));
+      await shot(p, "pager-" + (e[0] === "toggle" ? e[1] : e[0]) + "-1280");
     }
     await p.keyboard.press("ArrowLeft"); await sleep(200);
-    report((await state()).type === "segments", "s11 Left arrow goes back (words wraps to the last type, segments)");
+    report((await state()).type === "segments", "s11 Left arrow goes back (the first type, modes, wraps to the last, segments)");
     await p.keyboard.press("ArrowLeft"); await sleep(200);
     report((await state()).type === "hex", "s11 Left again: hex");
     await p.click("#pnext"); await sleep(200);
     await p.click("#pnext"); await sleep(200);
-    report((await state()).type === "words", "s11 the Next button wraps to words", (await state()).type);
-    const pb = await p.evaluate(() => ["pprev", "pnext"].map((i) => { const r = document.getElementById(i).getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), document.getElementById(i).getAttribute("aria-label")]; }));
-    report(pb.every((x) => x[0] >= 40 && x[1] >= 40 && x[2]), "s11 the previous and next buttons are at least 40 px and have names", JSON.stringify(pb));
+    report((await state()).type === "modes" && (await state()).count === "1 / 6", "s11 the Next button wraps to modes, count 1 / 6", (await state()).type);
+    await p.click("#pprev"); await sleep(200);
+    report((await state()).type === "segments" && (await state()).count === "6 / 6", "s11 the Previous button goes back, count 6 / 6", (await state()).type);
+    const pb = await p.evaluate(() => ["pprev", "pnext"].map((i) => { const b = document.getElementById(i), r = b.getBoundingClientRect(), c = getComputedStyle(b, "::before"); return [Math.round(r.width), Math.round(r.height), b.getAttribute("aria-label"), b.tagName, Math.round(r.width - parseFloat(c.left) - parseFloat(c.right))]; }));
+    const cr = await p.evaluate(() => { const a = document.getElementById("pprev").getBoundingClientRect(), c = document.getElementById("pcount").getBoundingClientRect(), n = document.getElementById("pnext").getBoundingClientRect(), h = document.querySelector("#pager .swhost").getBoundingClientRect(), pg = document.getElementById("pager").getBoundingClientRect();
+      return { row: Math.abs(a.top - n.top) < 2 && a.right <= c.left && c.right <= n.left, under: a.top >= h.bottom - 1, centered: Math.abs((a.left + n.right) / 2 - (pg.left + pg.right) / 2) < 4 }; });
+    report(pb.every((x) => x[0] >= 32 && x[1] >= 32 && x[2] && x[3] === "BUTTON" && x[4] >= 26 && x[4] <= 30) && pb[0][2] === "Previous switch type" && pb[1][2] === "Next switch type" && cr.row && cr.under && cr.centered,
+      "s11 the stepper: real buttons with names, a hit area of at least 32 px and a circle of about 28 px, one centered row under the switch", JSON.stringify([pb, cr]));
+    // Keyboard focus, as a user would: Tab from Previous (a ring shows on :focus-visible, not after a mouse click).
+    await p.focus("#pprev");
+    await p.keyboard.press("Tab");
+    const ring = await p.evaluate(() => { const s = getComputedStyle(document.getElementById("pnext")); return document.activeElement.id + " " + s.outlineStyle + " " + s.outlineWidth; });
+    report(/^pnext solid 3px/.test(ring), "s11 the stepper's buttons have a focus ring", ring);
+    await p.evaluate(() => document.activeElement.blur());
     // the picker and the API drive the diagram
     await p.evaluate(() => document.querySelector('[data-try="emoji"]').click()); await sleep(200);
     report((await state()).type === "emoji", "s11 the Try it picker changes the diagram");
@@ -467,7 +479,7 @@ const count = (p, sel) => p.evaluate((s) => document.querySelectorAll(s).length,
     await p.keyboard.press("Shift+ArrowRight"); await p.keyboard.press("Alt+ArrowRight"); await p.keyboard.press("Control+ArrowRight"); await sleep(150);
     report((await state()).type === "segments", "s11 arrows with a modifier key do not page");
     await p.keyboard.press("ArrowRight"); await sleep(150);
-    report((await state()).type === "words", "s11 with nothing focused, Right arrow pages");
+    report((await state()).type === "modes", "s11 with nothing focused, Right arrow pages (segments wraps to modes)");
     await p.evaluate(() => weirdmode.set("weird")); await sleep(400);
     await p.evaluate(() => weirdmode.controls.open("sidebar")); await sleep(400);
     await p.evaluate(() => { const c = document.querySelector("weirdmode-controls, #weirdmode-controls"); const b = c && c.shadowRoot && c.shadowRoot.querySelector("button"); if (b) b.focus(); });
@@ -487,6 +499,12 @@ const count = (p, sel) => p.evaluate((s) => document.querySelectorAll(s).length,
     const ds = await dots();
     report(ds === '{"normal":"1@absolute","weird":"2@absolute","theme":"3@absolute","next":"4@absolute","settings":"5@absolute"}', "s11 segments, Weird: dots 1 to 5", ds);
     await shot(p, "pager-segments-weird-1280");
+    await p.evaluate(() => weirdmode["switch"].set({ style: "modes" })); await sleep(300);
+    const dm = await dots();
+    report(dm === '{"light":"1@absolute","dark":"2@absolute","weird":"3@absolute","theme":"4@absolute","next":"5@absolute","settings":"6@absolute"}', "s11 modes, Weird: dots 1 to 6", dm);
+    await p.evaluate(() => weirdmode.set("normal")); await sleep(300);
+    const dmn = await dots();
+    report(dmn === '{"light":"1@absolute","dark":"2@absolute","weird":"3@absolute"}', "s11 modes, Normal: dots 1 to 3 on the three hexes", dmn);
     report(t.errors.length === 0 && t.offHost.filter((u) => !/fonts\.|jwildfire\.github\.io\/hexmachine/.test(u)).length === 0, "s11 no console errors, no request to another host", t.errors.join(" | "));
     await t.ctx.close();
   }
@@ -496,12 +514,12 @@ const count = (p, sel) => p.evaluate((s) => document.querySelectorAll(s).length,
     const p = t.page;
     const ow = () => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     const o = [];
-    for (const [style, face] of [["toggle", "words"], ["toggle", "both"], ["toggle", "hex"], ["segments", "words"]]) {
+    for (const [style, face] of [["modes", "words"], ["toggle", "words"], ["toggle", "both"], ["toggle", "hex"], ["segments", "words"]]) {
       for (const m of ["normal", "weird"]) {
         await p.evaluate(([s, f, m]) => { weirdmode["switch"].set({ style: s, face: f }); weirdmode.set(m); }, [style, face, m]);
         await sleep(450);
         o.push(await ow());
-        if (scheme === "light" && (face === "words" || style === "segments") && m === "weird") await shot(p, "pager-" + (style === "segments" ? "segments" : face) + "-390-weird");
+        if (scheme === "light" && (face === "words" || style !== "toggle") && m === "weird") await shot(p, "pager-" + (style === "toggle" ? face : style) + "-390-weird");
       }
     }
     report(o.every((x) => x <= 0), "s12 " + scheme + ", 390 px: no sideways scroll for any switch type, Normal or Weird", o.join(","));
@@ -582,7 +600,7 @@ const count = (p, sel) => p.evaluate((s) => document.querySelectorAll(s).length,
     await pg.goto(FEATURES, { waitUntil: "load" }); await sleep(500);
     await pg.evaluate(() => { weirdmode.set("weird"); weirdmode.set("normal"); weirdmode.refresh(); }); await sleep(300);
     const rd = await pg.evaluate(() => window.__ready);
-    report(rd.length === 1 && rd[0][0] === "normal" && rd[0][1] === "0.13.1" && rd[0][2] === "normal", "s13 weirdmode:ready fires once, with mode and version, and the attribute is already there", JSON.stringify(rd));
+    report(rd.length === 1 && rd[0][0] === "normal" && rd[0][1] === "0.14.0" && rd[0][2] === "normal", "s13 weirdmode:ready fires once, with mode and version, and the attribute is already there", JSON.stringify(rd));
     await ctx.close();
     // sidebar top
     for (const [attrs, via, want] of [[{}, "default", 12], [{ "data-sidebar-top": "64" }, "data-sidebar-top=64", 64]]) {
