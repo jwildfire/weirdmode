@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>weirdmode: theme switch options (design only)</title>
+<style>
+  /* ---------- The page itself ---------- */
+  :root { --pbg: #f7f5f0; --pink: #1d1a2f; --psoft: #57536b; --pline: #dcd6c8; --pcard: #ffffff; --accent: #3a5bd9;
+    --rainbow: linear-gradient(90deg, #ff5f6d, #ffc371, #7dff6b, #3fd8ff, #b48cff); }
+  @media (prefers-color-scheme: dark) {
+    :root { --pbg: #111019; --pink: #f3efe6; --psoft: #b6b0c8; --pline: #34304a; --pcard: #1a1826; --accent: #8ea6ff; }
+  }
+  * { box-sizing: border-box; }
+  html { background: var(--pbg); color: var(--pink); }
+  body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .page { max-width: 1160px; margin: 0 auto; padding: 24px 16px 80px; }
+  h1 { font-size: 30px; line-height: 1.15; margin: 0 0 8px; }
+  h2 { font-size: 24px; margin: 0 0 6px; }
+  h3 { font-size: 16px; margin: 22px 0 8px; }
+  p { margin: 0 0 10px; }
+  ul { margin: 0 0 10px; padding-left: 22px; }
+  li { margin: 2px 0; }
+  a { color: var(--accent); }
+  .soft { color: var(--psoft); }
+  .box { background: var(--pcard); border: 1px solid var(--pline); border-radius: 14px; padding: 16px 18px; margin: 16px 0; min-width: 0; }
+  .jump { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+  .jump a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 14px; border: 1.5px solid var(--pline); border-radius: 999px; text-decoration: none; color: var(--pink); font-weight: 600; }
+  .opt { border-top: 3px solid var(--pline); margin-top: 36px; padding-top: 20px; }
+  .tag { display: inline-block; font-size: 13px; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: var(--rainbow); color: #1d1a2f; vertical-align: middle; margin-left: 6px; }
+  .pros { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px 24px; margin: 10px 0; }
+  .pros > div { min-width: 0; }
+  .pros b { display: block; font-size: 14px; text-transform: uppercase; letter-spacing: .05em; color: var(--psoft); }
+  .pros ul { margin: 4px 0 0; }
+  .more { margin: 8px 0 0; padding: 8px 12px; border-left: 4px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); border-radius: 0 8px 8px 0; }
+  .rec { border: 2px solid var(--accent); }
+  .rec p { font-size: 17px; margin: 4px 0; }
+
+  /* Light and dark panels: each one fixes its own colors, whatever the viewer's system setting. */
+  .lt { --bg: #f4f1ea; --card: #fffdf6; --ink: #1d1a2f; --soft: #57536b; --line: #d9d3c4; }
+  .dk { --bg: #15131f; --card: #1d1a2f; --ink: #f3efe6; --soft: #b6b0c8; --line: #3a3550; }
+  .lt, .dk { color: var(--ink); }
+
+  /* ---------- Corner panels (real size) ---------- */
+  .corners { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 900px) { .corners { grid-template-columns: minmax(0, 1fr); } }
+  .mini-wrap { min-width: 0; }
+  .mini-cap, .fcap { color: var(--pink); }
+  .mini-cap { font-size: 14px; font-weight: 700; margin: 0 0 4px; min-height: 21px; }
+  .mini { position: relative; height: 150px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); overflow: hidden; transition: background .2s; }
+  .mini .fake { position: absolute; left: 14px; top: 14px; right: 40%; display: grid; gap: 8px; }
+  .mini .fake i { display: block; height: 9px; border-radius: 5px; background: var(--line); }
+  .mini .fake i:first-child { height: 14px; width: 70%; background: var(--soft); opacity: .5; }
+  .mini .fake i:nth-child(3) { width: 80%; }
+  .mini .at { position: absolute; right: 12px; bottom: 12px; }
+  .rowlabel { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--psoft); margin: 12px 0 6px; }
+
+  /* ---------- The switch, copied from weirdmode.js (the .wm-sw rules) ---------- */
+  .swrap { position: relative; display: inline-block; }
+  .sw { display: inline-flex; align-items: center; gap: 2px; padding: 3px; border: 2px solid #1d1a2f; border-radius: 999px; background: #fffdf6; color: #1d1a2f;
+    box-shadow: 0 2px 10px rgba(0,0,0,.25); font: 700 13px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; white-space: nowrap; }
+  .sw button { all: unset; box-sizing: border-box; position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 30px; min-width: 30px; padding: 0 11px;
+    border-radius: 999px; background: transparent; color: inherit; font: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: background-color .15s; }
+  .sw button:hover { background: rgba(29,26,47,.1); }
+  .sw button:focus-visible { outline: 2px solid #3f7dff; outline-offset: 1px; }
+  .sw button[aria-pressed="true"] { background: #1d1a2f; color: #fffdf6; }
+  .sw button.w[aria-pressed="true"] { background: linear-gradient(90deg, #ff5f6d, #ffc371, #7dff6b, #3fd8ff, #b48cff); color: #1d1a2f; }
+  .sw .ic { padding: 0; width: 30px; }
+  .sw .pk { padding: 0 6px 0 5px; gap: 2px; }
+  .sw svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .sw .pk svg { width: 11px; height: 11px; }
+  .sw img.pic { width: 18px; height: 18px; object-fit: contain; display: block; flex: none; pointer-events: none; }
+  .sw .th img.pic, .sw .pk img.pic { width: 21px; height: 21px; }
+  /* Dark pages: a dark pill with a white outline; the chosen part is a white pill (as in weirdmode.js). */
+  .dk .sw { background: #1d1a2f; color: #fffdf6; border-color: #fffdf6; }
+  .dk .sw button:hover { background: rgba(255,253,246,.14); }
+  .dk .sw button[aria-pressed="true"] { background: #fffdf6; color: #1d1a2f; }
+
+  /* Option D: the list of themes */
+  .pop { position: absolute; right: 0; bottom: calc(100% + 8px); display: flex; flex-wrap: wrap; gap: 4px; padding: 5px; width: max-content; max-width: 260px;
+    border: 2px solid #1d1a2f; border-radius: 18px; background: #fffdf6; color: #1d1a2f; box-shadow: 0 4px 16px rgba(0,0,0,.3);
+    font: 700 13px/1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; z-index: 2; }
+  .dk .pop { background: #1d1a2f; color: #fffdf6; border-color: #fffdf6; }
+  .pop button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px 0 6px; border-radius: 999px; cursor: pointer; }
+  .pop button:hover { background: rgba(29,26,47,.1); }
+  .dk .pop button:hover { background: rgba(255,253,246,.14); }
+  .pop button:focus-visible { outline: 2px solid #3f7dff; outline-offset: 1px; }
+  .pop button[aria-pressed="true"] { background: #1d1a2f; color: #fffdf6; }
+  .dk .pop button[aria-pressed="true"] { background: #fffdf6; color: #1d1a2f; }
+  .pop img { width: 24px; height: 24px; object-fit: contain; }
+  .big .pop { bottom: auto; top: calc(100% + 10px); right: auto; left: 50%; transform: translateX(-50%); font-size: 17px; border-width: 3px; border-radius: 22px; }
+  .big .pop button { height: 48px; padding: 0 16px 0 8px; }
+  .big .pop img { width: 30px; height: 30px; }
+
+  /* ---------- The big switch on the home page ---------- */
+  .big .sw { font-size: 19px; padding: 4px; border-width: 3px; gap: 4px; }
+  .big .sw button { height: 52px; min-width: 52px; padding: 0 20px; gap: 8px; }
+  .big .sw .ic { width: 52px; padding: 0; }
+  .big .sw .pk { padding: 0 10px 0 8px; gap: 3px; }
+  .big .sw svg { width: 22px; height: 22px; }
+  .big .sw .pk svg { width: 15px; height: 15px; }
+  .big .sw img.pic { width: 26px; height: 26px; }
+  .big .sw .th img.pic, .big .sw .pk img.pic { width: 32px; height: 32px; }
+  /* Numbers above each part, matching the list under the switch (always shown, no hover needed). */
+  .mk { position: absolute; left: 50%; top: -34px; transform: translateX(-50%); width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+    font: 800 13px/1 system-ui, sans-serif; background: var(--rainbow); color: #1d1a2f; box-shadow: 0 0 0 2px var(--card); pointer-events: none; }
+  .mk::after { content: ""; position: absolute; left: 50%; top: 24px; width: 2px; height: 8px; margin-left: -1px; background: var(--soft); }
+
+  /* ---------- Home page frames ---------- */
+  .homes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  @media (max-width: 1000px) { .homes { grid-template-columns: minmax(0, 1fr); } }
+  .phones { display: flex; flex-wrap: wrap; gap: 14px; }
+  .phones .home { width: 375px; max-width: 100%; }
+  .fcap { font-size: 14px; font-weight: 700; margin: 0 0 4px; }
+  .home { container-type: inline-size; min-width: 0; padding: 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); transition: background .2s; }
+  .phones .home { border-radius: 26px; border-width: 6px; border-color: #3a3550; }
+  .hcard { background: color-mix(in srgb, var(--card) 94%, transparent); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; text-align: center; display: grid; justify-items: center; gap: 6px; }
+  .hcard .hpic { width: 84px; height: 94px; object-fit: contain; display: block; }
+  .hcard .hpic.sq { width: 84px; height: 84px; margin: 5px 0; }
+  .hcard .ht { font-size: 36px; font-weight: 800; line-height: 1.1; margin: 0; }
+  .hcard .ht .acc { background: var(--rainbow); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .hcard .htag { font-weight: 700; margin: 0; }
+  .hcard .how { margin: 8px 0 0; font-weight: 700; }
+  .bigat { padding-top: 38px; margin: 0 0 6px; max-width: 100%; }
+  .notes { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; text-align: left; justify-self: stretch; }
+  .notes li { display: grid; grid-template-columns: 24px 1fr; gap: 0 10px; align-items: start; margin: 0; font-size: 15px; line-height: 1.4; min-width: 0; }
+  .notes .n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 800 13px/1 system-ui, sans-serif; background: var(--rainbow); color: #1d1a2f; }
+  .notes b { display: block; }
+  .notes .w { color: var(--soft); font-size: 13px; }
+  .hcard .tip { font-size: 14px; color: var(--soft); margin: 6px 0 0; justify-self: stretch; text-align: left; }
+  @container (max-width: 480px) {
+    .hcard { padding: 14px 12px; }
+    .hcard .ht { font-size: 30px; }
+    .notes { grid-template-columns: minmax(0, 1fr); }
+    .big .sw { font-size: 15px; padding: 3px; gap: 2px; }
+    .big .sw button { height: 44px; min-width: 44px; padding: 0 10px; gap: 5px; }
+    .big .sw .ic { width: 44px; }
+    .big .sw .pk { padding: 0 6px 0 5px; }
+    .big .sw svg { width: 20px; height: 20px; }
+    .big .sw img.pic { width: 22px; height: 22px; }
+    .big .sw .th img.pic, .big .sw .pk img.pic { width: 28px; height: 28px; }
+    .big .sw .hx { display: none; }
+    .big .pop { font-size: 15px; }
+    .big .pop button { height: 44px; }
+  }
+  @container (max-width: 320px) {
+    .hcard { padding: 14px 8px; }
+    .big .sw button { padding: 0 8px; }
+    .big .sw .pk { padding: 0 4px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>The weirdmode switch with a theme toggle: four options</h1>
+    <p class="soft">Design only. Nothing here is built into weirdmode yet.</p>
+    <ul>
+      <li>Each option shows the corner switch at its real size, then the same switch drawn big in the home page header with notes on how to use it.</li>
+      <li>Every switch on this page works: tap Normal, Weird, the theme picture, or the skip button and watch it change.</li>
+      <li>Each is drawn on a light page and a dark page, at desktop width and at phone width (375 px).</li>
+      <li>Pictures: rainbow hex = Normal, Orange the cat = Weird (all themes), tree = Holiday Weird.</li>
+    </ul>
+    <ul class="jump">
+      <li><a href="#opt-a">A. Theme button</a></li>
+      <li><a href="#opt-b">B. Picture in Weird</a></li>
+      <li><a href="#opt-c">C. Picture segments</a></li>
+      <li><a href="#opt-d">D. Theme list</a></li>
+      <li><a href="#rec">Recommendation</a></li>
+    </ul>
+  </header>
+
+  <div class="box">
+    <h3 style="margin-top:0">True of every option</h3>
+    <ul>
+      <li>The look is the real switch: same pill, outline, letters and sizes. On dark pages the pill is dark with a white outline.</li>
+      <li>The skip button (next background) and the sliders button (settings) stay, and show only in Weird.</li>
+      <li>The theme part shows only in Weird too. In Normal the switch looks almost as it does today.</li>
+      <li>Library size: weirdmode.js has about 140 bytes of room left under its size limit. Every option needs more than that, so any of them means raising the limit a little or trimming something else.</li>
+      <li>The pictures: other sites do not have Orange or the tree. Simplest is for a page to name its own theme pictures in the script line (small). Drawing pictures into the library itself would be large.</li>
+    </ul>
+  </div>
+
+  <div id="options"></div>
+
+  <section class="box rec" id="rec" aria-labelledby="rech">
+    <h2 id="rech">Recommendation</h2>
+    <p>Go with A, the theme button: one tap steps the theme, the picture always says which theme is on, and it adds little to the library.</p>
+    <p>Keep the Themes list in the settings sidebar for jumping straight to a theme once there are more than two, and switch to D only if that is not enough.</p>
+  </section>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var HEX = "../demo/rainbow-hex.png";
+  var THEMES = [
+    { id: "all", name: "All", word: "Weird", img: "../demo/icon-orange.png" },
+    { id: "holiday", name: "Holiday", word: "Holiday", img: "../demo/icon-tree.png" }
+  ];
+  var ICON_NEXT = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 5l9 7-9 7zM18 5v14"/></svg>';
+  var ICON_SET = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h9M19 7h1M4 17h3M13 17h7"/><circle cx="16" cy="7" r="2.5"/><circle cx="10" cy="17" r="2.5"/></svg>';
+  var ICON_DOWN = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6"/></svg>';
+  var ICON_UP = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 15l6-6 6 6"/></svg>';
+
+  // Weird backgrounds for the little pages, so the state is easy to see. The skip button steps them.
+  var BGS = {
+    lt: {
+      all: ["linear-gradient(135deg,#ffd6dc,#ffe9b8,#d3ffcc,#c9f1ff,#e4d4ff)",
+        "radial-gradient(circle at 30% 30%,#fff1a8,#ffc3d0 45%,#c9d8ff)",
+        "repeating-linear-gradient(45deg,#e3f4ff 0 14px,#fff0f6 14px 28px)"],
+      holiday: ["linear-gradient(160deg,#dcefff,#ffffff 50%,#dcf2e3)",
+        "repeating-linear-gradient(135deg,#fbdada 0 12px,#ffffff 12px 24px)",
+        "radial-gradient(circle at 70% 20%,#ffffff,#d6eaff 50%,#cbe6d3)"]
+    },
+    dk: {
+      all: ["linear-gradient(135deg,#3a1d4f,#1d2a5a,#123f4a)",
+        "radial-gradient(circle at 30% 30%,#4b2a6b,#1a1830 60%)",
+        "repeating-linear-gradient(45deg,#231d3d 0 14px,#2d2050 14px 28px)"],
+      holiday: ["linear-gradient(160deg,#0f2a3d,#122a20)",
+        "radial-gradient(circle at 70% 20%,#2a3f5a,#0f1a2a 60%)",
+        "repeating-linear-gradient(135deg,#3a1418 0 12px,#14301f 12px 24px)"]
+    }
+  };
+
+  function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;"); }
+  function theme(st) { return THEMES.filter(function (t) { return t.id === st.theme; })[0]; }
+  function img(src, cls) { return '<img class="pic' + (cls ? " " + cls : "") + '" src="' + src + '" alt="">'; }
+
+  // ---------- The four options ----------
+  var OPTIONS = [
+    {
+      key: "a", letter: "A", name: "Theme button", tag: "Your idea",
+      lead: "A round button after Weird shows the picture of the theme that is on. Tap it for the next theme.",
+      good: ["One tap changes the theme, and the picture always says which theme is on.",
+        "Normal and Weird stay exactly as they are today.",
+        "Easy to explain: \"tap the cat\"."],
+      cost: ["Adds one more round button in Weird (about 30 px wider in the corner).",
+        "With many themes, reaching one means tapping through the others."],
+      size: "Small: about 300 to 500 bytes.",
+      more: "More themes: each tap steps to the next and wraps around; the sidebar's Themes list jumps straight to one.",
+      parts: function (st, big) {
+        var w = st.mode === "weird", t = theme(st), o = [];
+        o.push(btn("normal", "", img(HEX, "hx") + "<span>Normal</span>", { pressed: !w, n: 1, big: big }));
+        o.push(btn("weird", "w", "<span>Weird</span>", { pressed: w, n: 2, big: big }));
+        if (w) o.push(btn("step", "ic th", img(t.img), { label: "Theme: " + t.name + ". Tap for the next theme", n: 3, big: big }));
+        return o.concat(tail(w, big, 4));
+      },
+      notes: [
+        { t: "Normal", d: "The plain page, exactly as it was." },
+        { t: "Weird", d: "Moving backgrounds, playful titles, taglines and pictures." },
+        { t: "Theme picture", d: "Shows the theme that is on: the cat is All, the tree is Holiday. Tap it for the next theme.", w: 1 },
+        { t: "Skip", d: "Next background.", w: 1 },
+        { t: "Sliders", d: "Settings: turn parts on or off, pick favorites.", w: 1 }
+      ]
+    },
+    {
+      key: "b", letter: "B", name: "Picture in the Weird button", tag: "",
+      lead: "The Weird button carries the theme's picture. Tap Weird to turn it on; tap it again for the next theme.",
+      good: ["No new button: the switch is the same width as today.",
+        "The picture sits right on the word it belongs to."],
+      cost: ["\"Tap Weird again\" is hidden: people must be told, which the home page notes do but a corner on another site does not.",
+        "Easy to change theme by accident when you meant to tap Weird once."],
+      size: "Small: about 200 to 350 bytes.",
+      more: "More themes: same stepping as A, so with many themes it is slow; the sidebar's Themes list jumps straight to one.",
+      parts: function (st, big) {
+        var w = st.mode === "weird", t = theme(st), o = [];
+        o.push(btn("normal", "", img(HEX, "hx") + "<span>Normal</span>", { pressed: !w, n: 1, big: big }));
+        o.push(btn("weird", "w", img(t.img) + "<span>Weird</span>", { pressed: w, n: 2, big: big,
+          label: w ? "Weird, theme " + t.name + ". Tap again for the next theme" : "Weird, theme " + t.name }));
+        return o.concat(tail(w, big, 3));
+      },
+      notes: [
+        { t: "Normal", d: "The plain page, exactly as it was." },
+        { t: "Weird", d: "Turns Weird on. Tap it again to change theme. The picture shows which theme is on: the cat is All, the tree is Holiday." },
+        { t: "Skip", d: "Next background.", w: 1 },
+        { t: "Sliders", d: "Settings: turn parts on or off, pick favorites.", w: 1 }
+      ]
+    },
+    {
+      key: "c", letter: "C", name: "Picture segments", tag: "",
+      lead: "One segment per choice: hex for Normal, cat for Weird, tree for Holiday. Only the chosen one shows its name.",
+      good: ["Every choice is visible and one tap away, even from Normal.",
+        "Uses all three pictures, in the corner too."],
+      cost: ["Not the plain Normal | Weird switch any more: pictures without words until you pick one.",
+        "The switch changes width as the name moves from part to part."],
+      size: "Medium: about 500 to 800 bytes.",
+      more: "More themes: one more picture per theme; past three or four it crowds a phone and needs a list like D.",
+      parts: function (st, big) {
+        var w = st.mode === "weird", o = [];
+        o.push(btn("normal", w ? "ic" : "", img(HEX) + (w ? "" : "<span>Normal</span>"), { pressed: !w, n: 1, big: big, label: "Normal" }));
+        THEMES.forEach(function (t, i) {
+          var on = w && st.theme === t.id;
+          o.push(btn("theme:" + t.id, "w" + (on ? "" : " ic"), img(t.img) + (on ? "<span>" + t.word + "</span>" : ""),
+            { pressed: on, n: 2 + i, big: big, label: t.id === "all" ? "Weird (all themes)" : "Holiday Weird" }));
+        });
+        return o.concat(tail(w, big, 4));
+      },
+      notes: [
+        { t: "Hex: Normal", d: "The plain page, exactly as it was." },
+        { t: "Cat: Weird", d: "Every theme mixed together." },
+        { t: "Tree: Holiday", d: "Weird with winter backgrounds and holiday lines." },
+        { t: "Skip", d: "Next background.", w: 1 },
+        { t: "Sliders", d: "Settings: turn parts on or off, pick favorites.", w: 1 }
+      ],
+      tip: "The chosen picture shows its name."
+    },
+    {
+      key: "d", letter: "D", name: "Theme list", tag: "",
+      lead: "A picture button with a small arrow opens a list of themes, each with its picture and name. Pick one.",
+      good: ["Shows every theme with its name, so nothing is hidden.",
+        "Stays the same size however many themes there are."],
+      cost: ["Two taps to change theme instead of one.",
+        "The list has to open in the right direction in each corner and close properly: the most code by far."],
+      size: "Large: about 1.5 to 2.5 KB.",
+      more: "More themes: the list just gets longer (it wraps to a second row); the switch stays the same.",
+      parts: function (st, big) {
+        var w = st.mode === "weird", t = theme(st), o = [];
+        o.push(btn("normal", "", img(HEX, "hx") + "<span>Normal</span>", { pressed: !w, n: 1, big: big }));
+        o.push(btn("weird", "w", "<span>Weird</span>", { pressed: w, n: 2, big: big }));
+        if (w) o.push(btn("pick", "pk", img(t.img) + (st.pop ? ICON_UP : ICON_DOWN),
+          { label: "Theme: " + t.name + ". Choose a theme", n: 3, big: big, expanded: !!st.pop }));
+        return o.concat(tail(w, big, 4));
+      },
+      pop: function (st) {
+        if (!st.pop || st.mode !== "weird") return "";
+        return '<div class="pop" role="group" aria-label="Themes">' + THEMES.map(function (t) {
+          return '<button type="button" data-a="choose:' + t.id + '" aria-pressed="' + (st.theme === t.id) + '"><img src="' + t.img + '" alt="">' + t.name + "</button>";
+        }).join("") + "</div>";
+      },
+      notes: [
+        { t: "Normal", d: "The plain page, exactly as it was." },
+        { t: "Weird", d: "Moving backgrounds, playful titles, taglines and pictures." },
+        { t: "Theme picture", d: "Shows the theme that is on. Tap it to open the list of themes, then pick one.", w: 1 },
+        { t: "Skip", d: "Next background.", w: 1 },
+        { t: "Sliders", d: "Settings: turn parts on or off, pick favorites.", w: 1 }
+      ]
+    }
+  ];
+
+  function btn(act, cls, inner, o) {
+    var a = ' type="button" data-a="' + act + '"' + (cls ? ' class="' + cls + '"' : "");
+    if (o.pressed !== undefined) a += ' aria-pressed="' + o.pressed + '"';
+    if (o.label) a += ' aria-label="' + esc(o.label) + '" title="' + esc(o.label) + '"';
+    if (o.expanded !== undefined) a += ' aria-haspopup="true" aria-expanded="' + o.expanded + '"';
+    return "<button" + a + ">" + (o.big ? '<span class="mk" aria-hidden="true">' + o.n + "</span>" : "") + inner + "</button>";
+  }
+  function tail(w, big, n) {
+    if (!w) return [];
+    return [btn("next", "ic", ICON_NEXT, { label: "Next background", n: n, big: big }),
+      btn("set", "ic", ICON_SET, { label: "Weird mode settings", n: n + 1, big: big })];
+  }
+
+  // ---------- One live switch ----------
+  var open = [];
+  function makeSwitch(opt, st, big, onChange) {
+    var wrap = document.createElement("div");
+    wrap.className = "swrap";
+    function render(focusAct) {
+      wrap.innerHTML = '<div class="sw" role="group" aria-label="Weird mode">' + opt.parts(st, big).join("") + "</div>" + (opt.pop ? opt.pop(st) : "");
+      if (focusAct) {
+        var f = wrap.querySelector('[data-a="' + focusAct + '"]') || wrap.querySelector('[data-a="weird"]') || wrap.querySelector("button");
+        if (f) f.focus();
+      }
+      onChange(st);
+    }
+    function step() { var i = THEMES.map(function (t) { return t.id; }).indexOf(st.theme); st.theme = THEMES[(i + 1) % THEMES.length].id; }
+    wrap.addEventListener("click", function (e) {
+      e.wmFrom = wrap;
+      var b = e.target.closest("[data-a]"); if (!b) return;
+      var a = b.getAttribute("data-a"), focusAct = a;
+      if (a === "normal") { st.mode = "normal"; st.pop = false; }
+      else if (a === "weird") { if (opt.key === "b" && st.mode === "weird") step(); else st.mode = "weird"; }
+      else if (a === "step") step();
+      else if (a.indexOf("theme:") === 0) { st.mode = "weird"; st.theme = a.slice(6); }
+      else if (a === "pick") st.pop = !st.pop;
+      else if (a.indexOf("choose:") === 0) { st.theme = a.slice(7); st.pop = false; focusAct = "pick"; }
+      else if (a === "next") st.bg = (st.bg + 1) % 3;
+      else if (a === "set") { st.flash = 1; setTimeout(function () { st.flash = 0; onChange(st); }, 1600); }
+      render(e.detail === 0 ? focusAct : null);
+    });
+    wrap.closePop = function () { if (st.pop) { st.pop = false; render(); } };
+    open.push(wrap);
+    render();
+    return wrap;
+  }
+  document.addEventListener("click", function (e) { open.forEach(function (w) { if (e.wmFrom !== w) w.closePop(); }); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") open.forEach(function (w) { w.closePop(); }); });
+
+  function stateName(st) {
+    if (st.mode !== "weird") return "Normal";
+    return "Weird, theme " + theme(st).name;
+  }
+  function paint(el, tone, st) {
+    el.style.background = st.mode === "weird" ? BGS[tone][st.theme][st.bg] : "";
+  }
+
+  // ---------- Building each option's section ----------
+  var root = document.getElementById("options");
+  OPTIONS.forEach(function (opt) {
+    var s = document.createElement("section");
+    s.className = "opt";
+    s.id = "opt-" + opt.key;
+    s.setAttribute("aria-labelledby", "h-" + opt.key);
+    s.innerHTML =
+      '<h2 id="h-' + opt.key + '">' + opt.letter + ". " + opt.name + (opt.tag ? '<span class="tag">' + opt.tag + "</span>" : "") + "</h2>" +
+      "<p>" + opt.lead + "</p>" +
+      '<div class="pros"><div><b>Good</b><ul>' + opt.good.map(li).join("") + "</ul></div>" +
+      "<div><b>Costs</b><ul>" + opt.cost.map(li).join("") + "<li>Library size: " + opt.size + "</li></ul></div></div>" +
+      '<p class="more">' + opt.more + "</p>" +
+      "<h3>In the corner, at real size</h3>" +
+      '<div class="rowlabel">Light page</div><div class="corners" data-tone="lt"></div>' +
+      '<div class="rowlabel">Dark page</div><div class="corners" data-tone="dk"></div>' +
+      "<h3>On the home page, big, in place of the three round picture buttons</h3>" +
+      '<p class="soft">These start in Weird so every part shows. Tap Normal to see the Normal look.</p>' +
+      '<div class="rowlabel">Desktop width</div><div class="homes"></div>' +
+      '<div class="rowlabel">Phone width (375 px)</div><div class="phones"></div>';
+    root.appendChild(s);
+
+    // Corner panels: Normal, Weird All, Weird Holiday, on light and dark.
+    s.querySelectorAll(".corners").forEach(function (row) {
+      var tone = row.getAttribute("data-tone");
+      [{ mode: "normal", theme: "all" }, { mode: "weird", theme: "all" }, { mode: "weird", theme: "holiday" }].forEach(function (init) {
+        var st = { mode: init.mode, theme: init.theme, bg: 0, pop: false, flash: 0 };
+        var box = document.createElement("div");
+        box.className = "mini-wrap " + tone;
+        box.innerHTML = '<p class="mini-cap"></p><div class="mini"><div class="fake" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="at"></div></div>';
+        row.appendChild(box);
+        var cap = box.querySelector(".mini-cap"), mini = box.querySelector(".mini");
+        box.querySelector(".at").appendChild(makeSwitch(opt, st, false, function (st) {
+          cap.textContent = st.flash ? "Settings sidebar would open" : stateName(st);
+          paint(mini, tone, st);
+        }));
+      });
+    });
+
+    // Home page headers.
+    [["homes", "lt", "Light"], ["homes", "dk", "Dark"], ["phones", "lt", "Light"], ["phones", "dk", "Dark"]].forEach(function (h) {
+      var holder = s.querySelector("." + h[0]);
+      var st = { mode: "weird", theme: "all", bg: 0, pop: false, flash: 0 };
+      var fig = document.createElement("div");
+      fig.className = h[1];
+      fig.style.minWidth = "0";
+      fig.innerHTML = '<p class="fcap">' + h[2] + " page</p>" +
+        '<div class="home"><div class="hcard">' +
+        '<img class="hpic" alt="">' +
+        '<p class="ht"></p>' +
+        '<p class="htag">A Normal | Weird switch for your web pages.</p>' +
+        '<p class="how">How to use the switch</p>' +
+        '<div class="bigat big"></div>' +
+        '<ol class="notes">' + opt.notes.map(function (n, i) {
+          return '<li><span class="n" aria-hidden="true">' + (i + 1) + "</span><span><b>" + n.t + "</b>" + n.d +
+            (n.w ? ' <span class="w">(in Weird)</span>' : "") + "</span></li>";
+        }).join("") + "</ol>" +
+        (opt.tip ? '<p class="tip">' + opt.tip + "</p>" : "") +
+        '<p class="tip">Every page with weirdmode has this switch, small, in a corner.</p>' +
+        "</div></div>";
+      if (h[0] === "phones") { fig.style.width = "375px"; fig.style.maxWidth = "100%"; }
+      holder.appendChild(fig);
+      var home = fig.querySelector(".home"), pic = fig.querySelector(".hpic"), title = fig.querySelector(".ht"), how = fig.querySelector(".how");
+      fig.querySelector(".bigat").appendChild(makeSwitch(opt, st, true, function (st) {
+        var w = st.mode === "weird", t = theme(st);
+        pic.src = w ? t.img : HEX;
+        pic.classList.toggle("sq", w);
+        title.innerHTML = w ? '<span class="acc">weird</span>mode' : "weirdmode";
+        how.textContent = st.flash ? "The settings sidebar would open now" : "How to use the switch";
+        paint(home, h[1], st);
+      }));
+    });
+  });
+  function li(x) { return "<li>" + x + "</li>"; }
+})();
+</script>
+</body>
+</html>
