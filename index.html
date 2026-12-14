@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="icon" href="data:,">
 <title>weirdmode</title>
-<script src="weirdmode.js?v=0.12.0" id="weirdmode-script" data-seasonal="on" data-catalog="orange"
+<script src="weirdmode.js?v=0.13.0" id="weirdmode-script" data-seasonal="on" data-catalog="orange"
   data-icon-normal="demo/rainbow-hex.png" data-icon-all="demo/icon-orange.png" data-icon-holiday="demo/icon-tree.png"></script>
 <style>
   :root { --bg: #f4f1ea; --card: rgba(255, 253, 246, .96); --ink: #1d1a2f; --soft: #57536b; --line: #d9d3c4; --accent: #3a5bd9; --code: #efeae0; --tile: #ebe6da;
@@ -352,16 +352,25 @@
   // A browser that kept an older copy of weirdmode.js has no standard controls: say so.
   var wm = window.weirdmode;
   if (!wm || !wm.controls) document.getElementById("reload").hidden = false;
-  // Skit buttons: play each one now (a skit that needs the ticker or Weird says so).
+  // Skit buttons: play each one now (a skit that needs the ticker or Weird says so). Rebuilt when the
+  // catalog is ready, so its skits are listed by name too; until then, the four built-in ones.
   var sk = document.getElementById("skit-row");
-  if (wm && wm.skits) wm.skits.names.forEach(function (n) {
-    var b = document.createElement("button");
-    b.type = "button"; b.textContent = n;
-    b.addEventListener("click", function () {
-      if (!wm.skits.play(n, 10)) b.title = "Turn Weird on, keep Skits on and motion allowed to play this one.";
+  function skitRow() {
+    while (sk.firstChild) sk.removeChild(sk.firstChild);
+    wm.skits.names.forEach(function (n) {
+      var a = wm.skits.about(n), b = document.createElement("button");
+      b.type = "button"; b.textContent = a ? a.name : n;
+      if (a) b.setAttribute("aria-label", a.name + ": " + a.alt);
+      b.addEventListener("click", function () {
+        if (!(a ? wm.skits.play(n) : wm.skits.play(n, 10))) b.title = "Turn Weird on, keep Skits on and motion allowed to play this one.";
+      });
+      sk.appendChild(b);
     });
-    sk.appendChild(b);
-  });
+  }
+  if (wm && wm.skits) {
+    skitRow();
+    document.addEventListener("weirdmode:catalog", function (e) { if (e.detail && e.detail.state === "ready") skitRow(); });
+  }
   // The big diagram pages through the switch types. It calls weirdmode.switch.set, and follows the
   // weirdmode:switch event, so it can never disagree with the corner switch or the picker.
   var TYPES = [

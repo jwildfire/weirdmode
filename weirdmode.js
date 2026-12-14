@@ -1,4 +1,4 @@
-/*! weirdmode 0.12.0 | https://github.com/jwildfire/weirdmode */
+/*! weirdmode 0.13.0 | https://github.com/jwildfire/weirdmode */
 /* Weird mode for any web page: a Normal | Weird switch, and in Weird a set of animated
  * backgrounds (forty in all, thirty in the cycle, plus seventeen seasonal ones), and page
  * features you opt into by attribute. One file, no dependencies, no build step.
@@ -49,7 +49,8 @@
  *      rotate() taglines(el, [lines]) images.source(name, fn) images.next(img) .rotating
  *      controls.open("sidebar") ("full" works as "sidebar") controls.close() controls.level controls.max
  *      parts.get(name) parts.set(name, on) parts.all() parts.used()
- *      skits.names ("cat", "parade", "saucer", "fishing") skits.play(name[, seconds]) -> true if it started
+ *      skits.names (catalog skit ids, then "cat", "parade", "saucer", "fishing") skits.about(name) -> {id, name, alt}
+ *        for a catalog skit, else null. skits.play(name[, seconds]) -> true if it started
  *        (false in Normal, with Skits off, under reduced motion, in a hidden tab, while data-pause
  *        matches, or for saucer and fishing with no ticker) skits.stop() skits.playing (name or null).
  *        Skits play by themselves in Weird: first 8-15 s in, then a skit every 25-45 s, one at a time.
@@ -1826,7 +1827,7 @@
   // ---------------------------------------------------------------------------------------
   // Options, from the script tag that loaded this file
   // ---------------------------------------------------------------------------------------
-  var VERSION = "0.12.0";
+  var VERSION = "0.13.0";
   var root = doc.documentElement;
   var me = doc.currentScript;
   if (!me) {
@@ -2319,12 +2320,13 @@
     footer: "Footers", scene: "Scenes", legacy: "Classic Orange" };
   var RE_CAT_ID = /^[a-z0-9][a-z0-9-]{0,63}$/, RE_CAT_TYPE = /^[a-z][a-z0-9-]{0,23}$/;
   var CAT = { state: "off", url: null, count: 0, dropped: 0, types: [], error: null, src: null,
-    labels: {}, credit: "", home: "" };
+    labels: {}, credit: "", home: "", sheets: 0, sheetsDropped: 0, skits: 0, skitsDropped: 0 };
   var CAT_ASSETS = [], CAT_BASE = 0, CAT_STILLS = {}, catSched = false;
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
 
   function catalogState() {
-    return { state: CAT.state, url: CAT.url, count: CAT.count, dropped: CAT.dropped, types: CAT.types.slice(), error: CAT.error };
+    return { state: CAT.state, url: CAT.url, count: CAT.count, dropped: CAT.dropped, types: CAT.types.slice(), error: CAT.error,
+      sheets: CAT.sheets, sheetsDropped: CAT.sheetsDropped, skits: CAT.skits, skitsDropped: CAT.skitsDropped };
   }
   function catSet(state, error) {
     CAT.state = state;
@@ -2366,6 +2368,95 @@
     if (o.still !== undefined && catPathOk(o.still, true)) out.still = dir + o.still;
     return out;
   }
+  // Sprite sheets and skits ("sheets", "skits"). The limits are the library's own; the catalog's
+  // "limits" is never read. A sheet's file is one known folder and a plain .png name, under the
+  // catalog's own folder. Anything that fails is dropped (and the skits that need it).
+  var RE_SHEET = /^skits\/[A-Za-z0-9][A-Za-z0-9._-]{0,59}\.png$/;
+  var CAT_SHEETS = {}, CAT_SKITS = [], SHEET_OK = {}, SHEET_BAD = {};
+  // An id or path: the whole string matches, and no control character anywhere (no trailing line break).
+  function catId(s, re) { return typeof s === "string" && !/[\u0000-\u001f\u007f-\u009f]/.test(s) && re.test(s); }
+  function catNum(n, lo, hi) { return typeof n === "number" && isFinite(n) && n >= lo && n <= hi; }
+  function catOpt(o, k, lo, hi, int, def) {
+    return o[k] === undefined ? def : (int ? catInt(o[k], lo, hi) : catNum(o[k], lo, hi)) ? o[k] : null;
+  }
+  function catLine(x, n) { var t = catText(x, 1e4); return t && t.length <= n ? t : null; }
+  function catTags(t) {
+    return t === undefined || (t instanceof Array && t.length <= 8 && t.every(function (x) { return catId(x, RE_CAT_TYPE); }));
+  }
+  function catSheet(o, dir) {
+    if (!o || typeof o !== "object" || !catId(o.id, RE_CAT_ID)) return null;
+    var name = catLine(o.name, 60), alt = catLine(o.alt, 200), f = o.file;
+    if (!name || !alt || !catId(f, RE_SHEET) || f.indexOf("..") >= 0 || !catTags(o.tags) ||
+        !catInt(o.cellWidth, 1, 2048) || !catInt(o.cellHeight, 1, 2048) || !catInt(o.frames, 1, 32) || !catInt(o.fps, 1, 30) ||
+        !catInt(o.bytes, 1, 200000) || typeof o.loop !== "boolean" || !catInt(o.width, 1, 2048) || !catInt(o.height, 1, 2048) ||
+        o.width !== o.cellWidth * o.frames || o.height !== o.cellHeight) return null;
+    return { id: o.id, name: name, alt: alt, url: dir + f, width: o.width, height: o.height, cw: o.cellWidth, ch: o.cellHeight,
+      frames: o.frames, fps: o.fps, loop: o.loop };
+  }
+  function catStep(s, max) {
+    if (!s || typeof s !== "object") return null;
+    if (s["do"] === "move") return catNum(s.from, -0.2, 1.2) && catNum(s.to, -0.2, 1.2) && catInt(s.ms, 1, max) ? { k: "move", from: s.from, to: s.to, ms: s.ms } : null;
+    if (s["do"] === "hold") return catInt(s.ms, 1, max) ? { k: "hold", ms: s.ms } : null;
+    if (s["do"] === "sheet") return catId(s.sheet, RE_CAT_ID) && own(CAT_SHEETS, s.sheet) ? { k: "sheet", sheet: s.sheet } : null;
+    return s["do"] === "once" ? { k: "once" } : null;
+  }
+  function catActor(a, max) {
+    if (!a || typeof a !== "object" || !catId(a.id, RE_CAT_ID) || a.id.length > 32 ||
+        !catId(a.sheet, RE_CAT_ID) || !own(CAT_SHEETS, a.sheet) || !catNum(a.height, 16, 200) ||
+        !(a.steps instanceof Array) || a.steps.length > 12 || (a.follow !== undefined && a.attach !== undefined)) return null;
+    var x = { id: a.id, sheet: a.sheet, height: a.height, lift: catOpt(a, "lift", 0, 300, 0, 0), z: catOpt(a, "z", 0, 10, 1, 0),
+      x: catOpt(a, "x", -0.2, 1.2, 0, undefined), delay: catOpt(a, "delay", 0, max, 1, 0), steps: [] }, f = a.follow, t = a.attach;
+    if (x.lift === null || x.z === null || x.x === null || x.delay === null) return null;
+    if (f !== undefined) {
+      if (!f || typeof f !== "object" || !catId(f.actor, RE_CAT_ID) || !catNum(f.gap, 0, 1000)) return null;
+      x.follow = { actor: f.actor, gap: f.gap };
+    }
+    if (t !== undefined) {
+      if (!t || typeof t !== "object" || !catId(t.actor, RE_CAT_ID) || (t.at === undefined) === (t.ms === undefined)) return null;
+      var dx = catOpt(t, "dx", -500, 500, 0, 0), dy = catOpt(t, "dy", -500, 500, 0, 0);
+      if (dx === null || dy === null || (t.at !== undefined ? !catNum(t.at, 0, 1) : !catInt(t.ms, 0, max))) return null;
+      x.attach = { actor: t.actor, dx: dx, dy: dy, at: t.at, ms: t.ms };
+    }
+    if (!a.steps.length && !x.follow) return null;
+    for (var i = 0; i < a.steps.length; i++) { var s = catStep(a.steps[i], max); if (!s) return null; x.steps.push(s); }
+    if (!x.follow && !x.attach && x.x === undefined && !x.steps.some(function (s) { return s.k === "move"; })) return null;
+    return x;
+  }
+  function catSkit(k) {
+    if (!k || typeof k !== "object" || !catId(k.id, RE_CAT_ID) || k.format !== 1) return null;
+    var name = catLine(k.name, 60), alt = catLine(k.alt, 200), dir = k.direction, max = k.maxMs, by = {}, out = [];
+    if (!name || !alt || (dir !== "ltr" && dir !== "rtl" && dir !== "random") || !catInt(max, 1, 60000) || !catTags(k.tags) ||
+        !(k.actors instanceof Array) || k.actors.length < 1 || k.actors.length > 6) return null;
+    for (var i = 0; i < k.actors.length; i++) {
+      var a = catActor(k.actors[i], max);
+      if (!a || own(by, a.id)) return null;
+      by[a.id] = a; out.push(a);
+    }
+    // Each link names another actor of the skit, and no chain of links comes back on itself.
+    for (i = 0; i < out.length; i++) {
+      var at = out[i], n = 0;
+      while (at && (at.follow || at.attach)) {
+        var to = (at.follow || at.attach).actor;
+        if (!own(by, to) || to === at.id || ++n > out.length) return null;
+        at = by[to];
+      }
+    }
+    return { id: k.id, name: name, alt: alt, dir: dir, maxMs: max, actors: out, by: by };
+  }
+  function catSkitsRead(d, dir) {
+    CAT_SHEETS = {}; CAT_SKITS = [];
+    var sh = d.sheets instanceof Array ? d.sheets : [], sk = d.skits instanceof Array ? d.skits : [], ns = 0, i, x;
+    for (i = 0; i < sh.length; i++) {
+      x = ns < 48 ? catSheet(sh[i], dir) : null;
+      if (x && !own(CAT_SHEETS, x.id)) { CAT_SHEETS[x.id] = x; ns++; }
+    }
+    for (i = 0; i < sk.length; i++) {
+      x = CAT_SKITS.length < 24 ? catSkit(sk[i]) : null;
+      if (x && !CAT_SKITS.some(function (k) { return k.id === x.id; })) CAT_SKITS.push(x);
+    }
+    CAT.sheets = ns; CAT.sheetsDropped = sh.length - ns;
+    CAT.skits = CAT_SKITS.length; CAT.skitsDropped = sk.length - CAT_SKITS.length;
+  }
   function catRead(d, base) {
     if (!d || typeof d !== "object" || d.format !== "weirdmode-catalog" || d.version !== 1) { catSet("unsupported", null); return; }
     var types = d.types && typeof d.types === "object" && !(d.types instanceof Array) ? d.types : {};
@@ -2401,9 +2492,11 @@
     for (var t in types) if (own(types, t) && RE_CAT_TYPE.test(t) && catText(types[t], 32)) CAT.labels[t] = catText(types[t], 32);
     CAT.credit = catText(d.credit, 120) || "";
     CAT.home = typeof d.home === "string" && /^https:\/\/[^\s"<>]+$/.test(d.home) && d.home.length <= 200 ? d.home : "";
-    if (!kept.length) { catSet("empty", null); return; }
+    catSkitsRead(d, dir);
+    if (!kept.length && !CAT_SKITS.length) { catSet("empty", null); return; }
     CAT_BASE = (Math.random() * 1000) | 0;
     catSet("ready", null);
+    if (!kept.length) return;
     images.source("catalog", catalogPick);
     catRebuild();
   }
@@ -2430,14 +2523,14 @@
   }
   function catSlots() { return IMGS.filter(function (r) { return inPage(r.el) && r.sources.indexOf("catalog") >= 0; }); }
   function catalogMaybeLoad() {
-    if (CAT.state !== "waiting" || catSched || !featuresOn || !catSlots().length) return;
+    if (CAT.state !== "waiting" || catSched || !featuresOn || !(catSlots().length || skitAlive())) return;
     catSched = true;
     function idle() {
       if (win.requestIdleCallback) win.requestIdleCallback(fetchNow, { timeout: 2000 }); else setTimeout(fetchNow, 200);
     }
     function fetchNow() {
       catSched = false;
-      if (CAT.state === "waiting" && featuresOn && catSlots().length) catFetch();
+      if (CAT.state === "waiting" && featuresOn && (catSlots().length || skitAlive())) catFetch();
     }
     if (doc.readyState === "complete") idle();
     else win.addEventListener("load", function onLoad() { win.removeEventListener("load", onLoad); idle(); });
@@ -2615,9 +2708,8 @@
     strip.insertBefore(kb, view);
     function hint() { var on = skitAlive(); view.title = on ? "Click for a skit" : ""; view.style.cursor = on ? "pointer" : ""; kb.hidden = !on; }
     function playNew() {
-      var pool = SKIT_NAMES.filter(function (n) { return n !== (skit && skit.name) && n !== skitLast && (tick || !SKIT_NEEDS[n]); });
-      if (!pool.length) pool = SKIT_NAMES.filter(function (n) { return n !== (skit && skit.name) && (tick || !SKIT_NEEDS[n]); });
-      if (pool.length && skitReady()) playSkit(pool[(Math.random() * pool.length) | 0]);
+      var n = skitPick();
+      if (n && skitReady()) playSkit(n);
     }
     view.addEventListener("mouseover", hint);
     view.addEventListener("click", function (e) {
@@ -2824,8 +2916,9 @@
     var s = skit;
     skit = null;
     clearTimeout(s.timer);
-    if (s.layer.parentNode) s.layer.parentNode.removeChild(s.layer);
-    fire("weirdmode:skit", { name: s.name, playing: false });
+    if (s.raf) skitUnraf(s.raf);
+    if (s.layer && s.layer.parentNode) s.layer.parentNode.removeChild(s.layer);
+    if (s.on) fire("weirdmode:skit", { name: s.name, playing: false });
   }
   // A skit is over: the layer goes, and the next one is set for later while skits are still on.
   function endSkit() {
@@ -2837,19 +2930,51 @@
     clearTimeout(skitTimer);
     skitTimer = 0;
     if (skitAlive()) skitTimer = setTimeout(skitStep, (first ? 8 + Math.random() * 7 : 25 + Math.random() * 20) * 1000);
+    catalogMaybeLoad();
   }
   function skitStep() {
     skitTimer = 0;
     if (!skitAlive()) return;
     if (!skitReady()) { skitTimer = setTimeout(skitStep, 5000); return; }
-    var pool = SKIT_NAMES.filter(function (n) { return n !== skitLast && (tick || !SKIT_NEEDS[n]); });
-    if (!pool.length) { skitSchedule(false); return; }
-    playSkit(pool[(Math.random() * pool.length) | 0]);
+    var n = skitPick();
+    if (!n || !playSkit(n)) skitSchedule(false);
+  }
+  // Every name: the catalog's skits (once it is ready), then the built-in ones it does not replace.
+  function skitNames() {
+    var c = CAT_SKITS.map(function (k) { return k.id; });
+    return c.concat(SKIT_NAMES.filter(function (n) { return c.indexOf(n) < 0; }));
+  }
+  function catSkitOf(n) {
+    for (var i = 0; i < CAT_SKITS.length; i++) if (CAT_SKITS[i].id === n) return CAT_SKITS[i];
+    return null;
+  }
+  function skitSheetIds(k) {
+    var o = [];
+    k.actors.forEach(function (a) {
+      [a.sheet].concat(a.steps.map(function (s) { return s.sheet; })).forEach(function (id) { if (id && o.indexOf(id) < 0) o.push(id); });
+    });
+    return o;
+  }
+  function skitBad(k) { return skitSheetIds(k).some(function (id) { return SHEET_BAD[id]; }); }
+  function vecPool() { return SKIT_NAMES.filter(function (n) { return tick || !SKIT_NEEDS[n]; }); }
+  // A random skit: from the catalog's skits whose sheets have not failed when there are any, else
+  // the built-in ones that can play here. Never the one playing, nor the last one when there is a choice.
+  function skitPick() {
+    var cur = skit && skit.name, pool = CAT_SKITS.filter(function (k) { return !skitBad(k); }).map(function (k) { return k.id; });
+    if (!pool.length) pool = vecPool();
+    var p = pool.filter(function (n) { return n !== cur && n !== skitLast; });
+    if (!p.length) p = pool.filter(function (n) { return n !== cur; });
+    return p.length ? p[(Math.random() * p.length) | 0] : null;
   }
   // Play one now: true if it started. Not in Normal, with the part off, under reduced motion, in a
   // hidden tab, while data-pause matches, or (saucer, fishing) without a ticker on the page.
+  // A catalog skit is true once its sheets are on their way; if one fails, a built-in one plays.
   function playSkit(name, secs) {
     name = String(name);
+    var k = catSkitOf(name);
+    return k ? playCat(k) : playVec(name, secs);
+  }
+  function playVec(name, secs) {
     if (!own(SKITS, name) || !skitReady() || (SKIT_NEEDS[name] && !tick)) return false;
     clearTimeout(skitTimer);
     skitTimer = 0;
@@ -2867,17 +2992,194 @@
     var svg = se("svg", { width: W, height: sh2, viewBox: "0 0 " + W + " " + sh2, "aria-hidden": "true", focusable: "false" }, [
       se("defs", {}, [se("clipPath", { id: "wmk-clip" }, [se("rect", { x: -2000, y: -5000, width: W + 4000, height: fy + 5000 + 2 })])]),
       gr({ "clip-path": "url(#wmk-clip)" }, [gr({ transform: "translate(0 " + fy + ") scale(" + s + ")" }, [inner])])]);
+    var layer = skitLayer(css);
+    layer.appendChild(svg);
+    skitLast = name;
+    skit = { name: name, layer: layer, on: true, needsTick: !!SKIT_NEEDS[name], timer: setTimeout(endSkit, dur * 1000 + 300) };
+    fire("weirdmode:skit", { name: name, playing: true });
+    return true;
+  }
+  function skitLayer(css) {
     var layer = doc.createElement("div"), style = doc.createElement("style");
     layer.id = "weirdmode-skits";
     layer.setAttribute("aria-hidden", "true");
     style.textContent = css;
     layer.appendChild(style);
-    layer.appendChild(svg);
     root.appendChild(layer);
-    skitLast = name;
-    skit = { name: name, layer: layer, needsTick: !!SKIT_NEEDS[name], timer: setTimeout(endSkit, dur * 1000 + 300) };
-    fire("weirdmode:skit", { name: name, playing: true });
+    return layer;
+  }
+  // A catalog skit whose sheets failed: the built-in one of the same name, else another built-in one.
+  function skitFallback(n) {
+    if (!own(SKITS, n) || (SKIT_NEEDS[n] && !tick)) {
+      var p = vecPool(), q = p.filter(function (x) { return x !== skitLast; });
+      if (q.length) p = q;
+      n = p.length ? p[(Math.random() * p.length) | 0] : "";
+    }
+    return n ? playVec(n) : false;
+  }
+  function skitNow() { return win.performance && performance.now ? performance.now() : +new Date(); }
+  var skitRaf = win.requestAnimationFrame ? function (f) { return win.requestAnimationFrame(f); } : function (f) { return setTimeout(f, 16); };
+  var skitUnraf = win.cancelAnimationFrame ? function (i) { win.cancelAnimationFrame(i); } : clearTimeout;
+  // Sheets load as pictures only now, each checked against its declared size; a sheet that fails
+  // is not tried again while the page is open.
+  function playCat(k) {
+    if (!skitReady()) return false;
+    if (skitBad(k)) return skitFallback(k.id);
+    clearTimeout(skitTimer);
+    skitTimer = 0;
+    removeSkit();
+    var need = skitSheetIds(k), left = need.length, s = { name: k.id, layer: null, needsTick: !!tick, timer: 0, raf: 0 };
+    skit = s;
+    skitLast = k.id;
+    function go() {
+      if (skit !== s) return;
+      if (skitBad(k)) { skit = null; if (!skitFallback(k.id)) endSkit(); return; }
+      if (!skitReady()) { endSkit(); return; }
+      catRun(k, s);
+    }
+    need.forEach(function (id) {
+      if (SHEET_OK[id]) { if (!--left) go(); return; }
+      var sh = CAT_SHEETS[id], im = new Image(), fin = false, t = setTimeout(function () { end(false); }, 8000);
+      function end(ok) {
+        if (fin) return;
+        fin = true;
+        clearTimeout(t);
+        if (ok && im.naturalWidth === sh.width && im.naturalHeight === sh.height) SHEET_OK[id] = true; else SHEET_BAD[id] = true;
+        if (!--left) go();
+      }
+      im.onload = function () { end(true); };
+      im.onerror = function () { end(false); };
+      im.src = sh.url;
+    });
     return true;
+  }
+  var SPRITE_CSS = "#weirdmode-skits .wmk-a,#weirdmode-skits .wmk-a img{all:initial;position:absolute;display:block;pointer-events:none}" +
+    "#weirdmode-skits .wmk-a{overflow:hidden}#weirdmode-skits .wmk-a img{left:0;top:0;max-width:none;image-rendering:crisp-edges;image-rendering:pixelated}";
+  // Positions are worked out left to right, the actor's bottom middle, in pixels; right to left
+  // mirrors them and flips the pictures. A follower walks its leader's path gap pixels behind (and
+  // finishes it); an attached actor rides along with its leader from its time on.
+  function catRun(k, s) {
+    var W = win.innerWidth, H = win.innerHeight, floor = tick ? tick.strip.offsetHeight : 0, P = {}, top = 1;
+    var rtl = k.dir === "rtl" || (k.dir === "random" && Math.random() < 0.5);
+    function base(a) { return a.attach ? base(k.by[a.attach.actor]) + a.attach.dy : a.lift; }
+    k.actors.forEach(function (a) { top = Math.max(top, base(a) + a.height); });
+    var z = Math.max(0.3, Math.min(W < 640 ? 0.75 : 1, (H / 4 - floor) / top));
+    function plan(a) {
+      if (P[a.id]) return P[a.id];
+      var sh = CAT_SHEETS[a.sheet], x = a.x, t = 0, segs = [], sw = [{ t: 0, sh: sh }], mv = [], S = 0, L;
+      a.steps.forEach(function (st) { if (x === undefined && st.k === "move") x = st.from; });
+      if (x === undefined) x = 0.5;
+      a.steps.forEach(function (st) {
+        if (st.k === "sheet") { sh = CAT_SHEETS[st.sheet]; sw.push({ t: t, sh: sh }); return; }
+        var ms = st.k === "once" ? 1000 * sh.frames / sh.fps : st.ms, x1 = st.k === "move" ? st.to : x, x0 = st.k === "move" ? st.from : x;
+        segs.push({ t0: t, t1: t + ms, x0: x0 * W, x1: x1 * W, once: st.k === "once" });
+        if (st.k === "move") { mv.push(segs[segs.length - 1]); S += Math.abs(x1 - x0) * W; }
+        x = x1; t += ms;
+      });
+      var p = P[a.id] = { a: a, sc: a.height * z / CAT_SHEETS[a.sheet].ch, dur: t, segs: segs, sw: sw, S: S, start: a.delay,
+        hide: a.steps.length && a.steps[a.steps.length - 1].k === "once" }, last = segs[segs.length - 1];
+      var fx = segs.length ? segs[0].x0 : x * W, lx = segs.length ? last.x1 : fx;
+      p.v = last && mv.indexOf(last) >= 0 ? Math.abs(last.x1 - last.x0) / (last.t1 - last.t0) : 0;
+      p.y = function () { return a.lift * z; };
+      p.x = function (tt) {
+        var u = tt - p.start;
+        for (var i = 0; i < segs.length; i++) {
+          var g = segs[i];
+          if (u <= g.t1) return u <= g.t0 ? g.x0 : g.x0 + (g.x1 - g.x0) * (u - g.t0) / (g.t1 - g.t0);
+        }
+        return lx;
+      };
+      // Distance along the path at a time (past the end it runs on at the last speed), and the place at a distance.
+      p.s = function (tt) {
+        var u = tt - p.start, d = 0;
+        for (var i = 0; i < mv.length; i++) {
+          var g = mv[i], len = Math.abs(g.x1 - g.x0);
+          if (u <= g.t0) return d;
+          if (u < g.t1) return d + len * (u - g.t0) / (g.t1 - g.t0);
+          d += len;
+        }
+        return S + Math.max(0, u - p.dur) * p.v;
+      };
+      p.at = function (d) {
+        if (d <= 0) return fx + d * (mv.length && mv[0].x1 < mv[0].x0 ? -1 : 1);
+        for (var i = 0; i < mv.length; i++) {
+          var g = mv[i], len = Math.abs(g.x1 - g.x0);
+          if (d <= len) return g.x0 + (g.x1 > g.x0 ? d : -d);
+          d -= len;
+        }
+        return lx;
+      };
+      p.end = p.start + p.dur;
+      if (a.follow) {
+        L = plan(k.by[a.follow.actor]);
+        var r = L.root || L, gap = (L.root ? L.gap : 0) + a.follow.gap * z;
+        p.start = L.start + a.delay;
+        if (r.S > 0) {
+          p.root = r; p.gap = gap;
+          p.x = function (tt) { return r.at(Math.min(r.S, r.s(tt) - gap)); };
+          p.end = Math.max(p.start + p.dur, r.end + (r.v > 0 ? gap / r.v : 0));
+        } else {
+          p.x = function (tt) { return L.x(tt) - a.follow.gap * z; };
+          p.end = Math.max(p.start + p.dur, L.end);
+        }
+      } else if (a.attach) {
+        L = plan(k.by[a.attach.actor]);
+        p.start = L.start + (a.attach.at !== undefined ? a.attach.at * (L.end - L.start) : a.attach.ms) + a.delay;
+        p.end = p.start + p.dur;
+        p.x = function (tt) { return L.x(tt) + a.attach.dx * z; };
+        p.y = function (tt) { return L.y(tt) + a.attach.dy * z; };
+      }
+      return p;
+    }
+    var endT = 0, layer = skitLayer(SKIT_CSS + "\n" + SPRITE_CSS);
+    k.actors.forEach(function (a) {
+      var p = plan(a), sh = CAT_SHEETS[a.sheet];
+      endT = Math.max(endT, p.end);
+      p.box = doc.createElement("div"); p.img = doc.createElement("img");
+      p.box.className = "wmk-a";
+      p.img.alt = "";
+      p.img.setAttribute("draggable", "false");
+      p.box.style.zIndex = String(a.z);
+      p.box.style.width = sh.cw * p.sc + "px";
+      if (rtl) p.box.style.transform = "scaleX(-1)";
+      p.box.appendChild(p.img);
+      layer.appendChild(p.box);
+    });
+    endT = Math.min(endT, k.maxMs, 60000);
+    function draw(tt) {
+      k.actors.forEach(function (a) {
+        var p = P[a.id], u = tt - p.start, b = p.box, on = u >= 0 && !(p.hide && tt > p.end), sw = p.sw[0], g = null, i, f;
+        b.style.visibility = on ? "visible" : "hidden";
+        if (!on) return;
+        for (i = 1; i < p.sw.length; i++) if (p.sw[i].t <= u) sw = p.sw[i];
+        for (i = 0; i < p.segs.length; i++) if (p.segs[i].once && u >= p.segs[i].t0 && u < p.segs[i].t1) g = p.segs[i];
+        var sh = sw.sh, w = sh.cw * p.sc, x = p.x(tt);
+        f = Math.floor((u - (g ? g.t0 : sw.t)) * sh.fps / 1000);
+        f = g || !sh.loop ? Math.min(f, sh.frames - 1) : f % sh.frames;
+        if (p.img.getAttribute("src") !== sh.url) {
+          p.img.src = sh.url;
+          p.img.style.width = sh.width * p.sc + "px"; p.img.style.height = sh.ch * p.sc + "px";
+          b.style.width = w + "px"; b.style.height = sh.ch * p.sc + "px";
+        }
+        p.img.style.left = -f * w + "px";
+        b.style.left = ((rtl ? W - x : x) - w / 2) + "px";
+        b.style.bottom = floor + p.y(tt) + "px";
+        b.setAttribute("data-frame", String(f));
+      });
+    }
+    var t0 = skitNow();
+    function tickf() {
+      if (skit !== s) return;
+      var tt = skitNow() - t0;
+      if (tt >= endT) { endSkit(); return; }
+      draw(tt);
+      s.raf = skitRaf(tickf);
+    }
+    s.layer = layer; s.on = true; s.rtl = rtl; s.t0 = t0;
+    s.timer = setTimeout(endSkit, endT + 500);
+    draw(0);
+    s.raf = skitRaf(tickf);
+    fire("weirdmode:skit", { name: k.id, playing: true });
   }
   // A hidden tab or a resized window ends the skit on the spot (its drawing no longer fits).
   doc.addEventListener("visibilitychange", function () { if (doc.hidden && skit) endSkit(); });
@@ -4537,7 +4839,11 @@
         return { style: SW_STYLE, face: FACE };
       }
     },
-    skits: { names: SKIT_NAMES.slice(), play: playSkit, stop: function () { removeSkit(); } },
+    skits: {
+      play: playSkit, stop: function () { removeSkit(); },
+      // A skit's name and description: the catalog's words (plain text), or null for a built-in one.
+      about: function (n) { var k = catSkitOf(String(n)); return k ? { id: k.id, name: k.name, alt: k.alt } : null; }
+    },
     pin: pin,
     pins: pins,
     pack: function (n) { return (arguments.length ? setPack(n) : PACK) || null; },
@@ -4548,6 +4854,7 @@
     }
   };
   Object.defineProperty(api.skits, "playing", { get: function () { return skit ? skit.name : null; } });
+  Object.defineProperty(api.skits, "names", { get: skitNames, enumerable: true });
   Object.defineProperty(api.controls, "level", { get: function () { return ctlLevel; } });
   Object.defineProperty(api.controls, "max", { get: function () { return MAX; } });
   Object.defineProperty(api, "state", { get: function () { return eng ? eng.state : mode === "weird" ? "waiting" : "normal"; } });

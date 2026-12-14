@@ -1,4 +1,4 @@
-// Browser checks for the home page's big standard switch and the theme button (weirdmode 0.12.0).
+// Browser checks for the home page's big standard switch and the theme button (weirdmode 0.13.0).
 // Starts nothing itself: serve this folder, then run
 //   node tools/check-toggle.mjs [base-url]          (default http://127.0.0.1:4897/)
 // Needs Playwright with Chromium (WEIRDMODE_PLAYWRIGHT, WEIRDMODE_CHANNEL=chrome as in check.mjs).

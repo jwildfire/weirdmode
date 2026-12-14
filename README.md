@@ -124,13 +124,14 @@ weirdmode.controls.open("sidebar") // turns Weird on first ("full" is an old nam
 weirdmode.parts.set("ticker", false) // turn one part off (saved); see Controls
 weirdmode.pin("titles", 7)  // always this title style; null lets it change again
 weirdmode.skits.play("cat") // play a skit now; names in weirdmode.skits.names; see Skits
+weirdmode.skits.about("cat-yarn") // { id, name, alt } of a catalog skit, or null; see Skits from a catalog
 weirdmode.pack()            // the pack in use, or null for All; see Packs
 weirdmode.pack("holiday")   // choose one (saved); null or "all" for All
 weirdmode.packs             // what each pack holds
 weirdmode.refresh()         // bind elements added after load (titles, taglines, pictures, tickers, set buttons, switch placements); safe to call again
 weirdmode.switch.get()      // { style: "toggle"|"segments", face: "words"|"emoji"|"both"|"hex" }
 weirdmode.switch.set({ style: "toggle", face: "emoji" }) // redraw every switch now; not saved; unknown values are ignored
-weirdmode.version           // "0.12.0"
+weirdmode.version           // "0.13.0"
 weirdmode.state             // "normal", "running", "still", "hidden" or "paused"
 
 document.addEventListener("weirdmode:change", e => e.detail.mode);
@@ -466,6 +467,20 @@ Short scenes that play now and then over the page in Weird, on the top edge of t
 - Never in Normal, with the part off, under `prefers-reduced-motion`, while the tab is hidden, or while the `data-pause` selector matches. Turning the part off or leaving Weird removes the layer, its style and every timer at once.
 - `weirdmode.skits.names` lists the names; `weirdmode.skits.play(name, seconds)` plays one now (the seconds are optional, up to 60) and returns `true` if it started, `false` if it may not (see above, or an unknown name). It replaces any skit already playing. Clicking the ticker text calls the same path with a random name that is neither the one playing nor the last one played (nothing happens with Skits off, in Normal or under reduced motion); for the keyboard the strip has a small "Play a skit" button that is clipped out of sight until it gets focus. `weirdmode.skits.stop()` ends one; `weirdmode.skits.playing` is the name playing or `null`. The document gets `weirdmode:skit` with `detail.name` and `detail.playing`.
 
+#### Skits from a catalog
+
+A catalog (see [Pictures from a catalog](#pictures-from-a-catalog)) may also hold sprite sheets and skits made from them, in two optional arrays, `sheets` and `skits`. Orange the cat's catalog at https://jwildfire.github.io/hexmachine/catalog-v1.json is the one `data-catalog="orange"` reads. When it has skits that pass the checks, they replace the four drawn ones in the random picks; the four still play by name, and are what plays when no catalog skit can.
+
+- The catalog is fetched in Weird when Skits is on, even on a page with no picture slot. A page without `data-catalog` makes no new request, and nothing is fetched in Normal.
+- A sheet is one row of equal frames in a PNG. Its `file` must be `skits/` and then one file name of letters, digits, dot, hyphen and underscore, at most 64 characters with its `.png`. It is fetched from the catalog's own folder (never from its `home`), and only when a skit that needs it is about to play. If the picture's size is not the one the catalog gives, or it does not load, that sheet is not tried again on the page and a drawn skit plays instead.
+- A skit has up to 6 actors, each with up to 12 steps: `move` (`from` and `to` across the window, 0 to 1), `hold`, `once` (play the sheet's frames once) and `sheet` (change pictures). An actor may `follow` another along its path, `gap` pixels behind, or be `attach`ed to one at an offset from a time in its walk. `height`, `lift`, `z`, `delay`, `x` and `direction` (`ltr`, `rtl` or `random`; `rtl` mirrors the walk and flips the pictures) are honored, and every skit stops at its `maxMs`, and at 60 seconds whatever it says.
+- The limits are weirdmode's own (the catalog's `limits` is not read). A sheet or skit that fails any check is left out and counted in `weirdmode.catalogState` (`sheets`, `sheetsDropped`, `skits`, `skitsDropped`); a skit that names a sheet that was left out goes too.
+- A catalog skit plays with the same rules as the drawn ones: one at a time, never in Normal, with Skits off, under reduced motion, while the tab is hidden or while `data-pause` matches. The pictures are drawn pixelated in the same layer, hidden from assistive technology. Everything goes when the skit ends, when Weird or Skits is turned off, on `weirdmode.skits.stop()` and when the ticker goes.
+- A catalog skit whose id is a drawn skit's name (for example `parade`) takes its place in `weirdmode.skits.names`, which lists the catalog's skits first, then the drawn ones. `weirdmode.skits.play(id)` plays it; the seconds are ignored, since the catalog sets its length. `weirdmode.skits.about(id)` gives its `name` and `alt` as plain text for a button or a label; weirdmode itself never puts them in the page.
+- A catalog with neither array behaves as before.
+
+`tools/pull-catalog.mjs` copies the sheets too, checking each path, size and checksum.
+
 ### Content for one mode
 
 ```html
@@ -584,7 +599,7 @@ python3 -m http.server 4897 --bind 127.0.0.1
 node tools/check.mjs http://127.0.0.1:4897/
 ```
 
-`tools/check-catalog.mjs` checks pictures from a catalog against `test/catalog.html`, using the copy of the fixture catalog in `test/catalog/` (made with `tools/pull-catalog.mjs`); `tools/check-sticker.mjs` checks the sticker sheet; `tools/check-toggle.mjs` checks the home page's big switch and theme button (against the two-part `segments` arrangement, which `check.mjs` and these older checks request with `data-switch-style="segments"`); `tools/check-switch-style.mjs` checks the toggle, its faces and labels, the hex placement, `refresh()`, `data-switch="controls"`, click-off, title-skip, skip, the ticker click, the home page's pager, the corner offset, the ready hook and the sidebar offset; `tools/check-packs.mjs` checks packs and the Themes control, with the holiday fixture `test/catalog/catalog-holiday.json` (code-drawn placeholders, made with `tools/make-holiday-fixture.mjs`). All take the same address.
+`tools/check-catalog.mjs` checks pictures from a catalog against `test/catalog.html`, using the copy of the fixture catalog in `test/catalog/` (made with `tools/pull-catalog.mjs`); `tools/check-sticker.mjs` checks the sticker sheet; `tools/check-toggle.mjs` checks the home page's big switch and theme button (against the two-part `segments` arrangement, which `check.mjs` and these older checks request with `data-switch-style="segments"`); `tools/check-switch-style.mjs` checks the toggle, its faces and labels, the hex placement, `refresh()`, `data-switch="controls"`, click-off, title-skip, skip, the ticker click, the home page's pager, the corner offset, the ready hook and the sidebar offset; `tools/check-skits.mjs` checks skits from a catalog with tiny sheets and a catalog it makes itself, served by request interception (no files needed); `tools/check-packs.mjs` checks packs and the Themes control, with the holiday fixture `test/catalog/catalog-holiday.json` (code-drawn placeholders, made with `tools/make-holiday-fixture.mjs`). All take the same address.
 
 The home page (`index.html`) uses `data-catalog="orange"`. In the checks, requests to the Hex Machine's address are answered from the same fixture in `test/catalog/`, so no check reaches the network. `tools/check-catalog.mjs` checks the home page's slots, switches, pickers and offline behavior (checks w1 to w7). One separate run reads the real public catalog. It needs the network, and it is not part of the offline checks:
 

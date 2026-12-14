@@ -11,6 +11,10 @@
 // characters, lower-case segments of [a-z0-9._-] that do not start with a dot, no "custom" or
 // "figures" segment, ending .png or .gif (still: .png). Each file must match the size and sha256
 // the catalog gives. Any failure: exit 1 before anything is written.
+//
+// Sprite sheets (the optional "sheets" array, since 0.13.0): each file must be "skits/" and then one
+// file name of letters, digits, dot, hyphen and underscore, at most 64 characters with its ".png",
+// with no control characters; and it too must match the size and sha256 the catalog gives.
 import { readFileSync, writeFileSync, mkdirSync, renameSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { dirname, join, resolve } from "node:path";
@@ -61,12 +65,25 @@ doc.assets.forEach((a, i) => {
   if (a.dark !== undefined) want(where + " dark", a.dark, false);
 });
 
+const SHEET = /^skits\/[A-Za-z0-9][A-Za-z0-9._-]{0,59}\.png$/;
+if (doc.sheets !== undefined) {
+  if (!Array.isArray(doc.sheets)) fail("catalog's sheets is not an array");
+  doc.sheets.forEach((sh, i) => {
+    const where = "sheet " + i + " (" + (sh && sh.id) + ")";
+    const f = sh && sh.file;
+    if (typeof f !== "string" || /[\u0000-\u001f\u007f-\u009f]/.test(f) || !SHEET.test(f) || f.indexOf("..") >= 0) fail(where + ": bad sheet path " + JSON.stringify(f));
+    if (!Number.isInteger(sh.bytes) || sh.bytes < 1 || typeof sh.sha256 !== "string") fail(where + ": no bytes or sha256");
+    jobs.push({ where, path: f, bytes: sh.bytes, sha256: sh.sha256, sheet: true });
+  });
+}
+
 const data = new Map();
 for (const j of jobs) {
   if (data.has(j.path)) continue;
   const src = join(FROM, j.path);
   let buf;
   try { buf = readFileSync(src); } catch (e) { fail(j.where + ": cannot read " + src); }
+  if ((j.png || j.sheet) && !buf.subarray(0, 8).equals(PNG)) fail(j.where + ": " + j.path + " is not a PNG");
   if (j.png) { if (!buf.subarray(0, 8).equals(PNG)) fail(j.where + ": " + j.path + " is not a PNG"); }
   else {
     if (buf.length !== j.bytes) fail(j.where + ": " + j.path + " is " + buf.length + " bytes; the catalog says " + j.bytes);
@@ -89,4 +106,4 @@ mkdirSync(TO, { recursive: true });
 const out = join(TO, "catalog-v1.json");
 writeFileSync(out + ".tmp-pull", raw);
 renameSync(out + ".tmp-pull", out);
-console.log("copied catalog-v1.json (" + doc.assets.length + " assets, " + data.size + " files)");
+console.log("copied catalog-v1.json (" + doc.assets.length + " assets, " + (doc.sheets ? doc.sheets.length : 0) + " sheets, " + data.size + " files)");
