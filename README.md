@@ -131,7 +131,7 @@ weirdmode.packs             // what each pack holds
 weirdmode.refresh()         // bind elements added after load (titles, taglines, pictures, tickers, set buttons, switch placements); safe to call again
 weirdmode.switch.get()      // { style: "toggle"|"segments", face: "words"|"emoji"|"both"|"hex" }
 weirdmode.switch.set({ style: "toggle", face: "emoji" }) // redraw every switch now; not saved; unknown values are ignored
-weirdmode.version           // "0.13.0"
+weirdmode.version           // "0.13.1"
 weirdmode.state             // "normal", "running", "still", "hidden" or "paused"
 
 document.addEventListener("weirdmode:change", e => e.detail.mode);

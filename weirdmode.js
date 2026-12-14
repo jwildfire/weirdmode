@@ -1,4 +1,4 @@
-/*! weirdmode 0.13.0 | https://github.com/jwildfire/weirdmode */
+/*! weirdmode 0.13.1 | https://github.com/jwildfire/weirdmode */
 /* Weird mode for any web page: a Normal | Weird switch, and in Weird a set of animated
  * backgrounds (forty in all, thirty in the cycle, plus seventeen seasonal ones), and page
  * features you opt into by attribute. One file, no dependencies, no build step.
@@ -1827,7 +1827,7 @@
   // ---------------------------------------------------------------------------------------
   // Options, from the script tag that loaded this file
   // ---------------------------------------------------------------------------------------
-  var VERSION = "0.13.0";
+  var VERSION = "0.13.1";
   var root = doc.documentElement;
   var me = doc.currentScript;
   if (!me) {
@@ -3054,7 +3054,7 @@
     return true;
   }
   var SPRITE_CSS = "#weirdmode-skits .wmk-a,#weirdmode-skits .wmk-a img{all:initial;position:absolute;display:block;pointer-events:none}" +
-    "#weirdmode-skits .wmk-a{overflow:hidden}#weirdmode-skits .wmk-a img{left:0;top:0;max-width:none;image-rendering:crisp-edges;image-rendering:pixelated}";
+    "#weirdmode-skits .wmk-a{overflow:hidden}#weirdmode-skits .wmk-a img{left:0;top:0;max-width:none;visibility:inherit;image-rendering:crisp-edges;image-rendering:pixelated}";
   // Positions are worked out left to right, the actor's bottom middle, in pixels; right to left
   // mirrors them and flips the pictures. A follower walks its leader's path gap pixels behind (and
   // finishes it); an attached actor rides along with its leader from its time on.

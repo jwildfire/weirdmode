@@ -1,4 +1,4 @@
-// Browser checks for skits from a catalog (weirdmode 0.13.0): sprite sheets and skits read from a
+// Browser checks for skits from a catalog (weirdmode 0.13.1): sprite sheets and skits read from a
 // catalog's "sheets" and "skits". Starts nothing itself: serve this folder, then run
 //   node tools/check-skits.mjs [base-url]          (default http://127.0.0.1:4897/)
 // Needs no files of its own: the test page, the catalog and its sheets (tiny PNGs drawn here) are
@@ -228,7 +228,7 @@ async function boxesAt(t, t0, ms) {
     const H = innerHeight, out = { t: performance.now() - t0, boxes: [] };
     document.querySelectorAll("#weirdmode-skits .wmk-a").forEach((b) => {
       const r = b.getBoundingClientRect(), img = b.querySelector("img");
-      out.boxes.push({ cx: r.left + r.width / 2, bottom: H - r.bottom, w: r.width, h: r.height, shown: getComputedStyle(b).visibility === "visible",
+      out.boxes.push({ cx: r.left + r.width / 2, bottom: H - r.bottom, w: r.width, h: r.height, shown: getComputedStyle(img).visibility === "visible",
         frame: +b.getAttribute("data-frame"), flip: /matrix\(-1/.test(getComputedStyle(b).transform), src: img && img.getAttribute("src") });
     });
     ok(out);

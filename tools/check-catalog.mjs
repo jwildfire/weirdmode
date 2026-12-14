@@ -1,4 +1,4 @@
-// Browser checks for pictures from a catalog (weirdmode 0.13.0). Starts nothing itself: copy the
+// Browser checks for pictures from a catalog (weirdmode 0.13.1). Starts nothing itself: copy the
 // fixture with tools/pull-catalog.mjs, serve this folder, then run
 //   node tools/check-catalog.mjs [base-url]          (default http://127.0.0.1:4897/)
 // The home page (index.html) uses data-catalog="orange": its checks answer the Hex Machine's
