@@ -1,4 +1,4 @@
-/*! weirdmode 0.11.0 | https://github.com/jwildfire/weirdmode */
+/*! weirdmode 0.12.0 | https://github.com/jwildfire/weirdmode */
 /* Weird mode for any web page: a Normal | Weird switch, and in Weird a set of animated
  * backgrounds (forty in all, thirty in the cycle, plus seventeen seasonal ones), and page
  * features you opt into by attribute. One file, no dependencies, no build step.
@@ -6,8 +6,15 @@
  *   <script src="weirdmode.js"></script>
  *
  * Options, all optional, as attributes on that script tag:
- *   data-switch="on|off|weird-only"    the floating switch (default on)
+ *   data-switch="on|off|weird-only|controls"  the floating switch (default on); "controls": no mode buttons, only the
+ *                                      control buttons (theme picture, skip, settings), shown in Weird only
+ *   data-switch-style="toggle|segments"  one mode button (default) or the two-part Normal | Weird switch
+ *   data-toggle-face="words|emoji|both|hex"  what the toggle shows (default words: "Get weird?" / "Meh")
+ *   data-toggle-on-label, data-toggle-off-label  replace the two words (the accessible name only, for emoji and hex)
+ *   data-title-skip="19,7"             title styles (1 to 19) that are never chosen
  *   data-switch-position="bottom-right|bottom-left|top-right|top-left"
+ *   data-switch-offset="16" | "12 24"      px in from the corner, x then y (default 12); or --weirdmode-switch-x / -y on the root; not while docked
+ *   data-sidebar-top="64"                px: the sidebar opens below a site header; or --weirdmode-sidebar-top on the root (default 0; not on phones)
  *   data-layer="behind|over"           where the backgrounds go (default behind)
  *   data-panel="<css selector list>"   behind only: these elements get an opaque reading panel in Weird
  *   data-theme="light|dark"            force the light/dark verdict (default: judged from the page)
@@ -27,7 +34,7 @@
  * pick has an expand button that pops open its picker (beside the sidebar, or under the row on
  * narrow windows) to choose exactly. Parts: backgrounds, seasonal, titles, taglines, pictures,
  * ticker, scenes (shown as Skits). Turning a part off puts it back as in Normal while the rest stays Weird.
- * API: window.weirdmode.get() set("normal"|"weird") toggle() next() prev() shuffle() show(id)
+ * API: window.weirdmode.get() set("normal"|"weird") toggle() next() nextBackground() prev() shuffle() show(id)
  *      hold(true|false) preview(canvas, id) current()
  *      thumbnails([{canvas, id}, ...], {fps, maxSize, fit, budget, ondraw, onfail})
  *        -> { add(items), remove(canvas), stop(), fps, state, frames }: live tiles. Only tiles on
@@ -37,6 +44,8 @@
  *      .dark (the page judged dark) .backgrounds (ids) .picks (ids that cycle) .names .holding
  *      .version .state .frames .layer
  *      .seasonal (ids) .season (the set taking turns now) info(id) -> {id, name, kind, seasonal, months}
+ *      refresh() rescans the page for titles, taglines, pictures, placements and page buttons
+ *      switch.get() switch.set({style, face}) redraws the script-level switch now (not saved; fires "weirdmode:switch")
  *      rotate() taglines(el, [lines]) images.source(name, fn) images.next(img) .rotating
  *      controls.open("sidebar") ("full" works as "sidebar") controls.close() controls.level controls.max
  *      parts.get(name) parts.set(name, on) parts.all() parts.used()
@@ -52,7 +61,7 @@
  *        together (the controls call packs "Themes"); catalog pictures join by tag.
  * Events on document: "weirdmode:change" (detail.mode), "weirdmode:background" (detail.id, .name),
  *      "weirdmode:hold" (detail.holding), "weirdmode:rotate" (detail.count, .title),
- *      "weirdmode:theme" (detail.dark), "weirdmode:ready" (detail.version),
+ *      "weirdmode:theme" (detail.dark), "weirdmode:ready" (detail.mode, .version; once, as the script runs),
  *      "weirdmode:parts" (detail.part, .on), "weirdmode:controls" (detail.level),
  *      "weirdmode:pin" (detail.part, .value), "weirdmode:catalog" (detail = catalogState),
  *      "weirdmode:pack" (detail.pack, null for All), "weirdmode:skit" (detail.name, .playing).
@@ -60,7 +69,8 @@
  * Page features, active in Weird only, put back exactly in Normal:
  *   [data-weirdmode-title="" | "1".."19"]  a title style (empty rotates); child [data-weirdmode-title-accent]
  *   [data-weirdmode-taglines="a | b | c"]  rotating text
- *   img[data-weirdmode-images="a.png, source:name"]  rotating pictures; [data-weirdmode-tilt] frames it
+ *   img[data-weirdmode-images="a.png, source:name"]  rotating pictures; [data-weirdmode-tilt] frames it;
+ *                                           data-weirdmode-click="off" stops a click from advancing it
  *   [data-weirdmode-ticker]                 a full-width scrolling strip flush with the bottom of the window;
  *                                           a bottom switch docks inside it at the end, as one bar
  *   [data-weirdmode-only="weird|normal"]    shown in that mode only
@@ -1816,7 +1826,7 @@
   // ---------------------------------------------------------------------------------------
   // Options, from the script tag that loaded this file
   // ---------------------------------------------------------------------------------------
-  var VERSION = "0.11.0";
+  var VERSION = "0.12.0";
   var root = doc.documentElement;
   var me = doc.currentScript;
   if (!me) {
@@ -1825,9 +1835,26 @@
   }
   function opt(n) { return me && me.getAttribute ? me.getAttribute(n) : null; }
   var SWITCH = opt("data-switch") || "on";
-  if (SWITCH !== "off" && SWITCH !== "weird-only") SWITCH = "on";
+  if (SWITCH !== "off" && SWITCH !== "weird-only" && SWITCH !== "controls") SWITCH = "on";
+  // data-switch-style: "toggle" (one mode button, the default) or "segments" (Normal | Weird). The face, and the two words, as options.
+  var SW_STYLE = opt("data-switch-style") === "segments" ? "segments" : "toggle";
+  function faceName(v) { return v === "emoji" || v === "both" || v === "hex" ? v : "words"; }
+  var FACE = faceName(opt("data-toggle-face"));
+  // data-title-skip="19,7": title styles never chosen (ignored when it would leave none; set after NSTYLES is known).
+  var SKIP_RAW = opt("data-title-skip");
   var POSITION = opt("data-switch-position") || "bottom-right";
   if (!/^(top|bottom)-(left|right)$/.test(POSITION)) POSITION = "bottom-right";
+  // data-switch-offset="16" or "12 24" (x then y, px): how far the floating switch sits in from its corner (default 12).
+  // The CSS variables --weirdmode-switch-x and --weirdmode-switch-y on the root win. Ignored while docked in the ticker strip.
+  var OFFSET = (opt("data-switch-offset") || "").replace(/^\s+|\s+$/g, "").split(/[\s,]+/);
+  var OFF_X = parseFloat(OFFSET[0]), OFF_Y = OFFSET.length > 1 ? parseFloat(OFFSET[1]) : OFF_X;
+  OFF_X = OFF_X >= 0 && OFF_X < 2000 ? OFF_X : 12; OFF_Y = OFF_Y >= 0 && OFF_Y < 2000 ? OFF_Y : 12;
+  function cornerPos(hs, docked) {
+    var v = POSITION.split("-");
+    function e(axis, n, edge) { return "max(" + (docked ? "12px" : "var(--weirdmode-switch-" + axis + "," + n + "px)") + ",env(safe-area-inset-" + edge + ",0px))"; }
+    hs.setProperty(v[0], e("y", OFF_Y, v[0]), "important");
+    hs.setProperty(v[1], e("x", OFF_X, v[1]), "important");
+  }
   var LAYER = opt("data-layer") || "behind";
   if (LAYER !== "over") LAYER = "behind";
   var PAUSE = opt("data-pause") || null;
@@ -1998,7 +2025,7 @@
         "-webkit-text-stroke:var(--wm-stroke);text-shadow:var(--wm-shadow)}",
       T + "] [data-weirdmode-title-accent]{color:var(--wm-accent)!important}",
       W8 + "[data-weirdmode-only=normal]{display:none!important}",
-      W8 + "img[data-weirdmode-images]{cursor:pointer}",
+      W8 + "img[data-weirdmode-images]:not([data-weirdmode-click=off]){cursor:pointer}",
       W8 + "img[data-weirdmode-images]:focus-visible{outline:3px solid #3f7dff;outline-offset:3px}",
       W8 + "img[data-weirdmode-tilt]{box-sizing:border-box;border:3px solid #1d1a2f;border-radius:18px;background:#fffdf6;" +
         "box-shadow:4px 4px 0 #1d1a2f;transform:rotate(-4deg)}",
@@ -2023,6 +2050,10 @@
     " list-style:none!important;white-space:nowrap;gap:0;border:0;background:none;position:static!important;width:auto!important;max-width:none!important}",
     "#weirdmode-ticker .wm-track>*>*{display:inline-flex;align-items:center;gap:6px;margin:0!important;padding:0 28px 0 0!important;list-style:none!important;white-space:nowrap;font:inherit;color:inherit}",
     "#weirdmode-ticker a{color:inherit;text-decoration:underline}",
+    "#weirdmode-ticker .wm-kb{position:absolute;left:6px;top:50%;transform:translateY(-50%);z-index:2;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0;border:0;margin:0;font:inherit}",
+    "#weirdmode-ticker .wm-kb:focus-visible{width:auto;height:auto;min-height:24px;overflow:visible;clip-path:none;padding:2px 10px;border:2px solid #1d1a2f;border-radius:99px;background:#fffdf6;color:#1d1a2f;cursor:pointer;outline:3px solid #3f7dff;outline-offset:1px}",
+    "#weirdmode-ticker.wm-dark .wm-kb:focus-visible{background:#1d1a2f;color:#fffdf6;border-color:#fffdf6}",
+    "#weirdmode-ticker .wm-kb[hidden]{display:none}",
     "#weirdmode-ticker a:focus-visible{outline:2px solid #3f7dff;outline-offset:2px}",
     "#weirdmode-ticker:hover .wm-track,#weirdmode-ticker:focus-within .wm-track{animation-play-state:paused}",
     "#weirdmode-ticker.wm-dark{background:#1d1a2f;color:#fffdf6;border-top-color:#fffdf6}",
@@ -2070,13 +2101,27 @@
   function inPage(el) { return !!(el && el.isConnected !== false && root.contains(el)); }
   function setAttr(el, n, v) { if (v === null || v === undefined) el.removeAttribute(n); else el.setAttribute(n, v); }
   var featuresOn = false, rotTimer = 0, rotCount = 0;
+  var SKIP = [];
+  String(SKIP_RAW || "").split(",").forEach(function (x) {
+    var n = parseInt(x, 10);
+    if (n >= 1 && n <= NSTYLES && SKIP.indexOf(n) < 0) SKIP.push(n);
+  });
+  if (SKIP.length >= NSTYLES) SKIP = [];
   var titleStyle = 1 + ((Math.random() * NSTYLES) | 0);
   if (PACK) titleStyle = PACKS[PACK].titles[(Math.random() * 5) | 0];
 
   // Titles.
   // A pinned style outside the pack is set aside while the pack is on.
   function titlePin() { var L = packList("titles"); return L && L.indexOf(PINS.titles) < 0 ? undefined : PINS.titles; }
-  function nextStyle() { var L = packList("titles"); titleStyle = L ? L[(L.indexOf(titleStyle) + 1) % L.length] : 1 + (titleStyle % NSTYLES); }
+  function nextStyle() {
+    var L = packList("titles"), s = titleStyle, i;
+    for (i = 0; i < NSTYLES + 40; i++) {
+      s = L ? L[(L.indexOf(s) + 1) % L.length] : 1 + (s % NSTYLES);
+      if (SKIP.indexOf(s) < 0) break;
+    }
+    titleStyle = s;
+  }
+  if (SKIP.indexOf(titleStyle) >= 0) nextStyle();
   function titleFor(el) {
     var p = titlePin(), pin = p <= NSTYLES ? p : parseInt(el.getAttribute("data-weirdmode-title"), 10);
     return pin >= 1 && pin <= NSTYLES ? pin : titleStyle;
@@ -2163,12 +2208,15 @@
     if (typeof x.toDataURL === "function") { try { return x.toDataURL("image/png"); } catch (e) { return null; } }
     return null;
   }
+  // data-weirdmode-click="off": a click does not advance this picture (the page handles it), so it is not made a button.
+  function clickOff(el) { return el.getAttribute("data-weirdmode-click") === "off"; }
   function claim(r) {
     if (r.orig) return;
     var el = r.el, alt = el.getAttribute("alt");
     r.orig = { src: el.getAttribute("src"), srcset: el.getAttribute("srcset"), tabindex: el.getAttribute("tabindex"),
       role: el.getAttribute("role"), label: el.getAttribute("aria-label") };
     el.removeAttribute("srcset");
+    if (clickOff(el)) return;
     el.setAttribute("tabindex", "0");
     el.setAttribute("role", "button");
     el.setAttribute("aria-label", (alt ? alt + ". " : "") + "Show the next picture");
@@ -2255,11 +2303,11 @@
     var el = t.closest("img[data-weirdmode-images]");
     return el ? imgRec(el) : null;
   }
-  doc.addEventListener("click", function (e) { var r = imgTarget(e.target); if (r && r.orig) stepImg(r); });
+  doc.addEventListener("click", function (e) { var r = imgTarget(e.target); if (r && r.orig && !clickOff(r.el)) stepImg(r); });
   doc.addEventListener("keydown", function (e) {
     if (e.key !== "Enter" && e.key !== " " && e.key !== "Spacebar") return;
     var r = imgTarget(e.target);
-    if (r && r.orig && e.target === r.el) { e.preventDefault(); stepImg(r); }
+    if (r && r.orig && e.target === r.el && !clickOff(r.el)) { e.preventDefault(); stepImg(r); }
   });
 
   // Pictures from a catalog ("weirdmode-catalog" version 1, as the Hex Machine publishes). Fetched
@@ -2505,6 +2553,7 @@
     var el = r.el, c = r.catPicks && own(r.catPicks, url) ? r.catPicks[url] : null, alt = el.getAttribute("alt");
     setAttr(el, "data-weirdmode-asset", c ? c.id : null);
     setAttr(el, "data-weirdmode-asset-type", c ? c.type : null);
+    if (clickOff(el)) return;
     el.setAttribute("aria-label", c ? c.alt.replace(/\.$/, "") + ". Show the next picture" : (alt ? alt + ". " : "") + "Show the next picture");
   }
   function catRepick() {
@@ -2557,6 +2606,28 @@
     view.className = "wm-view";
     view.appendChild(track);
     strip.appendChild(view);
+    // A click on the moving text plays a new skit at once (not one that is playing, or played last).
+    // Links, buttons and the docked switch keep working as they do; the text is not made a button for
+    // screen readers. A small control, shown only on keyboard focus, does the same for the keyboard.
+    var kb = doc.createElement("button");
+    kb.type = "button"; kb.className = "wm-kb"; kb.textContent = "Play a skit";
+    kb.setAttribute("aria-label", "Play a skit");
+    strip.insertBefore(kb, view);
+    function hint() { var on = skitAlive(); view.title = on ? "Click for a skit" : ""; view.style.cursor = on ? "pointer" : ""; kb.hidden = !on; }
+    function playNew() {
+      var pool = SKIT_NAMES.filter(function (n) { return n !== (skit && skit.name) && n !== skitLast && (tick || !SKIT_NEEDS[n]); });
+      if (!pool.length) pool = SKIT_NAMES.filter(function (n) { return n !== (skit && skit.name) && (tick || !SKIT_NEEDS[n]); });
+      if (pool.length && skitReady()) playSkit(pool[(Math.random() * pool.length) | 0]);
+    }
+    view.addEventListener("mouseover", hint);
+    view.addEventListener("click", function (e) {
+      var t = e.target;
+      if (t && t.closest && t.closest("a,button,input,select,textarea,summary,label,[role=button]")) return;
+      playNew();
+    });
+    kb.addEventListener("focus", hint);
+    kb.addEventListener("click", playNew);
+    hint();
     root.appendChild(strip);
     // About 50 pixels a second, whatever the length of the lines.
     if (!still) track.style.animationDuration = Math.max(12, Math.round(track.scrollWidth / 2 / 50)) + "s";
@@ -2592,7 +2663,8 @@
     if (st) { st.style.removeProperty("--wm-h"); st.style.paddingTop = st.style.paddingLeft = st.style.paddingRight = ""; }
     if (sw) setClass(sw.box, "wm-dock", on);
     if (!sw) return;
-    if (!on) { hs.setProperty("bottom", POSITION.indexOf("bottom") === 0 ? "max(12px,env(safe-area-inset-bottom,0px))" : "", "important"); return; }
+    cornerPos(hs, on);
+    if (!on) return;
     var W = win.innerWidth, text = W < 640 ? 34 : 44, r = sw.box.getBoundingClientRect(), hh = Math.ceil(r.height) || 40, ww = Math.ceil(r.width) || 250;
     var row = W < 640 && W - ww - 36 < W * 0.45, bar = row ? text + hh + 8 : Math.max(text, hh + 9);
     st.style.setProperty("--wm-h", bar + "px");
@@ -2837,7 +2909,7 @@
   function rotate() {
     if (!featuresOn) return false;
     scanTags(); scanImgs();
-    nextStyle();
+    if (!OFF.titles) nextStyle();
     drawTitles();
     TAGS.forEach(function (r) { showTag(r, 1); });
     IMGS.forEach(function (r) { if (!imgPin(r)) stepImg(r); });
@@ -3345,36 +3417,108 @@
     ".wm-sw.wm-dark button:hover{background:rgba(255,253,246,.14)}",
     ".wm-sw.wm-dark button[aria-pressed=true]{background:#fffdf6;color:#1d1a2f}",
     ".wm-sw.wm-dock{background:transparent;border-color:transparent;box-shadow:none}",
+    // The one-button toggle (data-switch-style="toggle"): 40px targets, 44px in the big size.
+    ".wm-sw .wm-f{display:inline-flex;align-items:center;gap:6px}",
+    ".wm-sw .wm-f[hidden],.wm-sw .wm-sep[hidden]{display:none}",
+    ".wm-sw .wm-sep{width:1px;height:22px;background:currentColor;opacity:.25;margin:0 3px}",
+    ".wm-sw.wm-tg button{height:40px;min-width:40px}",
+    ".wm-sw.wm-tg .wm-main{padding:0 14px;white-space:nowrap}",
+    ".wm-sw.wm-tg .wm-main.wm-ic{padding:0;width:44px}",
+    ".wm-sw.wm-tg .wm-next,.wm-sw.wm-tg .wm-set,.wm-sw.wm-tg .wm-th{padding:0;width:40px}",
+    ".wm-sw.wm-tg .wm-e{font:20px/1 'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif}",
+    ".wm-sw.wm-tg .wm-th .wm-e{font-size:18px}",
+    ".wm-sw.wm-tg .wm-main[aria-pressed=true]{background:#e6e3dc;color:#4d4a5a}",
+    ".wm-sw.wm-tg .wm-main[aria-pressed=true]:hover{background:#d9d5cc}",
+    ".wm-sw.wm-tg.wm-dark .wm-main[aria-pressed=true]{background:#3a3650;color:#d2cee0}",
+    ".wm-sw.wm-tg.wm-dark .wm-main[aria-pressed=true]:hover{background:#4a4666}",
+    ".wm-sw .wm-hxs{width:26px;height:26px;display:block;flex:none}",
+    ".wm-sw .wm-hxp{stroke:#1d1a2f}",
+    ".wm-sw.wm-dark .wm-hxp{stroke:#fffdf6}",
+    ".wm-sw .wm-main[aria-pressed=true] .wm-hxp{fill:#a19dab;stroke:#6d6977}",
+    ".wm-sw.wm-tg.wm-big{font-size:17px}",
+    ".wm-sw.wm-tg.wm-big button{height:48px;min-width:48px}",
+    ".wm-sw.wm-tg.wm-big .wm-main.wm-ic{width:52px}",
+    ".wm-sw.wm-tg.wm-big .wm-next,.wm-sw.wm-tg.wm-big .wm-set,.wm-sw.wm-tg.wm-big .wm-th{width:48px}",
+    ".wm-sw.wm-tg.wm-big .wm-e{font-size:24px}.wm-sw.wm-tg.wm-big .wm-hxs{width:30px;height:30px}",
+    "@media (max-width:480px){.wm-sw.wm-tg.wm-big{padding:3px;border-width:2px;font-size:15px}.wm-sw.wm-tg.wm-big button{height:44px;min-width:44px}",
+    ".wm-sw.wm-tg.wm-big .wm-main{padding:0 10px}.wm-sw.wm-tg.wm-big .wm-main.wm-ic{width:48px}",
+    ".wm-sw.wm-tg.wm-big .wm-next,.wm-sw.wm-tg.wm-big .wm-set,.wm-sw.wm-tg.wm-big .wm-th{width:44px}}",
+    // The bare hex for a page's own light/dark control: no pill, sized to the text around it.
+    ".wm-sw.wm-hx{font-size:inherit;padding:0;gap:0;border:0;background:transparent;box-shadow:none;border-radius:0}",
+    ".wm-sw.wm-hx button{height:auto;min-height:40px;min-width:40px;padding:0 6px}",
+    ".wm-sw.wm-hx button[aria-pressed=true],.wm-sw.wm-hx.wm-dark button[aria-pressed=true]{background:transparent}",
+    ".wm-sw.wm-hx .wm-hxs{width:1.5em;height:1.5em}",
     "@media (prefers-reduced-motion: no-preference){.wm-sw button{transition:background-color .15s}}"
   ].join("\n");
 
   var sw = null, sws = []; // sw: the corner switch; sws: every switch drawn, with those in [data-weirdmode-switch]
   var THEME_IMG = '<span class="wm-e" aria-hidden="true">\u2728</span>';
 
+  // The rainbow hex mark: full color in Normal, gray in Weird (the CSS does the graying).
+  var HEX_SVG = '<svg class="wm-hxs" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><defs><linearGradient id="wm-rb" x1="0" y1="0" x2="1" y2="1">' +
+    '<stop offset="0" stop-color="#ff5f6d"/><stop offset=".25" stop-color="#ffc371"/><stop offset=".5" stop-color="#7dff6b"/>' +
+    '<stop offset=".75" stop-color="#3fd8ff"/><stop offset="1" stop-color="#b48cff"/></linearGradient></defs>' +
+    '<path class="wm-hxp" d="M12 1.6l9 5.2v10.4l-9 5.2-9-5.2V6.8z" fill="url(#wm-rb)" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+  var FACE_EMOJI = ["\uD83C\uDF86", "\uD83E\uDDD1\u200D\uD83D\uDCBC"]; // fireworks, office worker
+  var FACE_WORDS = ["Get weird?", "Meh"];
+  var ACT_NAMES = ["Turn Weird mode on", "Back to Normal"];
+
+  // The settings of one switch: its kind and, for a toggle, its face and words. A placement element can carry its own
+  // data-toggle-face and labels; the rest come from the script tag.
+  function switchSpec(parent) {
+    var at = function (n) { var v = parent && parent.getAttribute(n); return v == null ? (n === "data-toggle-face" ? FACE : opt(n)) : v; };
+    var v = parent ? String(parent.getAttribute("data-weirdmode-switch") || "").toLowerCase() : "", tk = v.split(/\s+/);
+    var has = function (w) { return tk.indexOf(w) >= 0; };
+    var kind = !parent ? (SWITCH === "controls" ? "controls" : SW_STYLE) :
+      has("hex") ? "hex" : has("toggle") ? "toggle" : has("segments") ? "segments" : SW_STYLE;
+    var face = kind === "hex" ? "hex" : faceName(at("data-toggle-face"));
+    return { kind: kind, big: has("big"), sig: kind + "|" + has("big") + "|" + face + "|" + at("data-toggle-on-label") + "|" + at("data-toggle-off-label"),
+      face: face, labels: [at("data-toggle-on-label"), at("data-toggle-off-label")] };
+  }
+  function faceHtml(sp) {
+    if (sp.face === "hex") return '<span class="wm-f">' + HEX_SVG + "</span>";
+    var out = "", i;
+    for (i = 0; i < 2; i++) {
+      out += '<span class="wm-f ' + (i ? "wm-fw" : "wm-fn") + '"' + (i ? " hidden" : "") + ">" +
+        (sp.face !== "words" ? '<span class="wm-e" aria-hidden="true">' + FACE_EMOJI[i] + "</span>" : "") +
+        (sp.face !== "emoji" ? '<span class="wm-t"></span>' : "") + "</span>";
+    }
+    return out;
+  }
+
   // Draw one switch. A corner one is fixed to the window; an inline one fills a page element (big or not).
-  function mkSwitch(parent, big) {
+  function mkSwitch(parent, sp) {
+    sp = sp || switchSpec(parent);
+    var big = sp.big, kind = sp.kind;
     var host = doc.createElement("weirdmode-switch");
     if (!parent) {
       host.id = "weirdmode-switch";
       var v = POSITION.split("-");
       host.style.cssText = "all:initial!important;position:fixed!important;z-index:2147483647!important;display:block!important;" +
         "margin:0!important;padding:0!important;border:0!important;width:auto!important;height:auto!important;transform:none!important;" +
-        v[0] + ":max(12px,env(safe-area-inset-" + v[0] + ",0px))!important;" +
-        v[1] + ":max(12px,env(safe-area-inset-" + v[1] + ",0px))!important;";
+        v[0] + ":max(var(--weirdmode-switch-y," + OFF_Y + "px),env(safe-area-inset-" + v[0] + ",0px))!important;" +
+        v[1] + ":max(var(--weirdmode-switch-x," + OFF_X + "px),env(safe-area-inset-" + v[1] + ",0px))!important;";
     } else if (!host.attachShadow) return null;
-    else host.style.cssText = "all:initial!important;display:inline-block!important;max-width:100%!important";
+    else host.style.cssText = "all:initial!important;display:inline-block!important;max-width:100%!important;" +
+      (kind === "hex" ? "font-size:inherit!important;vertical-align:middle!important;line-height:1!important" : "");
     var shadow = host.attachShadow ? host.attachShadow({ mode: "open" }) : host;
     var cls = host.attachShadow ? "" : "weirdmode-switch-fallback";
     if (dark) cls += " wm-dark";
     if (big) cls += " wm-big";
+    if (kind === "toggle") cls += " wm-tg";
+    if (kind === "hex") cls += " wm-hx";
     var ni = opt("data-icon-normal");
-    var html = '<div class="wm-sw ' + cls + '" role="group" aria-label="Weird mode">' +
-      '<button type="button" class="wm-normal" part="normal" data-set="normal" aria-pressed="false">' + (ni ? '<img class="wm-ni" alt="" src="' + esc(ni) + '">' : "") + 'Normal</button>' +
-      '<button type="button" class="wm-weird" part="weird" data-set="weird" aria-pressed="false">Weird</button>' +
-      '<button type="button" class="wm-th" part="theme" hidden></button>' +
-      '<button type="button" class="wm-next" part="next" aria-label="Next background" title="Next background">' + ICON_NEXT + '</button>' +
-      '<button type="button" class="wm-set" part="settings" aria-label="Weird mode settings" title="Weird mode settings" aria-expanded="false" hidden>' + ICON_SET + '</button>' +
-      '</div>';
+    var ctls = '<button type="button" class="wm-th" part="theme" hidden></button>' +
+      '<button type="button" class="wm-next" part="next" aria-label="Next: new background, titles and pictures" title="Next: new background, titles and pictures">' + ICON_NEXT + '</button>' +
+      '<button type="button" class="wm-set" part="settings" aria-label="Weird mode settings" title="Weird mode settings" aria-expanded="false" hidden>' + ICON_SET + '</button>';
+    var inner;
+    if (kind === "toggle" || kind === "hex") {
+      inner = '<button type="button" class="wm-main' + (sp.face === "emoji" || sp.face === "hex" ? " wm-ic" : "") + '" part="toggle" aria-pressed="false">' + faceHtml(sp) + "</button>" +
+        (kind === "toggle" ? '<span class="wm-sep" aria-hidden="true" hidden></span>' + ctls : "");
+    } else if (kind === "controls") inner = ctls;
+    else inner = '<button type="button" class="wm-normal" part="normal" data-set="normal" aria-pressed="false">' + (ni ? '<img class="wm-ni" alt="" src="' + esc(ni) + '">' : "") + 'Normal</button>' +
+      '<button type="button" class="wm-weird" part="weird" data-set="weird" aria-pressed="false">Weird</button>' + ctls;
+    var html = '<div class="wm-sw ' + cls + '"' + (kind === "hex" ? "" : ' role="group" aria-label="' + (kind === "controls" ? "Weird mode controls" : "Weird mode") + '"') + ">" + inner + "</div>";
     if (host.attachShadow) {
       shadow.innerHTML = "<style>" + SWITCH_CSS + "</style>" + html;
     } else {
@@ -3382,22 +3526,37 @@
       shadow.innerHTML = "<style>" + SWITCH_CSS.replace(/:host\{all:initial\}/, "").replace(/\.wm-sw/g, "#weirdmode-switch .wm-sw") + "</style>" + html;
     }
     var q = function (s) { return shadow.querySelector(s); };
-    var b = { normal: q(".wm-normal"), weird: q(".wm-weird"), th: q(".wm-th"), next: q(".wm-next"), set: q(".wm-set") };
-    b.normal.addEventListener("click", function () { set("normal"); });
-    b.weird.addEventListener("click", function () { set("weird"); });
-    b.th.addEventListener("click", function () {
-      var n = [""].concat(Object.keys(PACKS));
-      setPack(n[(n.indexOf(PACK) + 1) % n.length]);
-    });
-    b.next.addEventListener("click", function () { next(); });
-    b.set.addEventListener("click", function () { if (ctlLevel === "switch") openControls("sidebar", b.set); else closeControls(); });
+    var b = { normal: q(".wm-normal"), weird: q(".wm-weird"), th: q(".wm-th"), next: q(".wm-next"), set: q(".wm-set"), main: q(".wm-main") };
+    if (b.main) {
+      b.normal = b.weird = b.main;
+      b.main.addEventListener("click", function () { set(mode === "weird" ? "normal" : "weird"); });
+      // The words, set as text (never as markup).
+      var tn = q(".wm-fn .wm-t"), tw = q(".wm-fw .wm-t");
+      if (tn) tn.textContent = sp.labels[0] || FACE_WORDS[0];
+      if (tw) tw.textContent = sp.labels[1] || FACE_WORDS[1];
+    } else {
+      if (b.normal) b.normal.addEventListener("click", function () { set("normal"); });
+      if (b.weird) b.weird.addEventListener("click", function () { set("weird"); });
+    }
+    if (b.th) {
+      b.th.addEventListener("click", function () {
+        var n = [""].concat(Object.keys(PACKS));
+        setPack(n[(n.indexOf(PACK) + 1) % n.length]);
+      });
+      b.next.addEventListener("click", function () { skip(); });
+      b.set.addEventListener("click", function () { if (ctlLevel === "switch") openControls("sidebar", b.set); else closeControls(); });
+    }
     (parent || root).appendChild(host);
-    var r = { host: host, b: b, box: q(".wm-sw"), parent: parent };
+    var r = { host: host, b: b, box: q(".wm-sw"), parent: parent, kind: kind, spec: sp };
     sws.push(r);
     return r;
   }
   function buildSwitch() { if (!sw && ready) { sw = mkSwitch(null, false); footSync(); } }
 
+  function dropInline(z) {
+    if (z.host.parentNode) z.host.parentNode.removeChild(z.host);
+    sws.splice(sws.indexOf(z), 1);
+  }
   function removeSwitch() {
     if (!sw) return;
     if (sw.host.parentNode) sw.host.parentNode.removeChild(sw.host);
@@ -3414,22 +3573,40 @@
   function syncSwitch() {
     var weird = mode === "weird";
     if (ready) {
-      if (SWITCH === "on" || (SWITCH === "weird-only" && weird)) buildSwitch(); else removeSwitch();
+      if (SWITCH === "on" || ((SWITCH === "weird-only" || SWITCH === "controls") && weird)) buildSwitch(); else removeSwitch();
     }
     if (ready && doc.querySelectorAll) {
       var hs = doc.querySelectorAll("[data-weirdmode-switch]"), j, k;
+      // Forget placements that left the page; redraw one whose attributes changed.
+      for (k = sws.length - 1; k >= 0; k--) {
+        if (sws[k].parent && (!inPage(sws[k].parent) || sws[k].spec.sig !== switchSpec(sws[k].parent).sig)) dropInline(sws[k]);
+      }
       for (j = 0; j < hs.length; j++) {
         for (k = 0; k < sws.length && sws[k].parent !== hs[j]; k++);
-        if (k === sws.length) mkSwitch(hs[j], hs[j].getAttribute("data-weirdmode-switch") === "big");
+        if (k === sws.length) mkSwitch(hs[j]);
       }
     }
     var c = eng && eng.cur, th = PACK ? PACKS[PACK].label : "All", i2;
     for (i2 = 0; i2 < sws.length; i2++) {
       var z = sws[i2], zb = z.b;
-      zb.normal.setAttribute("aria-pressed", String(!weird));
-      zb.weird.setAttribute("aria-pressed", String(weird));
+      if (zb.main) {
+        zb.main.setAttribute("aria-pressed", String(weird));
+        var fn = zb.main.querySelector(".wm-fn"), fw = zb.main.querySelector(".wm-fw");
+        if (fn) fn.hidden = weird;
+        if (fw) fw.hidden = !weird;
+        var sp = z.spec, wi = weird ? 1 : 0, lab = sp.labels[wi], act = ACT_NAMES[wi];
+        // The name always says what a press does; a visible word comes first, so the name contains it.
+        var nm = sp.face === "emoji" || sp.face === "hex" ? (lab || act) : (lab || FACE_WORDS[wi]) + ". " + act;
+        if (zb.main.getAttribute("aria-label") !== nm) { zb.main.setAttribute("aria-label", nm); zb.main.title = sp.face === "emoji" || sp.face === "hex" ? nm : act; }
+        var sep = z.box.querySelector(".wm-sep");
+        if (sep) sep.hidden = !weird;
+      } else if (zb.normal) {
+        zb.normal.setAttribute("aria-pressed", String(!weird));
+        zb.weird.setAttribute("aria-pressed", String(weird));
+      }
+      if (!zb.th) continue;
       zb.next.hidden = !weird;
-      zb.next.title = c ? "Next background (now: " + c.name + ")" : "Next background";
+      zb.next.title = c ? "Next: new background, titles and pictures (now: " + c.name + ")" : "Next: new background, titles and pictures";
       zb.th.hidden = !weird;
       var tt = "Theme: " + th + ". Change theme";
       if (zb.th.title !== tt) { zb.th.title = tt; zb.th.setAttribute("aria-label", tt); zb.th.innerHTML = themeIcon(PACK); }
@@ -3451,6 +3628,7 @@
       var pks = doc.querySelectorAll("[data-weirdmode-pack]");
       for (i = 0; i < pks.length; i++) pks[i].setAttribute("aria-pressed", String(pks[i].getAttribute("data-weirdmode-pack").replace(/^all$/, "") === PACK));
     }
+    if (tick && sw) footSync(); // a toggle changes width with the mode, so the dock is measured again
     syncControls();
   }
 
@@ -3564,6 +3742,9 @@
   var MAX = opt("data-controls"); // "full" is the old name for "sidebar"
   if (MAX !== "switch") MAX = "sidebar";
   var RANK = { "switch": 0, sidebar: 1 };
+  // data-sidebar-top="64" (px) or --weirdmode-sidebar-top on the root: the sidebar opens below a site's header. Not on phones (bottom sheet).
+  var SIDE_TOP = parseFloat(opt("data-sidebar-top")); SIDE_TOP = SIDE_TOP > 0 && SIDE_TOP < 2000 ? SIDE_TOP : 0;
+  var ST = "max(12px,var(--weirdmode-sidebar-top," + SIDE_TOP + "px))";
   var ctlLevel = "switch", ctl = null; // { host, root, box, side, pick, opener, thumbs, open, wide }
   var ICON_X = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg>';
   var ICON_MORE = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg>';
@@ -3574,8 +3755,8 @@
     ".wm-c *{box-sizing:border-box}",
     ".wm-c [hidden]{display:none!important}",
     ".wm-c .wm-side,.wm-c .wm-pick{position:fixed;background:#fffdf6;color:#1d1a2f;border:2px solid #1d1a2f;box-shadow:0 10px 40px rgba(0,0,0,.35);overscroll-behavior:contain}",
-    ".wm-c .wm-side{top:12px;right:12px;bottom:calc(12px + var(--wm-foot,0px));width:320px;max-width:calc(100% - 24px);overflow:auto;border-radius:18px;padding:12px 16px 18px}",
-    ".wm-c .wm-pick{top:12px;bottom:calc(12px + var(--wm-foot,0px));right:344px;width:min(400px,calc(100% - 356px));display:flex;flex-direction:column;border-radius:18px;overflow:hidden}",
+    ".wm-c .wm-side{top:" + ST + ";right:12px;bottom:calc(12px + var(--wm-foot,0px));width:320px;max-width:calc(100% - 24px);overflow:auto;border-radius:18px;padding:12px 16px 18px}",
+    ".wm-c .wm-pick{top:" + ST + ";bottom:calc(12px + var(--wm-foot,0px));right:344px;width:min(400px,calc(100% - 356px));display:flex;flex-direction:column;border-radius:18px;overflow:hidden}",
     ".wm-c .wm-body{overflow:auto;padding:4px 18px 22px;flex:1 1 auto;min-height:0}",
     "@media (max-width:599px){.wm-c .wm-side{top:auto;left:0;right:0;bottom:var(--wm-foot,0px);width:auto;max-width:none;max-height:72vh;border-radius:18px 18px 0 0;",
     " border-bottom:0;padding-bottom:max(18px,env(safe-area-inset-bottom,0px))}",
@@ -3905,7 +4086,7 @@
     syncSwitch();
     // Focus goes back where it came from; if that is gone or hidden, to the switch.
     try { if (op && op.isConnected !== false && op.getClientRects().length) op.focus(); } catch (e) {}
-    if (sw && deepActive() !== op) sw.b[mode === "weird" ? "weird" : "normal"].focus();
+    if (sw && deepActive() !== op) { var fb = sw.b[mode === "weird" ? "weird" : "normal"] || sw.b.set; if (fb) fb.focus(); }
     fire("weirdmode:controls", { level: ctlLevel });
     return ctlLevel;
   }
@@ -3971,6 +4152,24 @@
     return mode;
   }
   function toggle() { return set(mode === "weird" ? "normal" : "weird"); }
+  // Rescan the page for everything bound at start and bring it to the current mode. Safe to repeat.
+  function refresh() {
+    if (!ready) return mode;
+    TAGS = TAGS.filter(function (r) { if (inPage(r.el)) return true; restoreTag(r); return false; });
+    IMGS = IMGS.filter(function (r) { if (inPage(r.el)) return true; releaseImg(r); return false; });
+    onlyMode();
+    if (mode === "weird" && featuresOn) {
+      addFonts();
+      drawTitles();
+      scanTags(); scanImgs();
+      TAGS.forEach(function (r) { if (!r.nodes) showTag(r, 1); });
+      IMGS.forEach(function (r) { if (!r.orig) stepImg(r); });
+      mountTicker();
+      syncTimer();
+    }
+    syncSwitch();
+    return mode;
+  }
   function current() { var c = eng && eng.cur; return c ? c.id : null; }
   // Go to position i of the cycle. In Normal, that becomes the first background of Weird.
   function goTo(i) {
@@ -3986,6 +4185,18 @@
   }
   function next() { if (!order) pickOrder(); return goTo(idx + 1); }
   function prev() { if (!order) pickOrder(); return goTo(idx - 1); }
+  // The skip button and weirdmode.next(): in Weird, one press moves the background, every title's style,
+  // every tagline and every picture on (rotate() does the last three, and honors what is switched off or
+  // pinned), then the titles, taglines and pictures start their timer again. Skits and the ticker stay.
+  // In Normal it works as before: it turns Weird on, at the next background.
+  function skip() {
+    if (mode !== "weird" || !featuresOn) return next();
+    var id = OFF.backgrounds ? current() : next();
+    rotate();
+    if (rotTimer) { clearInterval(rotTimer); rotTimer = 0; }
+    syncTimer();
+    return id;
+  }
   function shuffle() {
     if (!order) pickOrder();
     if (order.length < 2) return goTo(idx);
@@ -4279,7 +4490,9 @@
     get: get,
     set: set,
     toggle: toggle,
-    next: next,
+    refresh: refresh,
+    next: skip,
+    nextBackground: next,
     prev: prev,
     shuffle: shuffle,
     show: show,
@@ -4311,6 +4524,18 @@
         return o;
       },
       used: partsUsed
+    },
+    "switch": {
+      get: function () { return { style: SW_STYLE, face: FACE }; },
+      // Redraws the script-level switch (and placements that follow it) now. Not saved.
+      set: function (o) {
+        o = o || {};
+        if (o.style === "toggle" || o.style === "segments") SW_STYLE = o.style;
+        if (o.face === "words" || o.face === "emoji" || o.face === "both" || o.face === "hex") FACE = o.face;
+        if (ready) { removeSwitch(); syncSwitch(); }
+        fire("weirdmode:switch", { style: SW_STYLE, face: FACE });
+        return { style: SW_STYLE, face: FACE };
+      }
     },
     skits: { names: SKIT_NAMES.slice(), play: playSkit, stop: function () { removeSkit(); } },
     pin: pin,
@@ -4374,6 +4599,6 @@
     watchTheme();
     apply();
   }
-  fire("weirdmode:ready", { version: VERSION });
+  fire("weirdmode:ready", { mode: mode, version: VERSION }); // once, as the script runs; html[data-weirdmode] is already set
   if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", go); else go();
 })(window, document);

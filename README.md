@@ -1,6 +1,6 @@
 # weirdmode
 
-A Normal | Weird switch for web pages. In Weird, animated backgrounds run behind (or over) the page: forty of them, thirty in a slow crossfading cycle, plus seasonal ones. Your titles, taglines, pictures and a news ticker can join in. One file, no dependencies, no build step, plain ES5-style JavaScript that runs on old tablets.
+A Weird button for web pages (a Normal | Weird two-part switch is one option). In Weird, animated backgrounds run behind (or over) the page: forty of them, thirty in a slow crossfading cycle, plus seasonal ones. Your titles, taglines, pictures and a news ticker can join in. One file, no dependencies, no build step, plain ES5-style JavaScript that runs on old tablets.
 
 Demo: `index.html` in this folder (served at https://jwildfire.github.io/weirdmode/ once published).
 
@@ -12,7 +12,7 @@ Whoever runs the site adds one line:
 <script src="https://jwildfire.github.io/weirdmode/weirdmode.js"></script>
 ```
 
-Put it in `<head>` (no `defer`) so `<html data-weirdmode="...">` is set before the page paints. A small floating Normal | Weird switch appears in the bottom-right corner, the choice is remembered, and in Weird the backgrounds run behind the page.
+Put it in `<head>` (no `defer`) so `<html data-weirdmode="...">` is set before the page paints. A small floating toggle button ("Get weird?") appears in the bottom-right corner, the choice is remembered, and in Weird the backgrounds run behind the page.
 
 ## Behind or over
 
@@ -33,7 +33,13 @@ All optional, as attributes on the script tag.
 
 | Attribute | Values | Default |
 |---|---|---|
-| `data-switch` | `on`, `off` (no floating switch; use your own buttons, below), `weird-only` (switch shown only while Weird) | `on` |
+| `data-switch` | `on`, `off` (no floating switch; use your own buttons, below), `weird-only` (switch shown only while Weird), `controls` (no mode button: only the theme, next and settings buttons, and only in Weird; use your own buttons to turn Weird on) | `on` |
+| `data-switch-style` | `toggle` (one button that turns Weird on and off) or `segments` (the two-part Normal \| Weird switch, as in 0.11.0) | `toggle` |
+| `data-toggle-face` | `words` ("Get weird?" / "Meh"), `emoji` (fireworks / office worker), `both`, `hex` (a rainbow hexagon, gray in Weird) | `words` |
+| `data-toggle-on-label`, `data-toggle-off-label` | Your own words for the button: the on label is the text and name while Normal (press to turn Weird on), the off label while Weird. With the emoji and hex faces they are the accessible name only. Text only, never markup. | Get weird? / Meh |
+| `data-switch-offset` | `16`, or `12 24` (x then y, px): how far the floating switch sits in from its corner. The CSS variables `--weirdmode-switch-x` and `--weirdmode-switch-y` on the root win if set. Ignored while the switch is docked in the ticker strip. To put the switch somewhere else entirely, mount it with a [`data-weirdmode-switch` placement](#the-switch-inside-your-page) (including `hex`). | `12` |
+| `data-sidebar-top` | Pixels (`64`): the settings sidebar opens below a site's header, and its height shrinks to fit. The CSS variable `--weirdmode-sidebar-top` on the root wins if set. A bottom sheet on phones (under 600px) is not affected. | `0` (12px from the top) |
+| `data-title-skip` | Title styles never to use, as numbers: `19,7`. Skipped styles are left out of every shuffle; a style pinned in the page (`data-weirdmode-title="7"`) or by a visitor still shows. If every style is skipped the list is ignored. | none |
 | `data-switch-position` | `bottom-right`, `bottom-left`, `top-right`, `top-left` | `bottom-right` |
 | `data-layer` | `behind`, `over` | `behind` |
 | `data-panel` | A CSS selector list, for example `main.post` or `article, .sidebar`. With the `behind` layer, in Weird, these elements get a reading panel: the page's own background color, rounded corners and a soft shadow. See [Text-heavy sites](#text-heavy-sites). | none |
@@ -92,7 +98,8 @@ URL:
 weirdmode.get()             // "normal" or "weird"
 weirdmode.set("weird")      // saves it, fires the event
 weirdmode.toggle()
-weirdmode.next()            // next background in the cycle
+weirdmode.next()            // the skip button: next background AND new titles, taglines and pictures (see below)
+weirdmode.nextBackground()  // next background only
 weirdmode.prev()            // previous one
 weirdmode.shuffle()         // a random different one
 weirdmode.show("lava-lamp") // a particular one
@@ -120,7 +127,10 @@ weirdmode.skits.play("cat") // play a skit now; names in weirdmode.skits.names; 
 weirdmode.pack()            // the pack in use, or null for All; see Packs
 weirdmode.pack("holiday")   // choose one (saved); null or "all" for All
 weirdmode.packs             // what each pack holds
-weirdmode.version           // "0.11.0"
+weirdmode.refresh()         // bind elements added after load (titles, taglines, pictures, tickers, set buttons, switch placements); safe to call again
+weirdmode.switch.get()      // { style: "toggle"|"segments", face: "words"|"emoji"|"both"|"hex" }
+weirdmode.switch.set({ style: "toggle", face: "emoji" }) // redraw every switch now; not saved; unknown values are ignored
+weirdmode.version           // "0.12.0"
 weirdmode.state             // "normal", "running", "still", "hidden" or "paused"
 
 document.addEventListener("weirdmode:change", e => e.detail.mode);
@@ -132,6 +142,8 @@ document.addEventListener("weirdmode:parts", e => [e.detail.part, e.detail.on]);
 document.addEventListener("weirdmode:pin", e => [e.detail.part, e.detail.value]);
 document.addEventListener("weirdmode:controls", e => e.detail.level);
 document.addEventListener("weirdmode:pack", e => e.detail.pack);
+document.addEventListener("weirdmode:switch", e => [e.detail.style, e.detail.face]); // after switch.set()
+document.addEventListener("weirdmode:ready", e => [e.detail.mode, e.detail.version]); // once, as the script runs
 ```
 
 `<html data-weirdmode="normal">` or `"weird"` is set in both modes as soon as the script runs, before the page paints when the script is in `<head>`. It is a supported hook: style anything off it, your own switch included.
@@ -141,6 +153,10 @@ html[data-weirdmode="weird"] .panel { ... }
 html[data-weirdmode="weird"] .my-switch .weird { font-weight: 700; }
 html[data-weirdmode="normal"] .my-switch .normal { font-weight: 700; }
 ```
+
+The same attribute is the way for a site to hide its own buttons until the library is there: `html:not([data-weirdmode]) .my-weird-button { display: none }`. `weirdmode:ready` fires on `document` once, as the script runs, with `detail.mode` and `detail.version`; a listener added after the script has run misses it, so check the attribute instead.
+
+`next()` is what the switch's skip button calls. In Weird, one call moves the background, every title to a new style, every tagline to a new line and every picture to its next one (catalog slots included), and each part restarts its timer. It leaves the ticker text and skits alone. A part that is switched off or pinned stays put, `data-title-skip` still applies, and a picture marked `data-weirdmode-click="off"` still advances. `weirdmode:rotate` fires. The page buttons `data-weirdmode-next` still move only the background, as does `nextBackground()`. In Normal, `next()` is the background call as before.
 
 `preview` sizes the picture to the canvas's `width` and `height`, leaves no animation running, and hands the shared WebGL context back to the browser shortly after the last preview (unless Weird or thumbnails are running). Without WebGL it returns `false` for the shader backgrounds.
 
@@ -173,7 +189,7 @@ What it costs, and the limits it keeps:
 
 Every site that uses weirdmode gets the same controls, in two levels. Visitors move between them; nothing on your page has to be built.
 
-1. The switch. The small Normal | Weird switch in the corner. In Weird it also has a theme button, a next button and a settings button (a sliders icon, "Weird mode settings") that opens the sidebar.
+1. The switch. The small toggle button in the corner (or the two-part Normal | Weird switch with `data-switch-style="segments"`). In Weird it also has a theme button, a next button and a settings button (a sliders icon, "Weird mode settings") that opens the sidebar.
 2. The sidebar. A panel at the right edge (a sheet at the bottom on screens under 600px wide). It has Normal | Weird, the background now showing with Previous, Next and Shuffle, the Themes choice, a list of the parts the page uses, and "Change by itself". It does not block the page. Esc or the close button closes it, and focus goes back to the button that opened it.
 
 Every part in the list has an on/off switch at the right. When a part has something to pick, its row also has an expand button (an arrow and the part's name). Expanding it pops open that part's picker:
@@ -231,11 +247,19 @@ By default each theme has an emoji (sparkles for All, a tree for Holiday; a pack
 
 ### The switch inside your page
 
-An element with `data-weirdmode-switch` gets the same standard switch drawn inside it; `data-weirdmode-switch="big"` draws it large, with tap targets at least 44px, fitting a 375px screen. The corner switch is unaffected (set `data-switch="off"` to hide it), and every copy stays in sync. Its parts are exposed as `part` names (`normal`, `weird`, `theme`, `next`, `settings`), so your CSS can reach them, for example `weirdmode-switch::part(theme)`.
+An element with `data-weirdmode-switch` gets the same standard switch drawn inside it, in the style the script tag sets (the toggle unless `data-switch-style="segments"`). The value picks a variant: `big` (large, tap targets at least 44px, fitting a 375px screen), `toggle`, `hex` and `segments` force that style for this placement. `hex` is a lone hexagon button of about 1.5em with no control buttons and no pill, made to sit inline, for example beside a site's own Light and Dark buttons: pressing it turns Weird on and off and does not change the page's own light or dark state. `data-toggle-face`, `data-toggle-on-label` and `data-toggle-off-label` on the placement override the script's for that one. The corner switch is unaffected (set `data-switch="off"` to hide it), and every copy stays in sync. Its parts are exposed as `part` names (`normal`, `weird`, `theme`, `next`, `settings`), so your CSS can reach them, for example `weirdmode-switch::part(theme)`.
 
 ```html
 <div data-weirdmode-switch="big"></div>
 ```
+
+A Light / Dark / Weird row:
+
+```html
+<span class="theme-buttons"><button>Light</button><button>Dark</button><span data-weirdmode-switch="hex"></span></span>
+```
+
+The toggle is one real button with `aria-pressed`. Its accessible name always says what pressing does ("Get weird?. Turn Weird mode on", "Meh. Back to Normal"), it is at least 40px tall (44px in `big`), it has a visible focus ring, and reduced motion is respected. In Weird it is followed by the control buttons. Corner, docked in the ticker strip, or inline, it works the same. Switch markup added later is drawn by `weirdmode.refresh()`.
 
 The controls sit in their own shadow root, follow the page's light or dark look, work from the keyboard, and respect reduced motion.
 
@@ -309,7 +333,7 @@ In Weird the text becomes one of the lines, starting at a random one and moving 
 <img src="logo.png" alt="Our logo" data-weirdmode-images="logo-1.png, logo-2.png, logo-3.png" data-weirdmode-tilt>
 ```
 
-In Weird the picture steps through the list on each tick, and a click, Enter or Space shows the next one. While Weird is on it is focusable, with `role="button"` and a label built from its `alt`. In Normal its `src`, `srcset`, `tabindex`, `role` and `aria-label` go back to what they were. Each picture is loaded before it is shown, so there is no flash; one that fails to load is skipped quietly. `data-weirdmode-tilt` gives it a frame, a hard shadow and a slight tilt.
+In Weird the picture steps through the list on each tick, and a click, Enter or Space shows the next one (add `data-weirdmode-click="off"` to stop clicks and keys: it gets no button role or tab stop and keeps the ordinary cursor, and still changes on the timer and on skip). While Weird is on it is focusable, with `role="button"` and a label built from its `alt`. In Normal its `src`, `srcset`, `tabindex`, `role` and `aria-label` go back to what they were. Each picture is loaded before it is shown, so there is no flash; one that fails to load is skipped quietly. `data-weirdmode-tilt` gives it a frame, a hard shadow and a slight tilt.
 
 Pictures from script:
 
@@ -431,7 +455,7 @@ Titles, taglines and pictures all change on the same tick, every 12 seconds by d
 </ul>
 ```
 
-In Normal the list stays where it is, untouched. In Weird it moves into a full-width strip fixed flush to the bottom of the window (44 px tall, 34 px under 640 px wide, plus the device's bottom safe area) and scrolls left in a seamless loop. The second copy that makes the loop is `aria-hidden` and cannot be focused. It pauses on hover and while anything in it has keyboard focus. A switch at a bottom position docks inside the strip at its end (the left end for bottom-left) as one bar with one top border; the text scrolls in the width that is left. The strip grows if the switch needs more height, and on a window too narrow to leave about 45% of its width for the text, the switch takes a row of the bar above the text. With a top switch, no ticker, the ticker part off, or in Normal, the switch floats as before. The page gets the same room at its foot, so its last lines can scroll clear (a spacer after the content, or extra bottom padding on `body` when it is a grid or a flex row). The strip is dark on a dark page, and the bottom of the sidebar and pickers stays above it. Under reduced motion it is a still row that scrolls sideways by hand. In Normal the list goes back to its place.
+In Normal the list stays where it is, untouched. In Weird it moves into a full-width strip fixed flush to the bottom of the window (44 px tall, 34 px under 640 px wide, plus the device's bottom safe area) and scrolls left in a seamless loop. The second copy that makes the loop is `aria-hidden` and cannot be focused. It pauses on hover and while anything in it has keyboard focus. A switch at a bottom position docks inside the strip at its end (the left end for bottom-left) as one bar with one top border; the text scrolls in the width that is left. The strip grows if the switch needs more height, and on a window too narrow to leave about 45% of its width for the text, the switch takes a row of the bar above the text. With a top switch, no ticker, the ticker part off, or in Normal, the switch floats as before. The page gets the same room at its foot, so its last lines can scroll clear (a spacer after the content, or extra bottom padding on `body` when it is a grid or a flex row). Clicking the scrolling text plays a new random skit (see [Skits](#skits)); the strip shows a pointer cursor and the tooltip "Click for a skit". Pause on hover and focus stays as it was. The strip's switch, its buttons and links inside ticker items do not trigger it. The strip is dark on a dark page, and the bottom of the sidebar and pickers stays above it. Under reduced motion it is a still row that scrolls sideways by hand. In Normal the list goes back to its place.
 
 ### Skits
 
@@ -440,7 +464,7 @@ Short scenes that play now and then over the page in Weird, on the top edge of t
 - One skit at a time. The first comes 8 to 15 seconds after Weird starts, then one every 25 to 45 seconds, in random order and never the same twice in a row. Each lasts 8 to 14 seconds.
 - Characters stay in the bottom quarter of the window and scale down under 640 px wide. The drawing is inline SVG in one fixed layer above the page and the ticker and below the switch and sidebar. It takes no clicks and no focus, and is hidden from assistive technology.
 - Never in Normal, with the part off, under `prefers-reduced-motion`, while the tab is hidden, or while the `data-pause` selector matches. Turning the part off or leaving Weird removes the layer, its style and every timer at once.
-- `weirdmode.skits.names` lists the names; `weirdmode.skits.play(name, seconds)` plays one now (the seconds are optional, up to 60) and returns `true` if it started, `false` if it may not (see above, or an unknown name). It replaces any skit already playing. `weirdmode.skits.stop()` ends one; `weirdmode.skits.playing` is the name playing or `null`. The document gets `weirdmode:skit` with `detail.name` and `detail.playing`.
+- `weirdmode.skits.names` lists the names; `weirdmode.skits.play(name, seconds)` plays one now (the seconds are optional, up to 60) and returns `true` if it started, `false` if it may not (see above, or an unknown name). It replaces any skit already playing. Clicking the ticker text calls the same path with a random name that is neither the one playing nor the last one played (nothing happens with Skits off, in Normal or under reduced motion); for the keyboard the strip has a small "Play a skit" button that is clipped out of sight until it gets focus. `weirdmode.skits.stop()` ends one; `weirdmode.skits.playing` is the name playing or `null`. The document gets `weirdmode:skit` with `detail.name` and `detail.playing`.
 
 ### Content for one mode
 
@@ -560,7 +584,7 @@ python3 -m http.server 4897 --bind 127.0.0.1
 node tools/check.mjs http://127.0.0.1:4897/
 ```
 
-`tools/check-catalog.mjs` checks pictures from a catalog against `test/catalog.html`, using the copy of the fixture catalog in `test/catalog/` (made with `tools/pull-catalog.mjs`); `tools/check-sticker.mjs` checks the sticker sheet; `tools/check-toggle.mjs` checks the home page's big switch and theme button; `tools/check-packs.mjs` checks packs and the Themes control, with the holiday fixture `test/catalog/catalog-holiday.json` (code-drawn placeholders, made with `tools/make-holiday-fixture.mjs`). All take the same address.
+`tools/check-catalog.mjs` checks pictures from a catalog against `test/catalog.html`, using the copy of the fixture catalog in `test/catalog/` (made with `tools/pull-catalog.mjs`); `tools/check-sticker.mjs` checks the sticker sheet; `tools/check-toggle.mjs` checks the home page's big switch and theme button (against the two-part `segments` arrangement, which `check.mjs` and these older checks request with `data-switch-style="segments"`); `tools/check-switch-style.mjs` checks the toggle, its faces and labels, the hex placement, `refresh()`, `data-switch="controls"`, click-off, title-skip, skip, the ticker click, the home page's pager, the corner offset, the ready hook and the sidebar offset; `tools/check-packs.mjs` checks packs and the Themes control, with the holiday fixture `test/catalog/catalog-holiday.json` (code-drawn placeholders, made with `tools/make-holiday-fixture.mjs`). All take the same address.
 
 The home page (`index.html`) uses `data-catalog="orange"`. In the checks, requests to the Hex Machine's address are answered from the same fixture in `test/catalog/`, so no check reaches the network. `tools/check-catalog.mjs` checks the home page's slots, switches, pickers and offline behavior (checks w1 to w7). One separate run reads the real public catalog. It needs the network, and it is not part of the offline checks:
 

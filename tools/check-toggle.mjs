@@ -1,4 +1,4 @@
-// Browser checks for the home page's big standard switch and the theme button (weirdmode 0.11.0).
+// Browser checks for the home page's big standard switch and the theme button (weirdmode 0.12.0).
 // Starts nothing itself: serve this folder, then run
 //   node tools/check-toggle.mjs [base-url]          (default http://127.0.0.1:4897/)
 // Needs Playwright with Chromium (WEIRDMODE_PLAYWRIGHT, WEIRDMODE_CHANNEL=chrome as in check.mjs).
@@ -55,6 +55,13 @@ async function open(browser, opts = {}) {
     }
     return r.abort();
   });
+  // Since 0.12.0 the home page draws the one-button toggle by default. These checks are about the two-part
+  // switch (t1 to t7), so the page is served with data-switch-style="segments"; opts.toggle keeps the default.
+  if (!opts.toggle) await ctx.route(/\/index\.html(\?|#|$)/, async (r) => {
+    const res = await r.fetch();
+    const body = (await res.text()).replace('<script src="weirdmode.js', '<script data-switch-style="segments" src="weirdmode.js');
+    await r.fulfill({ response: res, body, headers: Object.assign({}, res.headers(), { "content-type": "text/html" }) });
+  });
   const page = await ctx.newPage();
   t.page = page;
   page.on("request", (r) => t.requests.push(r.url()));
@@ -96,7 +103,7 @@ const sleep2 = sleep;
       const n = r.querySelector(".wm-normal"), ni = n.querySelector("img");
       return { visible: bs.map((b) => b.textContent.trim() || b.getAttribute("aria-label")), sizes: bs.map((b) => { const q = b.getBoundingClientRect(); return [Math.round(q.width), Math.round(q.height)]; }),
         big: r.querySelector(".wm-sw").classList.contains("wm-big"), normalSrc: ni ? ni.getAttribute("src") : null, normalAlt: ni ? ni.getAttribute("alt") : null,
-        tri: !!document.querySelector("#tri"), notes: [...document.querySelectorAll(".notes li b")].map((b) => b.textContent.trim()) };
+        tri: !!document.querySelector("#tri"), notes: [...document.querySelectorAll(".notes li")].filter((l) => getComputedStyle(l).display !== "none").map((l) => l.querySelector("b").textContent.trim()) };
     });
     report(info.big && info.visible.join("|") === "Normal|Weird", "t1 Normal: the big switch shows only Normal and Weird; the theme, next and settings buttons are hidden", info.visible.join("|"));
     report(info.sizes.every(([w, h]) => w >= 44 && h >= 44), "t1 every visible part is at least 44 x 44 px", JSON.stringify(info.sizes));
@@ -113,7 +120,7 @@ const sleep2 = sleep;
     });
     report(marks.normal === "ok" && marks.weird === "ok" && marks.theme === "hidden" && marks.settings === "hidden" && marks.next === "hidden",
       "t1 numbers 1 and 2 mark the visible parts; 3, 4 and 5 wait for Weird", JSON.stringify(marks));
-    const gray = async () => p.evaluate(() => [...document.querySelectorAll("ol.notes li")].map((l) => getComputedStyle(l).opacity).join());
+    const gray = async () => p.evaluate(() => [...document.querySelectorAll("ol.notes li")].filter((l) => getComputedStyle(l).display !== "none").map((l) => getComputedStyle(l).opacity).join());
     const g0 = await gray();
     report(g0 === "1,1,0.45,0.45,0.45", "t1 how-to rows 3, 4 and 5 are grayed in Normal", g0);
     const s = await read(p);
@@ -318,7 +325,7 @@ const sleep2 = sleep;
     await page.goto(PLAIN, { waitUntil: "load" });
     await page.evaluate(() => new Promise((res) => {
       const d = document.createElement("div"); d.setAttribute("data-weirdmode-switch", ""); d.id = "slot"; document.body.insertBefore(d, document.body.firstChild);
-      const s = document.createElement("script"); s.src = "../weirdmode.js"; s.setAttribute("data-fonts", "off"); s.onload = () => res(); document.head.appendChild(s);
+      const s = document.createElement("script"); s.src = "../weirdmode.js"; s.setAttribute("data-fonts", "off"); s.setAttribute("data-switch-style", "segments"); s.onload = () => res(); document.head.appendChild(s);
     }));
     await sleep(300);
     const info = () => page.evaluate(() => {

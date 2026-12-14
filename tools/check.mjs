@@ -214,12 +214,26 @@ async function textContrast(before, after) {
 }
 
 const browser = await chromium.launch(process.env.WEIRDMODE_CHANNEL ? { channel: process.env.WEIRDMODE_CHANNEL } : {});
+// Since 0.12.0 the library draws the one-button toggle unless a page asks for data-switch-style="segments".
+// The checks in this file were written for the two-part switch, so every page they load is served with
+// data-switch-style="segments" on its weirdmode script tag, and scripts added by the checks get it too. The
+// toggle itself (the default) is checked in check-toggle.mjs and check-switch-style.mjs.
+const seg = (html) => html.replace(/<script src="(\.\.\/)?weirdmode\.js([^"]*)"(?![^>]*data-switch-style)/g, (m) => m + ' data-switch-style="segments"');
+const SEG_INIT = () => {
+  const add = (n) => { if (n && n.tagName === "SCRIPT" && /weirdmode\.js/.test(n.getAttribute("src") || "") && !n.hasAttribute("data-switch-style")) n.setAttribute("data-switch-style", "segments"); return n; };
+  for (const k of ["appendChild", "insertBefore"]) { const o = Node.prototype[k]; Node.prototype[k] = function (n) { add(n); return o.apply(this, arguments); }; }
+};
 // The title fonts come from Google Fonts. The checks never contact it: the requests are
 // answered here with an empty stylesheet, and the checks only look at whether they were made.
 {
   const newContext = browser.newContext.bind(browser);
   browser.newContext = async (o) => {
     const c = await newContext(o);
+    await c.addInitScript(SEG_INIT);
+    await c.route(/^http:\/\/127\.0\.0\.1[:\d]*\/[^?#]*\.html(\?|#|$)/, async (r) => {
+      const res = await r.fetch();
+      await r.fulfill({ response: res, body: seg(await res.text()), headers: Object.assign({}, res.headers(), { "content-type": "text/html" }) });
+    });
     await c.route(/^https:\/\/fonts\.(googleapis|gstatic)\.com\//, (r) => r.fulfill({ status: 200, contentType: "text/css", body: "" }));
     // The home page has data-catalog="orange": the Hex Machine's catalog and pictures are
     // answered from the fixture copy in test/catalog/, so the checks stay offline.
@@ -656,7 +670,7 @@ try {
   async function featuresPage(ctx, attrs = {}, query = "") {
     await ctx.route(/\/test\/features\.html/, async (route) => {
       const res = await route.fetch();
-      const a = Object.entries(Object.assign({ "data-remember": "off" }, attrs)).map(([k, v]) => " " + k + '="' + v + '"').join("");
+      const a = Object.entries(Object.assign({ "data-remember": "off", "data-switch-style": "segments" }, attrs)).map(([k, v]) => " " + k + '="' + v + '"').join("");
       const body = (await res.text()).replace("</title>", '</title>\n<script src="../weirdmode.js"' + a + "></script>");
       await route.fulfill({ response: res, body, headers: Object.assign({}, res.headers(), { "content-type": "text/html" }) });
     });
@@ -912,7 +926,7 @@ try {
     if (tag) {
       await ctx.route(/\/test\/blog-like\.html/, async (route) => {
         const res = await route.fetch();
-        const body = (await res.text()).replace('<script src="../weirdmode.js" data-panel="main.post"></script>', tag);
+        const body = (await res.text()).replace('<script src="../weirdmode.js" data-panel="main.post"></script>', seg(tag));
         await route.fulfill({ response: res, body, headers: Object.assign({}, res.headers(), { "content-type": "text/html" }) });
       });
     }
@@ -1146,7 +1160,7 @@ try {
       await ctx.route(/\/test\/controls\.html/, async (route) => {
         const res = await route.fetch();
         const a = Object.entries(attrs).map(([k, v]) => " " + k + '="' + v + '"').join("");
-        const body = (await res.text()).replace('<script src="../weirdmode.js" id="weirdmode-script"', '<script src="../weirdmode.js" id="weirdmode-script"' + a);
+        const body = (await res.text()).replace('<script src="../weirdmode.js" id="weirdmode-script"', '<script src="../weirdmode.js" id="weirdmode-script" data-switch-style="segments"' + a);
         await route.fulfill({ response: res, body, headers: Object.assign({}, res.headers(), { "content-type": "text/html" }) });
       });
     }
