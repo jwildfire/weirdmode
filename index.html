@@ -30,31 +30,31 @@
   button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   pre { margin: 8px 0; padding: 10px 12px; background: var(--code); border-radius: 10px; font: 13.5px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
 
-  /* The Normal | Weird buttons */
-  .big { display: flex; gap: 4px; padding: 4px; max-width: 380px; border: 2px solid var(--ink); border-radius: 999px; }
-  .big button { flex: 1; min-height: 54px; border: 0; border-radius: 999px; font-size: 20px; font-weight: 800; }
-  .big button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
-  .big button.weird[aria-pressed="true"] { background: var(--rainbow); color: #1d1a2f; }
+  /* The three picture buttons: Normal, Weird (all themes), Holiday Weird */
+  .tri { display: flex; gap: 8px; }
+  .tri button { width: 52px; height: 52px; min-height: 44px; padding: 0; border: 2px solid var(--line); border-radius: 50%; background: #fffdf6; display: grid; place-items: center; }
+  .tri button img { width: 30px; height: 30px; display: block; pointer-events: none; }
+  .tri button[aria-pressed="false"]:hover { border-color: var(--soft); }
+  /* Pressed: a thick accent ring plus a ring in the page color, so it reads on light, dark and Weird pages. */
+  .tri button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--accent); }
   .row button[data-weirdmode-pack][aria-pressed="true"] { background: var(--ink); color: var(--bg); }
-  .big button[aria-pressed="false"]:hover { background: var(--code); }
   /* The switch with the two buttons that open the sidebar and the full view */
-  .bigrow { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-  .bigrow .big { flex: 1 1 280px; }
+  .bigrow { display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: center; padding: 6px; }
   .bigrow .opt { min-height: 44px; }
 
-  /* Header */
-  .head { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; align-items: center; }
-  .head .pic { grid-row: span 2; width: 88px; height: 88px; display: block; }
+  /* Header: the picture, the name under it, then the tagline */
+  .head { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; gap: 6px; }
+  .head .pic { width: 96px; height: 108px; display: block; }
   .head h1 { font-size: 40px; margin: 0; }
   .head .tagline { margin: 0; font-weight: 700; font-size: 17px; }
-  .head .intro, .head .bigrow, .head .install { grid-column: 1 / -1; }
+  .head .intro, .head .install { justify-self: stretch; text-align: left; }
+  .head .bigrow { justify-content: center; }
   .head .intro { margin: 10px 0 4px; }
   .head .install { margin: 4px 0 0; }
-  .found { grid-column: 1 / -1; margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--code); font-weight: 600; }
+  .found { justify-self: stretch; margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--code); font-weight: 600; text-align: left; }
   html[data-weirdmode="weird"] .head h1 { font-size: 46px; }
   @media (max-width: 480px) {
-    .head { gap: 4px 14px; }
-    .head .pic { width: 68px; height: 68px; }
+    .head .pic { width: 76px; height: 86px; }
     .head h1 { font-size: 32px; }
     html[data-weirdmode="weird"] .head h1 { font-size: 34px; }
     .head .tagline { font-size: 15px; }
@@ -105,15 +105,16 @@
          Until the catalog is read, or if it cannot be, it steps through the cat faces in demo/.
          If a page ever registers a picture source named "orange" or "ohm"
          (weirdmode.images.source(name, fn)), that source is used when the catalog is not. -->
-    <img class="pic" src="demo/orange-hex.png" width="88" height="88" alt="Orange the cat" data-weirdmode-tilt
+    <img class="pic" src="demo/rainbow-hex.png" width="96" height="108" alt="" data-weirdmode-tilt
       data-weirdmode-images="source:catalog:hex, source:orange:hex, source:ohm, demo/cat-happy.svg, demo/cat-wink.svg, demo/cat-surprised.svg, demo/cat-sleepy.svg, demo/cat-love.svg, demo/cat-grumpy.svg, demo/cat-silly.svg">
     <h1 data-weirdmode-title=""><span data-weirdmode-title-accent>weird</span>mode</h1>
     <p class="tagline" data-weirdmode-taglines="Your website has been far too serious. We can help. | Now with one hundred percent more wobble. | The buttons still work. They just look happier. | Business in the front, party in the background. | Every page deserves a dance break. | Approved by nobody, enjoyed by everybody.">A Normal | Weird switch for your web pages.</p>
     <p class="soft intro">One script line gives any page a Normal | Weird switch. Weird adds moving backgrounds and playful titles, taglines and pictures. Normal puts everything back exactly as it was.</p>
     <div class="bigrow">
-      <div class="big" role="group" aria-label="Weird mode">
-        <button type="button" class="normal" data-weirdmode-set="normal" aria-pressed="true">Normal</button>
-        <button type="button" class="weird" data-weirdmode-set="weird" aria-pressed="false">Weird</button>
+      <div class="tri" id="tri" role="group" aria-label="Weird mode">
+        <button type="button" data-tri="normal" aria-label="Normal" title="Normal" aria-pressed="true"><img src="demo/rainbow-hex.png" alt="" width="30" height="30"></button>
+        <button type="button" data-tri="weird" aria-label="Weird" title="Weird" aria-pressed="false"><img src="demo/icon-orange.png" alt="" width="30" height="30"></button>
+        <button type="button" data-tri="holiday" aria-label="Holiday Weird" title="Holiday Weird" aria-pressed="false"><img src="demo/icon-tree.png" alt="" width="30" height="30"></button>
       </div>
       <button type="button" class="opt" data-weirdmode-controls="sidebar" title="Open the sidebar: some options">Some options</button>
       <button type="button" class="opt" data-weirdmode-controls="full" title="Open the full view: all the options">All the options</button>
@@ -225,6 +226,25 @@
   // A browser that kept an older copy of weirdmode.js has no standard controls: say so.
   var wm = window.weirdmode;
   if (!wm || !wm.controls) document.getElementById("reload").hidden = false;
+
+  // The three picture buttons, using only the public API. Normal = Normal; the cat = Weird with
+  // every theme; the tree = Weird with the Holiday theme. The pressed one follows the library's
+  // own switch, its sidebar and full view, and the Themes card below.
+  var tri = document.querySelectorAll("#tri button");
+  function sync() {
+    if (!wm || !wm.get) return;
+    var which = wm.get() !== "weird" ? "normal" : (wm.pack() === "holiday" ? "holiday" : "weird");
+    for (var i = 0; i < tri.length; i++) tri[i].setAttribute("aria-pressed", String(tri[i].getAttribute("data-tri") === which));
+  }
+  for (var i = 0; i < tri.length; i++) tri[i].addEventListener("click", function () {
+    var w = this.getAttribute("data-tri");
+    if (!wm || !wm.set) return;
+    if (w === "normal") wm.set("normal");
+    else { wm.pack(w === "holiday" ? "holiday" : null); wm.set("weird"); }
+    sync();
+  });
+  ["weirdmode:change", "weirdmode:pack", "weirdmode:ready"].forEach(function (n) { document.addEventListener(n, sync); });
+  sync();
 })();
 </script>
 </body>

@@ -467,7 +467,7 @@ try {
     const st = await state(p), s = await homeSlots(p);
     const sw = await p.evaluate(() => Object.keys(window.weirdmode.parts.all()).filter((n) => n.indexOf("catalog:") === 0).length);
     report(orangeReqs(t).length === 0 && st.state === "waiting" && st.url === ORANGE && HOME_SLOTS.every((id) => !s[id].shown && !s[id].asset) &&
-      s.pic.src === "demo/orange-hex.png" && !s.pic.asset && sw === 0,
+      s.pic.src === "demo/rainbow-hex.png" && !s.pic.asset && sw === 0,
       "w1 Home page, Normal: nothing asked of the Hex Machine, state waiting, catalog slots hidden, the corner picture is its own",
       JSON.stringify({ requests: orangeReqs(t).length, state: st.state, shown: HOME_SLOTS.filter((id) => s[id].shown), pic: s.pic.src }));
     await weird(t);
@@ -510,7 +510,7 @@ try {
     await sleep(500);
     const s3 = await homeSlots(p);
     const fresh = t.requests.slice(before).filter((u) => RE_ORANGE.test(u));
-    report(HOME_SLOTS.every((id) => !s3[id].shown && !s3[id].asset) && s3.pic.src === "demo/orange-hex.png" && !s3.pic.asset && fresh.length === 0,
+    report(HOME_SLOTS.every((id) => !s3[id].shown && !s3[id].asset) && s3.pic.src === "demo/rainbow-hex.png" && !s3.pic.asset && fresh.length === 0,
       "w5 Home page, back to Normal: catalog slots hidden, the corner picture is its own again, nothing new asked", JSON.stringify({ pic: s3.pic.src, requests: fresh.length, urls: fresh }));
     report(t.errors.length === 0 && t.offHost.length === 0, "w5 Home page: no console error, no request to another host", JSON.stringify({ errors: t.errors.slice(0, 2), offHost: t.offHost.slice(0, 2) }));
     await t.ctx.close();

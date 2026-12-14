@@ -521,13 +521,13 @@ try {
     report(kept[0] && kept[1] === "false", "g. hold is remembered and the sidebar shows it after reload", kept.join(","));
     await page.locator("#weirdmode-controls [data-auto]").click();
 
-    // Off with the page's big Normal button, from the keyboard: the controls close.
-    await page.locator(".big button.normal").focus();
+    // Off with the page's Normal picture button, from the keyboard: the controls close.
+    await page.locator("#tri button[data-tri=normal]").focus();
     await page.keyboard.press("Space");
     await sleep(200);
     const p5 = await ctlState(page);
-    const pressed = await page.evaluate(() => [...document.querySelectorAll(".big button")].map((b) => b.getAttribute("aria-pressed")).join());
-    report(p5.mode === "normal" && !p5.host && p5.level === "switch" && pressed === "true,false", "g. the page's Normal button turns Weird off from the keyboard and closes the controls", pressed + ", host " + p5.host);
+    const pressed = await page.evaluate(() => [...document.querySelectorAll("#tri button")].map((b) => b.getAttribute("aria-pressed")).join());
+    report(p5.mode === "normal" && !p5.host && p5.level === "switch" && pressed === "true,false,false", "g. the page's Normal button turns Weird off from the keyboard and closes the controls", pressed + ", host " + p5.host);
     await page.evaluate(() => weirdmode.shuffle());
     await sleep(300);
     const p6 = await page.evaluate(() => [weirdmode.get(), weirdmode.current()]);
