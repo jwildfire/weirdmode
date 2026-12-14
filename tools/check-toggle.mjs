@@ -113,10 +113,13 @@ const sleep2 = sleep;
     });
     report(marks.normal === "ok" && marks.weird === "ok" && marks.theme === "hidden" && marks.settings === "hidden" && marks.next === "hidden",
       "t1 numbers 1 and 2 mark the visible parts; 3, 4 and 5 wait for Weird", JSON.stringify(marks));
+    const gray = async () => p.evaluate(() => [...document.querySelectorAll("ol.notes li")].map((l) => getComputedStyle(l).opacity).join());
+    const g0 = await gray();
+    report(g0 === "1,1,0.45,0.45,0.45", "t1 how-to rows 3, 4 and 5 are grayed in Normal", g0);
     const s = await read(p);
     report(s.mode === "normal" && s.big.normal === "true" && s.big.weird === "false" && !s.big.thVisible, "t1 at load: Normal pressed, theme button hidden", JSON.stringify(s.big));
     const opts = await p.evaluate(() => [...document.querySelectorAll(".bigrow .opt")].map((b) => b.textContent.trim()));
-    report(opts.join("|") === "Some options|All the options", "t1 Some options and All the options stay beside the switch", opts.join("|"));
+    report(opts.length === 0, "t1 no extra option buttons beside the switch", opts.join("|"));
     await inl(p, ".wm-weird").focus();
     const fo = await p.evaluate(() => { const c = getComputedStyle(document.querySelector(".swhost weirdmode-switch").shadowRoot.activeElement); return c.outlineStyle + " " + c.outlineWidth; });
     report(/solid 2px/.test(fo), "t1 a focused part shows an outline", fo);

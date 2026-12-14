@@ -57,6 +57,9 @@
   .bigrow { display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: center; justify-content: center; padding: 6px; }
   .bigrow .opt { min-height: 44px; }
 
+  /* How-to rows for parts that show only in Weird are grayed while the page is Normal. */
+  html:not([data-weirdmode="weird"]) li.wo { opacity: .45; }
+  html:not([data-weirdmode="weird"]) li.wo .n { filter: grayscale(1); }
   /* Header: the picture, the name under it, then the tagline */
   .head { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; gap: 6px; }
   .head .pic { width: 96px; height: 108px; display: block; }
@@ -127,16 +130,14 @@
     <p class="soft intro">One script line gives any page a Normal | Weird switch. Weird adds moving backgrounds and playful titles, taglines and pictures. Normal puts everything back exactly as it was.</p>
     <div class="bigrow">
       <div class="swhost" data-weirdmode-switch="big"></div>
-      <button type="button" class="opt" data-weirdmode-controls="sidebar" title="Open the sidebar: some options">Some options</button>
-      <button type="button" class="opt" data-weirdmode-controls="full" title="Open the full view: all the options">All the options</button>
     </div>
     <p class="soft notes-intro">How to use the switch. The first two parts are always there; parts 3, 4 and 5 appear when Weird is on.</p>
     <ol class="notes">
       <li><span class="n" aria-hidden="true">1</span><span><b>Normal</b> The plain page, exactly as it was.</span></li>
       <li><span class="n" aria-hidden="true">2</span><span><b>Weird</b> Moving backgrounds, playful titles, taglines and pictures.</span></li>
-      <li><span class="n" aria-hidden="true">3</span><span><b>Theme picture</b> Shows the theme that is on: the cat is All, the tree is Holiday. Click it for the next theme. <span class="w">Appears in Weird.</span></span></li>
-      <li><span class="n" aria-hidden="true">4</span><span><b>Skip</b> Jumps to the next background. <span class="w">Appears in Weird.</span></span></li>
-      <li><span class="n" aria-hidden="true">5</span><span><b>Settings</b> Opens the sidebar: turn parts on or off and pick favorites. <span class="w">Appears in Weird.</span></span></li>
+      <li class="wo"><span class="n" aria-hidden="true">3</span><span><b>Theme picture</b> Shows the theme that is on: the cat is All, the tree is Holiday. Click it for the next theme. <span class="w">Appears in Weird.</span></span></li>
+      <li class="wo"><span class="n" aria-hidden="true">4</span><span><b>Skip</b> Jumps to the next background. <span class="w">Appears in Weird.</span></span></li>
+      <li class="wo"><span class="n" aria-hidden="true">5</span><span><b>Settings</b> Opens the sidebar: turn parts on or off and pick favorites. <span class="w">Appears in Weird.</span></span></li>
     </ol>
     <div class="install">
       <pre id="line"></pre>
