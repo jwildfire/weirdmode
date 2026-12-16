@@ -569,7 +569,9 @@ const count = (p, sel) => p.evaluate((s) => document.querySelectorAll(s).length,
 
   // 12 demo: each die in What it does changes its own part of the small page and nothing else, names it, and Normal puts the page back.
   {
-    const t = await open(browser, { ctx: { viewport: { width: 375, height: 812 } } });
+    // ?getweird=off leaves out Orange's skit beside the Get weird button: it reacts to Weird (dances, walks off and
+    // removes itself), which would change the body between the two snapshots below. check-getweird.mjs covers it.
+    const t = await open(browser, { ctx: { viewport: { width: 375, height: 812 } }, query: "?getweird=off" });
     const p = t.page;
     await sleep(500);
     const body = () => p.evaluate(() => { const c = document.body.cloneNode(true); const l = c.querySelector("#plive"); if (l) l.textContent = ""; return c.innerHTML; });

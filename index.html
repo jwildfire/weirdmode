@@ -101,10 +101,38 @@
   .head .pic { width: 96px; height: 108px; display: block; flex: none; }
   .head h1 { font-size: 40px; margin: 0; }
   .head .tagline { margin: 0; font-weight: 700; font-size: 17px; }
-  .head .intro, .head .install { justify-self: stretch; text-align: left; }
+  .head .intro { justify-self: stretch; text-align: left; }
   .head .bigrow { justify-content: center; }
   .head .intro { margin: 10px 0 4px; }
-  .head .install { margin: 4px 0 0; }
+  /* How it works: the big switch, its numbered captions and the script line (they were in the header until 0.16.2). */
+  .how { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 6px; }
+  .how > h2 { justify-self: stretch; margin-bottom: 4px; }
+  .how .install { justify-self: stretch; text-align: left; margin: 4px 0 0; }
+
+  /* Get weird: the button, and Orange beside it with a speech bubble. Orange's box (.gw-spot) is a fixed size,
+     so nothing moves when the clips (of different cell sizes) swap. The row reaches the card's edges and clips
+     sideways only (overflow-x: clip), so the cat walking off is cut at the card's edge and never scrolls the page. */
+  .gw { justify-self: stretch; position: relative; display: flex; align-items: center; justify-content: center; gap: 14px;
+    margin: 0 -18px; padding: 4px 18px 6px; overflow-x: clip; transition: padding-top .5s ease; }
+  .gw.has-cat { padding-top: 44px; }
+  .gw-spot { position: relative; flex: none; width: 112px; height: 78px; transition: width .5s ease, margin-right .5s ease; }
+  .gw-spot.gone { width: 0; margin-right: -14px; }
+  .gw-cat { position: absolute; inset: 0; pointer-events: none; }
+  .gw-sprite { position: absolute; background-repeat: no-repeat; image-rendering: pixelated; pointer-events: none; }
+  .gw-sprite.flip { transform: scaleX(-1); }
+  .gw.held .gw-sprite, .gw.held .gw-cat { animation-play-state: paused !important; }
+  @keyframes gwframes { from { background-position: 0 0; } to { background-position: var(--gw-end) 0; } }
+  @keyframes gwwalk { from { transform: translateX(0); } to { transform: translateX(var(--gw-go)); } }
+  .gw-bubble { position: absolute; left: 52px; bottom: calc(100% + 2px); margin: 0; padding: 4px 11px; white-space: nowrap; pointer-events: none;
+    background: var(--card); color: var(--ink); border: 1.5px solid var(--ink); border-radius: 14px; font: 700 14px/1.35 system-ui, sans-serif; }
+  .gw-bubble::after { content: ""; position: absolute; left: 14px; bottom: -6px; width: 9px; height: 9px; background: var(--card);
+    border: solid var(--ink); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+  .gw-bubble:not(:has(.gw-say:not(:empty))) { visibility: hidden; }
+  #getweird { flex: none; min-width: 11em; min-height: 46px; padding: 8px 22px; font-weight: 800; font-size: 17px;
+    border: 2px solid var(--ink); background: var(--ink); color: var(--bg); box-shadow: 0 2px 0 var(--line); }
+  #getweird:hover { filter: brightness(1.15); }
+  #getweird:active { transform: translateY(1px); box-shadow: none; }
+  html:not([data-weirdmode="weird"]) #getweird { background: var(--rainbow); color: var(--on-rainbow); }
   .found { justify-self: stretch; margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--code); font-weight: 600; text-align: left; }
   html[data-weirdmode="weird"] .head h1 { font-size: 46px; }
   @media (max-width: 480px) {
@@ -217,6 +245,20 @@
     </div>
     <p class="tagline" data-weirdmode-taglines="Your website has been far too serious. We can help. | Now with one hundred percent more wobble. | The buttons still work. They just look happier. | Business in the front, party in the background. | Every page deserves a dance break. | Approved by nobody, enjoyed by everybody.">A Light | Dark | Weird switch for your web pages.</p>
     <p class="soft intro">One script line gives any page a Light, Dark and Weird switch. Weird adds moving backgrounds and playful titles, taglines and pictures. Normal puts everything back exactly as it was.</p>
+    <div class="gw" id="gw">
+      <!-- Orange the cat, from the Hex Machine (https://jwildfire.github.io/hexmachine/), release v0.6.0.
+           The four sheets are local copies in demo/orange/, so nothing is fetched in Normal. -->
+      <div class="gw-spot" id="gw-spot" hidden>
+        <div class="gw-cat" aria-hidden="true"><div class="gw-sprite" id="gw-sprite"></div></div>
+        <p class="gw-bubble" id="gw-bubble" role="status" aria-live="polite"><span class="gw-say" id="gw-say"></span><span class="vh" id="gw-more"></span></p>
+      </div>
+      <button type="button" id="getweird">Get weird</button>
+    </div>
+    <p class="found" data-weirdmode-only="weird" hidden>You found Weird. This line is only here in Weird mode.</p>
+  </header>
+
+  <section class="card how" id="how" aria-labelledby="how-h">
+    <h2 id="how-h">How it works</h2>
     <div class="pager" id="pager" role="group" tabindex="0" data-type="modes" aria-label="Switch types. Press Left or Right arrow, or use the buttons, to see the next type.">
       <div class="swhost" data-weirdmode-switch="big"></div>
       <div class="pstep">
@@ -241,8 +283,7 @@
       <pre id="line"></pre>
       <div class="row"><button type="button" id="copy">Copy the line</button><span id="copied" class="soft" aria-live="polite"></span></div>
     </div>
-    <p class="found" data-weirdmode-only="weird" hidden>You found Weird. This line is only here in Weird mode.</p>
-  </header>
+  </section>
 
   <section class="card" aria-labelledby="does">
     <h2 id="does">What it does</h2>
@@ -294,7 +335,7 @@
       <div class="tcell"><b>Light, Dark and Weird (the default)</b><div data-weirdmode-switch="modes"></div><code>data-switch-style="modes"</code></div>
     </div>
     <h3>Try it on this page</h3>
-    <p class="soft">This changes the switch in the corner (docked in the ticker strip while Weird is on) and the big one at the top. Nothing is saved.</p>
+    <p class="soft">This changes the switch in the corner (docked in the ticker strip while Weird is on) and the big one in How it works. Nothing is saved.</p>
     <div class="row" role="group" aria-label="Try a look for this page's switch" id="tryit">
       <button type="button" data-try="words">Words</button><button type="button" data-try="emoji">Emoji</button><button type="button" data-try="both">Both</button>
       <button type="button" data-try="hex">Hex</button><button type="button" data-try="segments">Two parts</button><button type="button" data-try="modes">Light, Dark, Weird</button>
@@ -591,6 +632,152 @@
       if (!weird()) wm.set("weird");
       dice[b.getAttribute("data-die")]();
     });
+  })();
+  // Get weird: the button turns Weird on or off. Its label follows the mode however the mode changes.
+  var gwb = document.getElementById("getweird");
+  function gwLabel() { gwb.textContent = wm && wm.get() === "weird" ? "Back to normal" : "Get weird"; }
+  if (gwb && wm && wm.set) {
+    gwLabel();
+    gwb.addEventListener("click", function () { wm.set(wm.get() === "weird" ? "normal" : "weird"); });
+    document.addEventListener("weirdmode:change", gwLabel);
+  }
+  // Orange's little skit beside the button, once per page load, and only if the page loads in Normal:
+  // "Click it." ... 5 s ... "I know you want to." ... 5 s ... "Fine, I'll do it." and a wave that turns Weird on,
+  // then "Ah, that's better.", a dance, and a walk off the card. If the visitor turns Weird on first, it skips
+  // to "Ah, that's better." It never turns Weird on twice and never turns it off. Timers stop while the tab is
+  // hidden, and the clock starts only once the button is on screen. Reduced motion: one still cat, no timers.
+  // ?getweird=off leaves the cat out (the browser checks use it on pages they watch for longer than 10 s).
+  var gw = document.getElementById("gw"), spot = document.getElementById("gw-spot");
+  if (gw && spot && gwb && wm && wm.set && wm.get() !== "weird" && !/[?&]getweird=off(&|$)/.test(location.search)) (function () {
+    var sprite = document.getElementById("gw-sprite"), say = document.getElementById("gw-say"), more = document.getElementById("gw-more"),
+      cat = spot.querySelector(".gw-cat");
+    // Each sheet is one row of equal cells. f = the cell pixel where the feet touch the ground; s = drawn scale
+    // (the dance sheet is drawn at twice the size of the others, so it gets half the scale).
+    var CLIPS = {
+      sit: { url: "demo/orange/orange-sit.png", w: 116, h: 127, n: 17, fps: 5, fx: 50, fy: 126, s: 0.6 },
+      wave: { url: "demo/orange/orange-wave.png", w: 138, h: 123, n: 11, fps: 8, fx: 49, fy: 122, s: 0.6, once: true },
+      dance: { url: "demo/orange/orange-dance-plain.png", w: 200, h: 246, n: 7, fps: 4, fx: 105, fy: 245, s: 0.3 },
+      walk: { url: "demo/orange/orange-walk.png", w: 174, h: 96, n: 8, fps: 8, fx: 92, fy: 95, s: 0.6, flip: true }
+    };
+    var FOOT_X = 56, GROUND = 78, WALK_SPEED = 80, DANCE_MS = 3500;
+    var mq = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    var still = !!(mq && mq.matches);
+    var stage = "load", pend = null, started = false, seen = false, loaded = 0, failed = false, byCat = false;
+
+    // One pending step at a time. It waits while the tab is hidden and picks up where it left off.
+    function later(fn, ms) { pend = { fn: fn, left: ms, id: 0, t0: 0 }; arm(); }
+    function arm() {
+      if (!pend || pend.id || document.hidden) return;
+      pend.t0 = Date.now();
+      pend.id = setTimeout(function () { var p = pend; pend = null; p.fn(); }, pend.left);
+    }
+    function hold() {
+      if (!pend || !pend.id) return;
+      clearTimeout(pend.id); pend.id = 0;
+      pend.left = Math.max(0, pend.left - (Date.now() - pend.t0));
+    }
+    function cancel() { if (pend && pend.id) clearTimeout(pend.id); pend = null; }
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) { hold(); gw.classList.add("held"); } else { gw.classList.remove("held"); arm(); }
+    });
+
+    function line(text, extra) { say.textContent = text; more.textContent = extra || ""; }
+    function show(name) {
+      var c = CLIPS[name], s = c.s, w = c.w * s, h = c.h * s, fx = c.flip ? c.w - 1 - c.fx : c.fx, st = sprite.style;
+      sprite.className = "gw-sprite" + (c.flip ? " flip" : "");
+      st.width = w + "px"; st.height = h + "px";
+      st.left = (FOOT_X - (fx + 0.5) * s) + "px"; st.top = (GROUND - (c.fy + 1) * s) + "px";
+      st.backgroundImage = "url(" + c.url + ")";
+      st.backgroundSize = (w * c.n) + "px " + h + "px";
+      st.backgroundPosition = "0 0";
+      st.setProperty("--gw-end", (-w * (c.n - 1)) + "px");
+      st.animation = "none";
+      if (still) return;
+      void sprite.offsetWidth;
+      st.animation = "gwframes " + (c.n / c.fps) + "s steps(" + c.n + ", jump-none) " + (c.once ? "1 forwards" : "infinite");
+    }
+
+    function begin() {
+      if (started || failed || stage !== "sit" || !seen) return;
+      started = true;
+      if (still) return;
+      later(function () {
+        line("I know you want to.");
+        later(function () {
+          stage = "wave";
+          line("Fine, I'll do it.");
+          show("wave");
+          later(function turnOn() {
+            if (document.hidden) return later(turnOn, 50);
+            byCat = true;
+            if (wm.get() !== "weird") wm.set("weird");
+            better();
+          }, CLIPS.wave.n / CLIPS.wave.fps * 1000);
+        }, 5000);
+      }, 5000);
+    }
+    // Weird is on: by the wave, or by the visitor. Runs once.
+    function better() {
+      if (stage === "after" || stage === "walk" || stage === "gone" || failed) return;
+      cancel();
+      stage = "after";
+      line("Ah, that's better.", byCat ? " Orange turned Weird mode on." : "");
+      if (still) { show("sit"); return; }
+      show("dance");
+      later(walkOff, DANCE_MS);
+    }
+    function walkOff() {
+      stage = "walk";
+      line("");
+      show("walk");
+      var dist = spot.offsetLeft + FOOT_X + CLIPS.walk.w * CLIPS.walk.s + 8, ms = Math.round(dist / WALK_SPEED * 1000);
+      cat.style.setProperty("--gw-go", (-dist) + "px");
+      cat.style.animation = "gwwalk " + ms + "ms linear 1 forwards";
+      later(leave, ms);
+    }
+    function leave() {
+      stage = "gone";
+      cat.style.animation = "none"; cat.style.visibility = "hidden";
+      sprite.style.animation = "none";
+      spot.classList.add("gone");
+      gw.classList.remove("has-cat");
+      later(function () { spot.hidden = true; spot.classList.remove("gone"); }, 600);
+    }
+    function fail() {
+      if (failed) return;
+      failed = true; cancel();
+      line("");
+      spot.hidden = true;
+      gw.classList.remove("has-cat");
+    }
+
+    spot.hidden = false;
+    gw.classList.add("has-cat");
+    // Load all four sheets before the cat shows, so a clip change never flashes blank.
+    Object.keys(CLIPS).forEach(function (k) {
+      var im = new Image();
+      im.onload = function () {
+        if (++loaded < 4 || failed || stage !== "load") return;
+        stage = "sit";
+        show("sit");
+        // Weird was turned on while the sheets were loading: straight to the last line.
+        if (wm.get() === "weird") return better();
+        line("Click it.");
+        begin();
+      };
+      im.onerror = fail;
+      im.src = CLIPS[k].url;
+    });
+    document.addEventListener("weirdmode:change", function (e) {
+      if (e.detail && e.detail.mode === "weird" && (stage === "sit" || stage === "wave")) better();
+    });
+    if (window.IntersectionObserver) {
+      var io = new IntersectionObserver(function (es) {
+        if (!es.some(function (x) { return x.isIntersecting; })) return;
+        io.disconnect(); seen = true; begin();
+      });
+      io.observe(gwb);
+    } else { seen = true; }
   })();
   // This page keeps its own Light or Dark choice from the switch's hexes (the library stores nothing).
   document.addEventListener("weirdmode:scheme", function (e) {
