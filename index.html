@@ -9,9 +9,25 @@
 <script>
   // This page's own Light or Dark choice (made with the switch's hexes), applied before the first paint.
   try { var hs = localStorage.getItem("weirdmode-home-scheme"); if (hs === "light" || hs === "dark") document.documentElement.setAttribute("data-theme", hs); } catch (e) {}
+  // This page opens in Normal on every load, so Orange can do his Get weird skit. The library reads
+  // ?weirdmode=normal as "this page view only" and leaves the visitor's saved choice alone. The address gets
+  // it for the moment the library's script runs, and the next script puts the address back as it was.
+  // A link with ?weirdmode=... keeps its own mode; ?getweird=off keeps the saved mode (and leaves the cat out).
+  try {
+    var q0 = location.search;
+    if (history.replaceState && !/[?&]weirdmode=/.test(q0) && !/[?&]getweird=off(&|$)/.test(q0)) {
+      window.__gwAddress = location.href;
+      history.replaceState(history.state, "", (q0 ? q0 + "&" : "?") + "weirdmode=normal" + location.hash);
+    }
+  } catch (e) {}
 </script>
 <script src="weirdmode.js?v=0.16.2" id="weirdmode-script" data-seasonal="on" data-catalog="orange"
   data-icon-normal="demo/rainbow-hex.png" data-icon-all="demo/icon-orange.png" data-icon-holiday="demo/icon-tree.png"></script>
+<script>
+  // The address back as it was (see above).
+  try { if (window.__gwAddress) history.replaceState(history.state, "", window.__gwAddress); } catch (e) {}
+  try { delete window.__gwAddress; } catch (e) { window.__gwAddress = undefined; }
+</script>
 <style>
   /* Light by default, dark when the system says so, and the switch's Light or Dark hex (html[data-theme]) over both. */
   :root { color-scheme: light; --bg: #f4f1ea; --card: rgba(255, 253, 246, .96); --ink: #1d1a2f; --soft: #57536b; --line: #d9d3c4; --accent: #3a5bd9; --code: #efeae0; --tile: #ebe6da;
@@ -109,29 +125,39 @@
   .how > h2 { justify-self: stretch; margin-bottom: 4px; }
   .how .install { justify-self: stretch; text-align: left; margin: 4px 0 0; }
 
-  /* Get weird: the button, and Orange beside it with a speech bubble. Orange's box (.gw-spot) is a fixed size,
-     so nothing moves when the clips (of different cell sizes) swap. The row reaches the card's edges and clips
-     sideways only (overflow-x: clip), so the cat walking off is cut at the card's edge and never scrolls the page. */
+  /* Get weird: the button, and Orange beside it with a speech bubble. Orange's box (.gw-spot) is a fixed size and
+     is there from the first paint, so nothing moves when he walks on or when the clips (of different cell sizes)
+     swap. The row reaches the card's edges and clips sideways only (overflow-x: clip), so the cat walking on and
+     off is cut at the card's edge and never scrolls the page. Inside the box: .gw-old holds a still copy of the
+     clip that is ending, fading out under .gw-now, which holds the clip that is starting. */
   .gw { justify-self: stretch; position: relative; display: flex; align-items: center; justify-content: center; gap: 14px;
     margin: 0 -18px; padding: 4px 18px 6px; overflow-x: clip; transition: padding-top .5s ease; }
-  .gw.has-cat { padding-top: 44px; }
-  .gw-spot { position: relative; flex: none; width: 112px; height: 78px; transition: width .5s ease, margin-right .5s ease; }
+  /* The room above holds the bubble, raised while he dances (he stands taller then, paws up), from the start. */
+  .gw.has-cat { padding-top: 58px; }
+  .gw-spot { position: relative; flex: none; width: 84px; height: 78px; transition: width .5s ease, margin-right .5s ease; }
   .gw-spot.gone { width: 0; margin-right: -14px; }
-  .gw-cat { position: absolute; inset: 0; pointer-events: none; }
+  .gw.reach .gw-spot { z-index: 2; }
+  .gw-cat, .gw-now, .gw-old { position: absolute; inset: 0; pointer-events: none; }
   .gw-sprite { position: absolute; background-repeat: no-repeat; image-rendering: pixelated; pointer-events: none; }
   .gw-sprite.flip { transform: scaleX(-1); }
-  .gw.held .gw-sprite, .gw.held .gw-cat { animation-play-state: paused !important; }
+  .gw.held .gw-sprite, .gw.held .gw-cat, .gw.held .gw-now, .gw.held .gw-old { animation-play-state: paused !important; }
   @keyframes gwframes { from { background-position: 0 0; } to { background-position: var(--gw-end) 0; } }
   @keyframes gwwalk { from { transform: translateX(0); } to { transform: translateX(var(--gw-go)); } }
+  @keyframes gwwalkon { from { transform: translateX(var(--gw-from)); } to { transform: translateX(0); } }
+  /* Clip to clip: the new clip fades in on top, then the old one fades out under it (no see-through middle). */
+  @keyframes gwin { from { opacity: 0; } 50%, to { opacity: 1; } }
+  @keyframes gwout { from, 50% { opacity: 1; } to { opacity: 0; } }
   .gw-bubble { position: absolute; left: 52px; bottom: calc(100% + 2px); margin: 0; padding: 4px 11px; white-space: nowrap; pointer-events: none;
     background: var(--card); color: var(--ink); border: 1.5px solid var(--ink); border-radius: 14px; font: 700 14px/1.35 system-ui, sans-serif; }
   .gw-bubble::after { content: ""; position: absolute; left: 14px; bottom: -6px; width: 9px; height: 9px; background: var(--card);
     border: solid var(--ink); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
   .gw-bubble:not(:has(.gw-say:not(:empty))) { visibility: hidden; }
+  .gw-bubble { transition: transform .18s ease; }
+  .gw.dancing .gw-bubble { transform: translateY(-24px); }
   #getweird { flex: none; min-width: 11em; min-height: 46px; padding: 8px 22px; font-weight: 800; font-size: 17px;
     border: 2px solid var(--ink); background: var(--ink); color: var(--bg); box-shadow: 0 2px 0 var(--line); }
   #getweird:hover { filter: brightness(1.15); }
-  #getweird:active { transform: translateY(1px); box-shadow: none; }
+  #getweird:active, #getweird.pressed { transform: translateY(1px); box-shadow: none; }
   html:not([data-weirdmode="weird"]) #getweird { background: var(--rainbow); color: var(--on-rainbow); }
   .found { justify-self: stretch; margin: 8px 0 0; padding: 8px 12px; border-radius: 10px; background: var(--code); font-weight: 600; text-align: left; }
   html[data-weirdmode="weird"] .head h1 { font-size: 46px; }
@@ -249,7 +275,8 @@
       <!-- Orange the cat, from the Hex Machine (https://jwildfire.github.io/hexmachine/), release v0.6.0.
            The four sheets are local copies in demo/orange/, so nothing is fetched in Normal. -->
       <div class="gw-spot" id="gw-spot" hidden>
-        <div class="gw-cat" aria-hidden="true"><div class="gw-sprite" id="gw-sprite"></div></div>
+        <div class="gw-old" aria-hidden="true" hidden></div>
+        <div class="gw-cat" aria-hidden="true"><div class="gw-now"><div class="gw-sprite" id="gw-sprite"></div></div></div>
         <p class="gw-bubble" id="gw-bubble" role="status" aria-live="polite"><span class="gw-say" id="gw-say"></span><span class="vh" id="gw-more"></span></p>
       </div>
       <button type="button" id="getweird">Get weird</button>
@@ -641,28 +668,37 @@
     gwb.addEventListener("click", function () { wm.set(wm.get() === "weird" ? "normal" : "weird"); });
     document.addEventListener("weirdmode:change", gwLabel);
   }
-  // Orange's little skit beside the button, once per page load, and only if the page loads in Normal:
-  // "Click it." ... 5 s ... "I know you want to." ... 5 s ... "Fine, I'll do it." and a wave that turns Weird on,
-  // then "Ah, that's better.", a dance, and a walk off the card. If the visitor turns Weird on first, it skips
-  // to "Ah, that's better." It never turns Weird on twice and never turns it off. Timers stop while the tab is
-  // hidden, and the clock starts only once the button is on screen. Reduced motion: one still cat, no timers.
+  // Orange's little skit beside the button, once per page load, and only if the page loads in Normal (it does,
+  // unless the address asks for Weird). He walks on from the card's left edge to his spot beside the button and
+  // sits: "Click it." ... 5 s ... "I know you want to." ... 5 s ... "Fine, I'll do it." and he reaches out; as his
+  // paw touches the button: "Boop.", the button looks pressed and Weird turns on. The paw comes back, he sits,
+  // "Ah, that's better.", dances, and walks off the card to the left. If the visitor turns Weird on first, it skips
+  // to "Ah, that's better." and the dance. It never turns Weird on twice and never turns it off. One timer chain,
+  // held while the tab is hidden; the clock starts only once the button is on screen. Clips cross-fade into each
+  // other, except sit to dance, which cuts. Reduced motion: one still sitting cat, no timers.
   // ?getweird=off leaves the cat out (the browser checks use it on pages they watch for longer than 10 s).
   var gw = document.getElementById("gw"), spot = document.getElementById("gw-spot");
   if (gw && spot && gwb && wm && wm.set && wm.get() !== "weird" && !/[?&]getweird=off(&|$)/.test(location.search)) (function () {
-    var sprite = document.getElementById("gw-sprite"), say = document.getElementById("gw-say"), more = document.getElementById("gw-more"),
-      cat = spot.querySelector(".gw-cat");
-    // Each sheet is one row of equal cells. f = the cell pixel where the feet touch the ground; s = drawn scale
-    // (the dance sheet is drawn at twice the size of the others, so it gets half the scale).
+    var sprite = document.getElementById("gw-sprite"), say = document.getElementById("gw-say"),
+      more = document.getElementById("gw-more"), bubble = document.getElementById("gw-bubble"), cat = spot.querySelector(".gw-cat"),
+      now = spot.querySelector(".gw-now"), old = spot.querySelector(".gw-old");
+    // Each sheet is one pixel-art row of equal cells (w x h, n frames, fps), all facing right, looping unless
+    // `once`. f = the cell pixel where the feet touch the ground; s = drawn scale (the same for all, so the pixels
+    // match). The reach: frame `press` is the paw on the button, and `tip` is the paw's tip there, measured from
+    // the sheet (the rightmost opaque column, frames 4 and 5, rows 80 to 89). The dance is drawn to loop: frames
+    // step plainly (0 upright, 1 low, 2 paw up, 3 low, 4 paw up, 5 low, 6 both paws up, 7 back to upright).
     var CLIPS = {
       sit: { url: "demo/orange/orange-sit.png", w: 116, h: 127, n: 17, fps: 5, fx: 50, fy: 126, s: 0.6 },
-      wave: { url: "demo/orange/orange-wave.png", w: 138, h: 123, n: 11, fps: 8, fx: 49, fy: 122, s: 0.6, once: true },
-      dance: { url: "demo/orange/orange-dance-plain.png", w: 200, h: 246, n: 7, fps: 4, fx: 105, fy: 245, s: 0.3 },
-      walk: { url: "demo/orange/orange-walk.png", w: 174, h: 96, n: 8, fps: 8, fx: 92, fy: 95, s: 0.6, flip: true }
+      reach: { url: "demo/orange/orange-reach.png", w: 140, h: 123, n: 10, fps: 8, fx: 49, fy: 122, s: 0.6, once: true, press: 4, tip: [133, 84] },
+      dance: { url: "demo/orange/orange-dance-small.png", w: 156, h: 158, n: 8, fps: 8, fx: 85, fy: 157, s: 0.6 },
+      walk: { url: "demo/orange/orange-walk.png", w: 174, h: 96, n: 8, fps: 8, fx: 92, fy: 95, s: 0.6 }
     };
-    var FOOT_X = 56, GROUND = 78, WALK_SPEED = 80, DANCE_MS = 3500;
+    // GROUND: the feet's line in the box. OVERLAP: how far the paw tip goes over the button's left edge.
+    var GROUND = 78, WALK_SPEED = 80, FADE = 180, OVERLAP = 4, DANCE_LOOPS = 4, SETTLE = 900, PRESSED_MS = 150;
     var mq = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
     var still = !!(mq && mq.matches);
-    var stage = "load", pend = null, started = false, seen = false, loaded = 0, failed = false, byCat = false;
+    var stage = "load", pend = null, started = false, seen = false, loaded = 0, failed = false, byCat = false, pressing = false,
+      visitor = false, footX = 42, cur = null, curFlip = false;
 
     // One pending step at a time. It waits while the tab is hidden and picks up where it left off.
     function later(fn, ms) { pend = { fn: fn, left: ms, id: 0, t0: 0 }; arm(); }
@@ -682,55 +718,147 @@
     });
 
     function line(text, extra) { say.textContent = text; more.textContent = extra || ""; }
-    function show(name) {
-      var c = CLIPS[name], s = c.s, w = c.w * s, h = c.h * s, fx = c.flip ? c.w - 1 - c.fx : c.fx, st = sprite.style;
-      sprite.className = "gw-sprite" + (c.flip ? " flip" : "");
+    // Where his feet go: so that at the press frame the paw tip is OVERLAP px over the button's left edge, where
+    // the edge is at the paw's height (the button is a pill, so its edge curves in above and below the middle).
+    function place() {
+      var r = CLIPS.reach, sr = spot.getBoundingClientRect(), br = gwb.getBoundingClientRect(),
+        tipY = sr.top + GROUND + (r.tip[1] + 0.5 - (r.fy + 1)) * r.s, rad = Math.min(br.height / 2, parseFloat(getComputedStyle(gwb).borderTopLeftRadius) || 0),
+        dy = Math.max(0, Math.abs(tipY - (br.top + br.height / 2)) - (br.height / 2 - rad)), inset = dy < rad ? rad - Math.sqrt(rad * rad - dy * dy) : rad;
+      footX = (br.left - sr.left) + inset + OVERLAP - (r.tip[0] + 1 - (r.fx + 0.5)) * r.s;
+      bubble.style.left = Math.round(footX + 4) + "px";
+    }
+    function frameMs(c) { return Math.round(1000 / c.fps); }
+    function put(el, c, flip) {
+      var s = c.s, fx = flip ? c.w - 1 - c.fx : c.fx;
+      el.style.left = (footX - (fx + 0.5) * s) + "px"; el.style.top = (GROUND - (c.fy + 1) * s) + "px";
+    }
+    function layer(el, c, flip, k) {
+      var s = c.s, w = c.w * s, h = c.h * s, st = el.style;
+      el.className = "gw-sprite" + (flip ? " flip" : "");
       st.width = w + "px"; st.height = h + "px";
-      st.left = (FOOT_X - (fx + 0.5) * s) + "px"; st.top = (GROUND - (c.fy + 1) * s) + "px";
+      put(el, c, flip);
       st.backgroundImage = "url(" + c.url + ")";
       st.backgroundSize = (w * c.n) + "px " + h + "px";
-      st.backgroundPosition = "0 0";
+      st.backgroundPosition = (-w * k) + "px 0";
       st.setProperty("--gw-end", (-w * (c.n - 1)) + "px");
       st.animation = "none";
-      if (still) return;
-      void sprite.offsetWidth;
-      st.animation = "gwframes " + (c.n / c.fps) + "s steps(" + c.n + ", jump-none) " + (c.once ? "1 forwards" : "infinite");
     }
+    // A still copy of what shows now, fading out under the next clip.
+    function snapshot() {
+      old.textContent = ""; old.style.animation = "none";
+      var cl = sprite.cloneNode(false);
+      cl.removeAttribute("id"); cl.style.animation = "none";
+      cl.style.backgroundPosition = getComputedStyle(sprite).backgroundPosition;
+      old.appendChild(cl);
+      var t = getComputedStyle(cat).transform;
+      old.style.transform = t && t !== "none" ? t : "";
+      old.hidden = false;
+      void old.offsetWidth;
+      old.style.animation = "gwout " + FADE + "ms linear 1 forwards";
+    }
+    // Show a clip. manual: frames are stepped by the timer chain (the reach), not by CSS. cut: no dissolve
+    // from the clip before (sit to dance: two pixel-art poses dissolving read as a see-through double cat, and
+    // a cut is just one more step of the dance's own frames).
+    function show(name, flip, manual, cut) {
+      var c = CLIPS[name], fade = !!cur && !still && !cut;
+      place();
+      if (fade) snapshot(); else { old.hidden = true; old.textContent = ""; }
+      cur = name; curFlip = !!flip;
+      layer(sprite, c, flip, 0);
+      now.style.animation = "none";
+      if (still) return;
+      void now.offsetWidth;
+      if (fade) now.style.animation = "gwin " + FADE + "ms linear 1 both";
+      if (manual) return;
+      sprite.style.animation = "gwframes " + (c.n * frameMs(c)) + "ms steps(" + c.n + ", jump-none) " + (c.once ? "1 forwards" : "infinite");
+    }
+    addEventListener("resize", function () {
+      if (!cur || stage === "gone" || failed) return;
+      place(); put(sprite, CLIPS[cur], curFlip);
+    });
 
+    // He walks on from beyond the card's left edge (clipped there) to his spot, facing right.
+    function walkOn() {
+      if (stage !== "ready") return;
+      stage = "enter";
+      line("");
+      show("walk");
+      var c = CLIPS.walk, dist = spot.offsetLeft + footX + (c.w - c.fx - 0.5) * c.s + 8, ms = Math.round(dist / WALK_SPEED * 1000);
+      cat.style.setProperty("--gw-from", (-dist) + "px");
+      cat.style.animation = "gwwalkon " + ms + "ms linear 1 both";
+      later(arrive, ms);
+    }
+    function arrive() {
+      cat.style.animation = "none";
+      stage = "sit";
+      show("sit");
+      // Weird was turned on while he walked: straight to the last line.
+      if (visitor || wm.get() === "weird") return better();
+      line("Click it.");
+      begin();
+    }
     function begin() {
       if (started || failed || stage !== "sit" || !seen) return;
       started = true;
       if (still) return;
       later(function () {
         line("I know you want to.");
-        later(function () {
-          stage = "wave";
-          line("Fine, I'll do it.");
-          show("wave");
-          later(function turnOn() {
-            if (document.hidden) return later(turnOn, 50);
-            byCat = true;
-            if (wm.get() !== "weird") wm.set("weird");
-            better();
-          }, CLIPS.wave.n / CLIPS.wave.fps * 1000);
-        }, 5000);
+        later(reach, 5000);
       }, 5000);
     }
-    // Weird is on: by the wave, or by the visitor. Runs once.
+    function unpress() { gwb.classList.remove("pressed"); }
+    function reach() {
+      stage = "reach";
+      gw.classList.add("reach");
+      line("Fine, I'll do it.");
+      show("reach", false, true);
+      step(0);
+    }
+    // Frame k of the reach shows now; the next comes one frame later, on the same timer chain.
+    function step(k) {
+      var c = CLIPS.reach, P = frameMs(c);
+      if (k === c.press && document.hidden) return later(function () { step(k); }, 50);
+      sprite.style.backgroundPosition = (-c.w * c.s * k) + "px 0";
+      function next() { if (k + 1 < c.n) step(k + 1); else sat(); }
+      if (k === c.press) {
+        // The paw is on the button.
+        line("Boop.");
+        gwb.classList.add("pressed");
+        byCat = true; pressing = true;
+        try { if (wm.get() !== "weird") wm.set("weird"); } finally { pressing = false; }
+      }
+      // The pressed look lasts PRESSED_MS from the press: it ends part way through the next frame.
+      if (k === c.press + 1) {
+        var rest = PRESSED_MS - P;
+        if (rest > 0 && rest < P) return later(function () { unpress(); later(next, P - rest); }, rest);
+        unpress();
+      }
+      later(next, P);
+    }
+    // The paw is back: he sits and says the last line, then dances.
+    function sat() {
+      gw.classList.remove("reach");
+      stage = "after";
+      line("Ah, that's better.", " Orange turned Weird mode on.");
+      show("sit");
+      later(dance, SETTLE);
+    }
+    // Weird is on, by the visitor (or anything but the cat). Runs once.
     function better() {
       if (stage === "after" || stage === "walk" || stage === "gone" || failed) return;
-      cancel();
+      cancel(); unpress(); gw.classList.remove("reach");
       stage = "after";
       line("Ah, that's better.", byCat ? " Orange turned Weird mode on." : "");
       if (still) { show("sit"); return; }
-      show("dance");
-      later(walkOff, DANCE_MS);
+      dance();
     }
+    // The dance stands taller than the sit (paws up), so the bubble moves up out of the way while he dances.
+    function dance() { show("dance", false, false, true); gw.classList.add("dancing"); later(walkOff, CLIPS.dance.n * frameMs(CLIPS.dance) * DANCE_LOOPS); }
     function walkOff() {
       stage = "walk";
-      line("");
-      show("walk");
-      var dist = spot.offsetLeft + FOOT_X + CLIPS.walk.w * CLIPS.walk.s + 8, ms = Math.round(dist / WALK_SPEED * 1000);
+      line(""); gw.classList.remove("dancing");
+      show("walk", true);
+      var dist = spot.offsetLeft + footX + CLIPS.walk.w * CLIPS.walk.s + 8, ms = Math.round(dist / WALK_SPEED * 1000);
       cat.style.setProperty("--gw-go", (-dist) + "px");
       cat.style.animation = "gwwalk " + ms + "ms linear 1 forwards";
       later(leave, ms);
@@ -739,42 +867,48 @@
       stage = "gone";
       cat.style.animation = "none"; cat.style.visibility = "hidden";
       sprite.style.animation = "none";
+      old.hidden = true; old.textContent = "";
       spot.classList.add("gone");
       gw.classList.remove("has-cat");
       later(function () { spot.hidden = true; spot.classList.remove("gone"); }, 600);
     }
     function fail() {
       if (failed) return;
-      failed = true; cancel();
+      failed = true; cancel(); unpress();
       line("");
       spot.hidden = true;
-      gw.classList.remove("has-cat");
+      gw.classList.remove("has-cat", "reach", "dancing");
     }
 
+    // The box and the bubble's room are there from the start, so the row never shifts when he arrives.
     spot.hidden = false;
     gw.classList.add("has-cat");
     // Load all four sheets before the cat shows, so a clip change never flashes blank.
-    Object.keys(CLIPS).forEach(function (k) {
+    var names = Object.keys(CLIPS);
+    names.forEach(function (k) {
       var im = new Image();
       im.onload = function () {
-        if (++loaded < 4 || failed || stage !== "load") return;
-        stage = "sit";
-        show("sit");
+        if (++loaded < names.length || failed || stage !== "load") return;
         // Weird was turned on while the sheets were loading: straight to the last line.
-        if (wm.get() === "weird") return better();
-        line("Click it.");
-        begin();
+        if (wm.get() === "weird") { stage = "sit"; show("sit"); return better(); }
+        if (still) { stage = "sit"; show("sit"); line("Click it."); return begin(); }
+        stage = "ready";
+        if (seen) walkOn();
       };
       im.onerror = fail;
       im.src = CLIPS[k].url;
     });
     document.addEventListener("weirdmode:change", function (e) {
-      if (e.detail && e.detail.mode === "weird" && (stage === "sit" || stage === "wave")) better();
+      if (!e.detail || e.detail.mode !== "weird" || pressing) return;
+      if (stage === "enter") visitor = true;
+      else if (stage === "ready") { stage = "sit"; show("sit"); better(); }
+      else if (stage === "sit" || stage === "reach") better();
     });
+    function onScreen() { seen = true; if (stage === "ready") walkOn(); else begin(); }
     if (window.IntersectionObserver) {
       var io = new IntersectionObserver(function (es) {
         if (!es.some(function (x) { return x.isIntersecting; })) return;
-        io.disconnect(); seen = true; begin();
+        io.disconnect(); onScreen();
       });
       io.observe(gwb);
     } else { seen = true; }

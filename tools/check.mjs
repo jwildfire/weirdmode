@@ -256,7 +256,9 @@ try {
     await ctx.addInitScript(RAF_COUNTER);
     const page = await ctx.newPage();
     const errors = watchErrors(page);
-    await page.goto(DEMO, { waitUntil: "load" });
+    // ?getweird=off: the home page opens in Normal on every load unless told not to (its Get weird skit); this
+    // section checks the library's own saved choice across a reload, so it asks the page to respect it.
+    await page.goto(DEMO + "?getweird=off", { waitUntil: "load" });
     await sleep(300);
     report(errors.length === 0, "a. demo page loads with no console errors", errors.join(" | "));
     const sw = await page.locator("#weirdmode-switch").count();
