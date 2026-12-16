@@ -1,5 +1,5 @@
 // Browser checks for the Light, Dark, Weird switch (data-switch-style="modes"), the weirdmode:scheme request,
-// and the home page's stepper and remembered look (weirdmode 0.16.0).
+// and the home page's stepper and remembered look (weirdmode 0.16.1).
 // Starts nothing itself: serve this folder, then run
 //   node tools/check-modes.mjs [base-url]          (default http://127.0.0.1:4897/)
 // Needs Playwright with Chromium (WEIRDMODE_PLAYWRIGHT, WEIRDMODE_CHANNEL=chrome as in check.mjs).

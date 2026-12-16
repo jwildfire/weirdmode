@@ -1,4 +1,4 @@
-// Browser checks for a catalog's characters file (weirdmode 0.16.0). Starts nothing itself: serve
+// Browser checks for a catalog's characters file (weirdmode 0.16.1). Starts nothing itself: serve
 // this folder, then run
 //   node tools/check-characters.mjs [base-url]          (default http://127.0.0.1:4897/)
 // Fixtures in test/characters/, byte for byte copies of the Hex Machine's contract fixtures:
@@ -146,8 +146,14 @@ const HOSTILE = [
   ["both asset and sheet", mut((d) => { clip0(d).sheet = "fish-jump"; })],
   ["neither asset nor sheet", mut((d) => { delete clip0(d).asset; })],
   ["a state not in the list", mut((d) => { clip0(d).state = "dance"; })],
-  ["a differing states list", mut((d) => { d.states = d.states.slice(0, -1); })],
-  ["states list reordered", mut((d) => { d.states = d.states.slice(1).concat(d.states[0]); })],
+  ["states not an array", mut((d) => { d.states = "sit stand"; })],
+  ["an empty states list", mut((d) => { d.states = []; })],
+  ["a duplicate word in the states list", mut((d) => { d.states.push("sit"); })],
+  ["a states word failing the id pattern", mut((d) => { d.states.push("Pounce"); })],
+  ["a states word over 32 characters", mut((d) => { d.states.push("a".repeat(33)); })],
+  ["65 states words", mut((d) => { d.states = ["sit", "cast", "jump"]; for (let i = 0; i < 62; i++) d.states.push("w" + i); })],
+  ["a states word constructor", mut((d) => { d.states.push("constructor"); })],
+  ["a then not in the file's own list", mut((d) => { d.states = d.states.filter((w) => w !== "stand"); d.props[0].clips[0].then = "stand"; })],
   ["<script> in a name", mut((d) => { d.characters[0].name = "<script>alert(1)</script>"; })],
   ["<script> in an alt", mut((d) => { d.characters[0].alt = "Orange <script>"; })],
   [":// in text", mut((d) => { d.props[0].alt = "see javascript://x"; })],
@@ -370,6 +376,23 @@ try {
     report(text.length <= 65536 && Buffer.byteLength(text) > 65536 && s.state === "failed" && s.reason === "too-large",
       "c10 Hostile: over 65,536 bytes in UTF-8 (fewer characters) is too large", text.length + " chars, " + Buffer.byteLength(text) + " bytes, " + JSON.stringify(s));
     await t.ctx.close();
+  }
+  // Accepted files. The Python validator (WEIRDMODE_CONTRACT) still demands the fixed 26 words, so it
+  // rejects these by design: they are never put to it.
+  {
+    const accept = [
+      ["a states list that adds pounce and type, with a clip using pounce", (d) => { d.states.push("pounce", "type"); d.props[0].clips[0].state = "pounce"; }, "fish", "pounce"],
+      ["a states list in a different order", (d) => { d.states = d.states.slice(1).concat(d.states[0]); }, "orange", "cast"],
+      ["a shorter states list that covers every clip", (d) => { d.states = ["jump", "sit", "cast"]; }, "orange", "sit"]];
+    for (const [name, f, who, st] of accept) {
+      const t = await open(browser, { chars: mut(f) });
+      const s = await weird(t);
+      const got = await t.page.evaluate(([w, x]) => ({ clip: window.weirdmode.clip(w, x), all: window.weirdmode.characters() }), [who, st]);
+      const listed = got.all.some((o) => o.id === who && o.states.indexOf(st) >= 0);
+      report(s.state === "ready" && s.reason === null && s.count === 2 && got.clip && got.clip.state === st && listed && t.errors.length === 0,
+        "c10 Accepted: " + name + " loads to ready, clip() and characters() show " + st, JSON.stringify(s) + " " + JSON.stringify(got.clip) + (t.errors.length ? " " + t.errors.join(" | ") : ""));
+      await t.ctx.close();
+    }
   }
   // The control: the fixture itself is valid to both.
   const pyFix = pyVerdict(CHARS_TEXT);

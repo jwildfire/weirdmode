@@ -136,7 +136,7 @@ weirdmode.refresh()         // bind elements added after load (titles, taglines,
 weirdmode.schemes           // "both" or "one": the modes switch shows Light and Dark, or one hex for the page's look (read-only)
 weirdmode.switch.get()      // { style: "modes"|"toggle"|"segments", face: "words"|"emoji"|"both"|"hex" } (style "modes" by default)
 weirdmode.switch.set({ style: "toggle", face: "emoji" }) // redraw every switch now; not saved; unknown values are ignored
-weirdmode.version           // "0.16.0"
+weirdmode.version           // "0.16.1"
 weirdmode.state             // "normal", "running", "still", "hidden" or "paused"
 
 document.addEventListener("weirdmode:change", e => e.detail.mode);
@@ -444,7 +444,7 @@ node tools/pull-catalog.mjs --from ../hexmachine --catalog ../hexmachine/catalog
 
 ### Characters
 
-Since 0.16.0 a catalog may have a characters file beside it, `characters-v1.json` (the Hex Machine's `hexmachine-characters` format, version 1). It says which catalog picture or sprite sheet shows which character or prop, in which state (`sit`, `wave`, `cast` and so on) and look (`plain`, `santa` and so on). A character slot shows one of them:
+Since 0.16.0 a catalog may have a characters file beside it, `characters-v1.json` (the Hex Machine's `hexmachine-characters` format, version 1). It says which catalog picture or sprite sheet shows which character or prop, in which state (`sit`, `wave`, `cast` and so on) and look (`plain`, `santa` and so on). Since 0.16.1 the state words come from the file's own `states` list (1 to 64 words, each a lowercase id of at most 32 characters, none twice), so a catalog may add states without a weirdmode release. A clip's `state` and `then` must be in that list. A character slot shows one of them:
 
 ```html
 <img src="orange.png" alt="Orange" data-weirdmode-character="orange" data-state="wave" data-look="santa">

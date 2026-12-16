@@ -1,4 +1,4 @@
-/*! weirdmode 0.16.0 | https://github.com/jwildfire/weirdmode */
+/*! weirdmode 0.16.1 | https://github.com/jwildfire/weirdmode */
 /* Weird mode for any web page: a Light | Dark | Weird switch, and in Weird a set of animated
  * backgrounds (57 in all: 22 WebGL, 18 canvas and 17 seasonal; thirty in the cycle), and page
  * features you opt into by attribute. One file, no dependencies, no build step.
@@ -1839,7 +1839,7 @@
   // ---------------------------------------------------------------------------------------
   // Options, from the script tag that loaded this file
   // ---------------------------------------------------------------------------------------
-  var VERSION = "0.16.0";
+  var VERSION = "0.16.1";
   var root = doc.documentElement;
   var me = doc.currentScript;
   if (!me) {
@@ -2719,7 +2719,6 @@
   // sha256 that is not the one loaded means another release: "stale", not used.
   var CHR = { state: "off", reason: null, count: 0, checked: null }, CHR_LIST = [], CHR_WANT = false, CHR_TOK = 0,
     CHR_HASH = null, CHR_RAW = null, CHR_MAX = 65536;
-  var CHR_STATES = "sit stand wave cheer loaf sleep peek jump walk run march cast fish look-up lift face roll hover beam shine leap rise light glow topple sink".split(" ");
   var CHR_TRAPS = "constructor prototype tostring tolocalestring valueof hasownproperty isprototypeof propertyisenumerable __proto__ __definegetter__ __definesetter__ __lookupgetter__ __lookupsetter__ tojson then".split(" ");
   var CHR_DOC = "format version name title home updated credit license catalog states characters props cast unclassified".split(" ");
   var CHR_CLIP = "state look sheet asset play scale faces travels then feet stride".split(" ");
@@ -2790,14 +2789,14 @@
     if (v && typeof v === "object") for (var k in v) if (own(v, k) && (RE_CHR_BAD.test(k) || !chrClean(v[k]))) return false;
     return true;
   }
-  function chrClip(c) {
+  function chrClip(c, S) {
     if (!chrObj(c) || !chrKeys(c, CHR_CLIP, [])) return null;
     var st = c.state, sh = own(c, "sheet"), pic = sh ? c.sheet : c.asset, ref, f = c.feet;
-    if (CHR_STATES.indexOf(st) < 0 || !chrId(c.look) || c.look.length > 32 || sh === own(c, "asset") || !chrId(pic)) return null;
+    if (!S[st] || !chrId(c.look) || c.look.length > 32 || sh === own(c, "asset") || !chrId(pic)) return null;
     ref = (sh ? CHR_RAW.s : CHR_RAW.a)[pic];
     if (!ref || c.play !== ref.p || (c.scale !== "small" && c.scale !== "large") || typeof c.travels !== "boolean" ||
         (own(c, "faces") && c.faces !== "right" && c.faces !== "left") ||
-        (own(c, "then") && (CHR_STATES.indexOf(c.then) < 0 || c.then === st || c.play !== "once")) ||
+        (own(c, "then") && (!S[c.then] || c.then === st || c.play !== "once")) ||
         (own(c, "feet") && !(f instanceof Array && f.length === 2 && catInt(ref.w, 1, 4096) && catInt(ref.h, 1, 4096) &&
           catInt(f[0], 0, ref.w - 1) && catInt(f[1], 0, ref.h - 1))) ||
         (own(c, "stride") && (!catInt(c.stride, 1, 2048) || c.travels !== true))) return null;
@@ -2808,14 +2807,19 @@
   // The whole document, or null. Clips whose picture weirdmode's own catalog checks dropped are left out.
   function chrRead(d) {
     var R = CHR_RAW, seen = Object.create(null), used = Object.create(null), chars = Object.create(null), unc = Object.create(null),
-      out = [], cr = d && d.catalog, k, i;
+      out = [], cr = d && d.catalog, S = Object.create(null), k, i;
     if (!R || !chrObj(d) || !chrKeys(d, CHR_DOC, CHR_DOC) || d.format !== "hexmachine-characters" || d.version !== 1 ||
         typeof d.name !== "string" || !/^[a-z0-9][a-z0-9-]{0,31}$/.test(d.name) || !chrText(d.title, 80) || !chrText(d.credit, 120) ||
         !chrText(d.license, 40) || typeof d.home !== "string" || !/^https:\/\/[^\s"'<>@]{1,192}$/.test(d.home) ||
         typeof d.updated !== "string" || !/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(d.updated) ||
         !chrObj(cr) || !chrKeys(cr, ["file", "sha256"], ["file", "sha256"]) || typeof cr.file !== "string" ||
         !/^[a-z0-9][a-z0-9._-]{0,59}\.json$/.test(cr.file) || typeof cr.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(cr.sha256) ||
-        JSON.stringify(d.states) !== JSON.stringify(CHR_STATES)) return null;
+        !(d.states instanceof Array) || d.states.length < 1 || d.states.length > 64) return null;
+    // The file's own "states" list is the authority: each word an id of at most 32 characters, none twice.
+    for (i = 0; i < d.states.length; i++) {
+      if (!chrId(d.states[i]) || d.states[i].length > 32 || S[d.states[i]]) return null;
+      S[d.states[i]] = 1;
+    }
     for (k in d) if (own(d, k) && k !== "home" && !chrClean(d[k])) return null;
     function owners(list, kind) {
       if (!(list instanceof Array)) return false;
@@ -2825,7 +2829,7 @@
             !chrText(o.name, 60) || !chrText(o.alt, 200) || !(o.clips instanceof Array) || o.clips.length < 1 || o.clips.length > 128) return false;
         seen[o.id] = 1;
         for (j = 0; j < o.clips.length; j++) {
-          c = chrClip(o.clips[j]);
+          c = chrClip(o.clips[j], S);
           if (!c) return false;
           var key = c.state + " " + c.look + " " + c.scale, pic = c.sheet || c.asset;
           if (keys[key] || used[pic]) return false;
