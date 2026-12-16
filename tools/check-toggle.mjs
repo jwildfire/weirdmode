@@ -1,4 +1,4 @@
-// Browser checks for the home page's big standard switch and the theme button (weirdmode 0.14.0).
+// Browser checks for the home page's big standard switch and the theme button (weirdmode 0.15.0).
 // Starts nothing itself: serve this folder, then run
 //   node tools/check-toggle.mjs [base-url]          (default http://127.0.0.1:4897/)
 // Needs Playwright with Chromium (WEIRDMODE_PLAYWRIGHT, WEIRDMODE_CHANNEL=chrome as in check.mjs).
@@ -55,9 +55,9 @@ async function open(browser, opts = {}) {
     }
     return r.abort();
   });
-  // Since 0.14.0 the home page asks for the Light, Dark, Weird switch (data-switch-style="modes"; checked in
-  // check-modes.mjs). These checks are about the two-part switch (t1 to t7), so the page is served with
-  // data-switch-style="segments" in its place; opts.toggle keeps the page's own.
+  // Since 0.15.0 the home page gets the Light, Dark, Weird switch by default (checked in check-modes.mjs). These
+  // checks are about the two-part switch (t1 to t7), so the page is served with data-switch-style="segments";
+  // opts.toggle keeps the page's own.
   if (!opts.toggle) await ctx.route(/\/index\.html(\?|#|$)/, async (r) => {
     const res = await r.fetch();
     const body = (await res.text()).replace(' data-switch-style="modes"', "").replace('<script src="weirdmode.js', '<script data-switch-style="segments" src="weirdmode.js');

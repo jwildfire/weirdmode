@@ -10,7 +10,7 @@
   // This page's own Light or Dark choice (made with the switch's hexes), applied before the first paint.
   try { var hs = localStorage.getItem("weirdmode-home-scheme"); if (hs === "light" || hs === "dark") document.documentElement.setAttribute("data-theme", hs); } catch (e) {}
 </script>
-<script src="weirdmode.js?v=0.14.0" id="weirdmode-script" data-switch-style="modes" data-seasonal="on" data-catalog="orange"
+<script src="weirdmode.js?v=0.15.0" id="weirdmode-script" data-seasonal="on" data-catalog="orange"
   data-icon-normal="demo/rainbow-hex.png" data-icon-all="demo/icon-orange.png" data-icon-holiday="demo/icon-tree.png"></script>
 <style>
   /* Light by default, dark when the system says so, and the switch's Light or Dark hex (html[data-theme]) over both. */
@@ -200,8 +200,8 @@
         data-weirdmode-images="source:catalog:hex, source:orange:hex, source:ohm, demo/cat-happy.svg, demo/cat-wink.svg, demo/cat-surprised.svg, demo/cat-sleepy.svg, demo/cat-love.svg, demo/cat-grumpy.svg, demo/cat-silly.svg">
     <h1 data-weirdmode-title=""><span data-weirdmode-title-accent>weird</span>mode</h1>
     </div>
-    <p class="tagline" data-weirdmode-taglines="Your website has been far too serious. We can help. | Now with one hundred percent more wobble. | The buttons still work. They just look happier. | Business in the front, party in the background. | Every page deserves a dance break. | Approved by nobody, enjoyed by everybody.">A Normal | Weird switch for your web pages.</p>
-    <p class="soft intro">One script line gives any page a Weird button. Weird adds moving backgrounds and playful titles, taglines and pictures. Normal puts everything back exactly as it was.</p>
+    <p class="tagline" data-weirdmode-taglines="Your website has been far too serious. We can help. | Now with one hundred percent more wobble. | The buttons still work. They just look happier. | Business in the front, party in the background. | Every page deserves a dance break. | Approved by nobody, enjoyed by everybody.">A Light | Dark | Weird switch for your web pages.</p>
+    <p class="soft intro">One script line gives any page a Light, Dark and Weird switch. Weird adds moving backgrounds and playful titles, taglines and pictures. Normal puts everything back exactly as it was.</p>
     <div class="pager" id="pager" role="group" tabindex="0" data-type="modes" aria-label="Switch types. Press Left or Right arrow, or use the buttons, to see the next type.">
       <div class="swhost" data-weirdmode-switch="big"></div>
       <div class="pstep">
@@ -248,12 +248,12 @@
       <span class="dot d5">5</span><span class="dot d6">6</span><span class="dot d7">7</span>
     </div>
     <ol class="legend">
-      <li><span class="n" aria-hidden="true">1</span><span><b>Backgrounds</b> Forty animated ones behind the page, plus seasonal. <code>data-seasonal="on"</code></span></li>
+      <li><span class="n" aria-hidden="true">1</span><span><b>Backgrounds</b> 57 animated ones behind the page, seventeen of them seasonal. <code>data-seasonal="on"</code></span></li>
       <li><span class="n" aria-hidden="true">2</span><span><b>Titles</b> A heading drawn in one of nineteen styles. <code>data-weirdmode-title</code></span></li>
       <li><span class="n" aria-hidden="true">3</span><span><b>Taglines</b> A line that rotates through your phrases. <code>data-weirdmode-taglines</code></span></li>
       <li><span class="n" aria-hidden="true">4</span><span><b>Pictures</b> An image that steps through a list. <code>data-weirdmode-images</code></span></li>
       <li><span class="n" aria-hidden="true">5</span><span><b>Ticker</b> A list that scrolls along the foot of the window. <code>data-weirdmode-ticker</code></span></li>
-      <li><span class="n" aria-hidden="true">6</span><span><b>Switch</b> One button; it docks in the ticker's end. See <a href="#toggle">Toggle</a>. <code>data-switch-style</code></span></li>
+      <li><span class="n" aria-hidden="true">6</span><span><b>Switch</b> Light, Dark and Weird; it docks in the ticker's end. See <a href="#toggle">Toggle</a>. <code>data-switch-style</code></span></li>
       <li><span class="n" aria-hidden="true">7</span><span><b>Skits</b> Short scenes on the strip. Play one, or click the ticker: <span class="row" id="skit-row"></span></span></li>
       <li class="more"><span class="n" aria-hidden="true">+</span><span><b>Pictures from a catalog</b> Orange the cat's hexes, scenes and footers. <code>data-catalog="orange"</code></span></li>
       <li class="more"><span class="n" aria-hidden="true">+</span><span><b>Content for one mode</b> Shown in Weird only, or Normal only. <code>data-weirdmode-only</code></span></li>
@@ -264,9 +264,9 @@
 
   <section class="card" id="toggle" aria-labelledby="toggle-h">
     <h2 id="toggle-h">Toggle</h2>
-    <p>The switch is one button by default. Normal shows an invitation; Weird shows the way back, then the theme, skip and settings buttons. Every one below is live: press any of them and they all change together. The option that draws it is under it.</p>
+    <p>The switch is three hexes by default: Light, Dark and Weird. A page with no dark look gets two, its own look and Weird. One button (the toggle) and a two-part switch are options. In Weird the theme, skip and settings buttons follow. Every one below is live: press any of them and they all change together. The option that draws it is under it.</p>
     <div class="tgrid">
-      <div class="tcell"><b>Words (the default)</b><div data-weirdmode-switch="toggle" data-toggle-face="words"></div><code>data-toggle-face="words"</code></div>
+      <div class="tcell"><b>Words</b><div data-weirdmode-switch="toggle" data-toggle-face="words"></div><code>data-toggle-face="words"</code></div>
       <div class="tcell"><b>Emoji</b><div data-weirdmode-switch="toggle" data-toggle-face="emoji"></div><code>data-toggle-face="emoji"</code></div>
       <div class="tcell"><b>Emoji and words</b><div data-weirdmode-switch="toggle" data-toggle-face="both"></div><code>data-toggle-face="both"</code></div>
       <div class="tcell"><b>Rainbow hex</b><div data-weirdmode-switch="toggle" data-toggle-face="hex"></div><code>data-toggle-face="hex"</code></div>
@@ -276,7 +276,7 @@
         <div class="lds" role="group" aria-label="Light, Dark and Weird (a demo; Light and Dark change nothing here)"><button type="button" aria-pressed="true">Light</button><button type="button" aria-pressed="false">Dark</button><span data-weirdmode-switch="hex"></span></div>
         <code>data-weirdmode-switch="hex"</code></div>
       <div class="tcell"><b>Two parts</b><div data-weirdmode-switch="segments"></div><code>data-switch-style="segments"</code></div>
-      <div class="tcell"><b>Light, Dark and Weird</b><div data-weirdmode-switch="modes"></div><code>data-switch-style="modes"</code></div>
+      <div class="tcell"><b>Light, Dark and Weird (the default)</b><div data-weirdmode-switch="modes"></div><code>data-switch-style="modes"</code></div>
     </div>
     <h3>Try it on this page</h3>
     <p class="soft">This changes the switch in the corner (docked in the ticker strip while Weird is on) and the big one at the top. Nothing is saved.</p>
@@ -352,10 +352,10 @@
     <ul class="facts" data-weirdmode-ticker aria-label="About weirdmode">
       <li>One file, no dependencies, no build step</li>
       <li>Normal puts every page back exactly as it was</li>
-      <li>One Weird button, docked right here</li>
+      <li>One switch, docked right here</li>
       <li>Reduced motion gets a still picture</li>
       <li>Nothing runs while the tab is hidden</li>
-      <li>Forty backgrounds, plus seventeen for the seasons</li>
+      <li>57 backgrounds, seventeen of them for the seasons</li>
     </ul>
   </footer>
 </main>

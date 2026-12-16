@@ -1,5 +1,5 @@
 // Browser checks for the Light, Dark, Weird switch (data-switch-style="modes"), the weirdmode:scheme request,
-// and the home page's stepper and remembered look (weirdmode 0.14.0).
+// and the home page's stepper and remembered look (weirdmode 0.15.0).
 // Starts nothing itself: serve this folder, then run
 //   node tools/check-modes.mjs [base-url]          (default http://127.0.0.1:4897/)
 // Needs Playwright with Chromium (WEIRDMODE_PLAYWRIGHT, WEIRDMODE_CHANNEL=chrome as in check.mjs).
@@ -43,11 +43,13 @@ function report(ok, name, detail) {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: join(SHOTS, name + ".png") }); };
+// (test/features.html's own body colors come after these styles, hence !important in the m6 pages.)
 // A page that answers the request: html[data-theme="dark"] (or data-color-mode) gives it a dark look.
 const DARK_CSS = '<style>html[data-theme="dark"] body, html[data-color-mode="dark"] body { background: #15131f; color: #f3efe6; }</style>';
 
-// A page. opts.features: test/features.html with a weirdmode script tag carrying opts.attrs (default
-// data-switch-style="modes"), and opts.css (default DARK_CSS). Otherwise the home page as it is.
+// A page. opts.features: test/features.html with a weirdmode script tag carrying opts.attrs (no style: since 0.15.0
+// the default is modes), and opts.css (default DARK_CSS, so data-schemes auto gives Light and Dark). Otherwise the
+// home page as it is. A style sheet at https://cross.example/ is answered with no CORS header: a page cannot read it.
 async function open(browser, opts = {}) {
   const ctx = await browser.newContext(Object.assign({ viewport: { width: 1100, height: 860 } }, opts.ctx || {}));
   const t = { ctx, offHost: [], errors: [] };
@@ -55,6 +57,7 @@ async function open(browser, opts = {}) {
     const u = r.request().url();
     t.offHost.push(u);
     if (/^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(u)) return r.fulfill({ status: 200, contentType: "text/css", body: "" });
+    if (/^https:\/\/cross\.example\/.*\.css$/.test(u)) return r.fulfill({ status: 200, contentType: "text/css", body: 'html[data-theme="dark"] body { background: #15131f; }' });
     if (RE_ORANGE.test(u)) {
       const res = await r.fetch({ url: BASE + "test/catalog/" + u.replace(RE_ORANGE, "").replace(/[?#].*$/, "") });
       return r.fulfill({ response: res, headers: Object.assign({}, res.headers(), { "access-control-allow-origin": "*" }) });
@@ -64,7 +67,7 @@ async function open(browser, opts = {}) {
   if (opts.features) {
     await ctx.route(/\/test\/features\.html/, async (route) => {
       const res = await route.fetch();
-      const a = Object.entries(Object.assign({ "data-remember": "off", "data-switch-style": "modes" }, opts.attrs || {})).map(([k, v]) => " " + k + '="' + v + '"').join("");
+      const a = Object.entries(Object.assign({ "data-remember": "off" }, opts.attrs || {})).map(([k, v]) => " " + k + '="' + v + '"').join("");
       const body = (await res.text()).replace("</title>", "</title>\n" + (opts.css == null ? DARK_CSS : opts.css) + '\n<script src="../weirdmode.js"' + a + "></script>")
         .replace("<main>", "<main>" + (opts.slot || ""));
       await route.fulfill({ response: res, body, headers: Object.assign({}, res.headers(), { "content-type": "text/html" }) });
@@ -175,8 +178,9 @@ const theme = (p, n) => p.evaluate((n) => document.documentElement.getAttribute(
     report((await theme(p)) === "light" && (await p.evaluate(() => window.__scheme.join())) === "dark,dark,light", "m2 scheme(name) fires the same request as the hexes", await p.evaluate(() => window.__scheme.join()));
     report((await p.evaluate(() => Object.keys(localStorage).length)) === 0, "m2 nothing is stored (data-remember=off page; no scheme key)");
     await t.ctx.close();
-    // a page that ignores the request (no CSS for data-theme): Dark is asked for, Light stays pressed.
-    const t2 = await open(browser, { features: true, css: "" });
+    // a page that ignores the request (no CSS for data-theme): Dark is asked for, Light stays pressed. With no such CSS,
+    // auto would show one page hex (m6), so this page asks for both.
+    const t2 = await open(browser, { features: true, css: "", attrs: { "data-schemes": "both" } });
     await hex(t2.page, CORNER, "dark"); await sleep(600);
     b = await btns(t2.page, CORNER);
     report((await theme(t2.page)) === "dark" && pressedOf(b) === "light" && (await t2.page.evaluate(() => weirdmode.scheme())) === "light", "m2 a page that ignores the request stays light: Light pressed, scheme() light", pressedOf(b));
@@ -196,6 +200,14 @@ const theme = (p, n) => p.evaluate((n) => document.documentElement.getAttribute(
     await hex(t5.page, CORNER, "dark"); await sleep(500);
     report((await theme(t5.page)) === "dark" && (await t5.page.evaluate(() => document.documentElement.getAttribute("onclick"))) === null, "m2 an invalid data-scheme-attribute falls back to data-theme");
     await t5.ctx.close();
+    // weirdmode's own attributes are refused: data-weirdmode and data-weirdmode-* fall back to data-theme.
+    for (const own of ["data-weirdmode", "data-weirdmode-asset"]) {
+      const tw = await open(browser, { features: true, attrs: { "data-scheme-attribute": own } });
+      await hex(tw.page, CORNER, "dark"); await sleep(500);
+      const r = await tw.page.evaluate((own) => [document.documentElement.getAttribute("data-theme"), document.documentElement.getAttribute(own), weirdmode.get()], own);
+      report(r[0] === "dark" && r[1] !== "dark" && r[2] === "normal" && tw.errors.length === 0, "m2 data-scheme-attribute=" + own + " is refused: Dark sets data-theme, never " + own, JSON.stringify(r));
+      await tw.ctx.close();
+    }
     // the script tag's data-theme forces the verdict: the hexes still ask, the pressed one shows the forced look.
     const t6 = await open(browser, { features: true, attrs: { "data-theme": "light" } });
     await hex(t6.page, CORNER, "dark"); await sleep(500);
@@ -322,6 +334,123 @@ const theme = (p, n) => p.evaluate((n) => document.documentElement.getAttribute(
     await shot(t3.page, "home-modes-weird-375");
     report(t2.errors.length === 0 && t3.errors.length === 0, "m5 no console errors (system dark, 375 px)", t2.errors.join(" | ") + t3.errors.join(" | "));
     await t3.ctx.close();
+  }
+
+  // m6 (0.15.0): modes is the default; a toggle face keeps the toggle; data-schemes auto, both and one; the one page
+  // hex; weirdmode.schemes; refresh(); the bare token.
+  const kinds = (p, sel) => btns(p, sel).then((b) => (b || []).map((x) => x.part).join());
+  const pg = (p, sel) => p.evaluate((sel) => { const b = document.querySelector(sel || "#weirdmode-switch").shadowRoot.querySelector(".wm-lt");
+    return { part: b.getAttribute("part"), label: b.getAttribute("aria-label"), title: b.title, fill: b.querySelector("path").getAttribute("fill"), pressed: b.getAttribute("aria-pressed") }; }, sel);
+  const errs = [];
+  {
+    // the default, with no switch attributes at all (the page has [data-theme] CSS): three hexes.
+    const t = await open(browser, { features: true });
+    const p = t.page;
+    const g = await p.evaluate(() => [weirdmode["switch"].get().style, weirdmode.schemes]);
+    report((await kinds(p, CORNER)) === "light,dark,weird" && g.join() === "modes,both", "m6 no switch attributes: the corner switch is the three hexes; switch.get().style is modes; schemes both", JSON.stringify(g));
+    const ro = await p.evaluate(() => { try { weirdmode.schemes = "one"; } catch (e) { /* strict callers */ } return weirdmode.schemes; });
+    report(ro === "both", "m6 weirdmode.schemes is read-only", ro);
+    errs.push(t); await t.ctx.close();
+  }
+  {
+    // a toggle face or toggle label with no style keeps the toggle (the tag, then a placement).
+    const t = await open(browser, { features: true, attrs: { "data-toggle-face": "emoji" }, slot: '<div id="pl" data-weirdmode-switch=""></div>' });
+    const g = await t.page.evaluate(() => weirdmode["switch"].get().style);
+    report((await kinds(t.page, CORNER)) === "toggle" && g === "toggle" && (await kinds(t.page, "#pl weirdmode-switch")) === "toggle", "m6 data-toggle-face alone on the tag: the toggle (corner and placements), switch.get() says toggle", g);
+    errs.push(t); await t.ctx.close();
+    const t2 = await open(browser, { features: true, attrs: { "data-toggle-on-label": "Go" }, slot: '<div id="pl" data-weirdmode-switch="modes"></div>' });
+    report((await kinds(t2.page, CORNER)) === "toggle" && (await kinds(t2.page, "#pl weirdmode-switch")) === "light,dark,weird", "m6 a toggle label alone: the toggle; a placement that says modes still gets hexes");
+    errs.push(t2); await t2.ctx.close();
+    const t3 = await open(browser, { features: true, slot: '<div id="pl" data-weirdmode-switch="" data-toggle-face="hex"></div><div id="pl2" data-weirdmode-switch=""></div>' });
+    report((await kinds(t3.page, CORNER)) === "light,dark,weird" && (await kinds(t3.page, "#pl weirdmode-switch")) === "toggle" && (await kinds(t3.page, "#pl2 weirdmode-switch")) === "light,dark,weird",
+      "m6 no style on the tag: a placement with its own data-toggle-face gets the toggle, one without gets the hexes");
+    errs.push(t3); await t3.ctx.close();
+    const t4 = await open(browser, { features: true, attrs: { "data-toggle-face": "emoji", "data-switch-style": "modes" } });
+    report((await kinds(t4.page, CORNER)) === "light,dark,weird", "m6 data-switch-style=modes named with a toggle face: the hexes");
+    errs.push(t4); await t4.ctx.close();
+  }
+  {
+    // auto: no [data-theme CSS: one page hex; inside @media: both; a cross-origin sheet that cannot be read: skipped.
+    const t = await open(browser, { features: true, css: "" });
+    const p = t.page;
+    report((await kinds(p, CORNER)) === "light,weird" && (await p.evaluate(() => weirdmode.schemes)) === "one", "m6 auto, a page with no [data-theme] CSS: two hexes (the page's look, Weird); schemes one", await kinds(p, CORNER));
+    let h = await pg(p);
+    report(h.part === "light" && h.label === "Light mode" && h.title === "Light mode" && h.fill === "#fff" && h.pressed === "true", "m6 light page: the page hex is white, named Light mode, part light, pressed in Normal", JSON.stringify(h));
+    await shot(p, "corner-two-light-normal");
+    const before = await p.evaluate(() => document.body.innerHTML);
+    const attrs0 = await p.evaluate(() => [...document.documentElement.attributes].map((a) => a.name + "=" + a.value).filter((x) => !/^data-weirdmode/.test(x)).join());
+    await hex(p, CORNER, "weird"); await sleep(700);
+    h = await pg(p);
+    report(pressedOf(await btns(p, CORNER)) === "weird" && h.pressed === "false" && (await kinds(p, CORNER)) === "light,weird,theme,next,settings", "m6 Weird: only Weird pressed; the controls follow", await kinds(p, CORNER));
+    await shot(p, "corner-two-light-weird");
+    await hex(p, CORNER, "light"); await sleep(700);
+    const after = await p.evaluate(() => document.body.innerHTML);
+    const attrs1 = await p.evaluate(() => [...document.documentElement.attributes].map((a) => a.name + "=" + a.value).filter((x) => !/^data-weirdmode/.test(x)).join());
+    report((await p.evaluate(() => weirdmode.get())) === "normal" && after === before && attrs1 === attrs0 && (await p.evaluate(() => window.__scheme.length)) === 0 && pressedOf(await btns(p, CORNER)) === "light",
+      "m6 the page hex in Weird: back to Normal, the page byte for byte as it was, no weirdmode:scheme, no attribute set", JSON.stringify([attrs0, attrs1, after === before]));
+    // the verdict changes: the page turns itself dark; the page hex follows.
+    await p.evaluate(() => { document.body.style.background = "#15131f"; document.body.style.color = "#f3efe6"; }); await sleep(600);
+    h = await pg(p);
+    report(h.part === "dark" && h.label === "Dark mode" && h.fill === "#1d1a2f" && h.pressed === "true" && (await kinds(p, CORNER)) === "dark,weird", "m6 the page turns dark: the page hex turns near-black, Dark mode, part dark, still pressed", JSON.stringify(h));
+    await p.evaluate(() => { document.body.style.background = ""; document.body.style.color = ""; }); await sleep(600);
+    h = await pg(p);
+    report(h.part === "light" && h.fill === "#fff" && h.label === "Light mode", "m6 and back to light", JSON.stringify(h));
+    report((await p.evaluate(() => weirdmode.scheme("dark"))) === true && (await p.evaluate(() => window.__scheme.join())) === "dark", "m6 scheme(\"dark\") still sends the request with one page hex");
+    // refresh(): the page adds [data-theme] CSS; the corner is drawn anew with Light and Dark.
+    await p.evaluate(() => { document.documentElement.removeAttribute("data-theme"); const st = document.createElement("style"); st.textContent = '@media screen { html[data-theme="dark"] body { background: #15131f; } }'; document.head.appendChild(st); weirdmode.refresh(); });
+    await sleep(300);
+    report((await kinds(p, CORNER)) === "light,dark,weird" && (await p.evaluate(() => weirdmode.schemes)) === "both", "m6 refresh() after [data-theme] CSS (inside @media) is added: Light and Dark; schemes both", await kinds(p, CORNER));
+    errs.push(t); await t.ctx.close();
+    // a dark page with no [data-theme] CSS.
+    const t2 = await open(browser, { features: true, css: "<style>html, body { background: #15131f !important; color: #f3efe6 !important; }</style>" });
+    h = await pg(t2.page);
+    report((await kinds(t2.page, CORNER)) === "dark,weird" && h.label === "Dark mode" && h.fill === "#1d1a2f" && h.pressed === "true", "m6 dark page: the page hex is near-black, named Dark mode, part dark, pressed", JSON.stringify(h));
+    await shot(t2.page, "corner-two-dark-normal");
+    errs.push(t2); await t2.ctx.close();
+    // a style sheet from another site, which the page may not read: skipped, nothing thrown.
+    const t3 = await open(browser, { features: true, css: '<link rel="stylesheet" href="https://cross.example/theme.css">' });
+    const cr = await t3.page.evaluate(() => { const s = [...document.styleSheets].find((x) => /cross\.example/.test(x.href || "")); let thrown = false; try { s.cssRules; } catch (e) { thrown = true; } return [!!s, thrown, weirdmode.schemes]; });
+    report(cr.join() === "true,true,one" && t3.errors.length === 0 && (await kinds(t3.page, CORNER)) === "light,weird", "m6 a cross-origin style sheet that cannot be read is skipped: no error, one page hex", JSON.stringify(cr));
+    errs.push(t3); await t3.ctx.close();
+  }
+  {
+    // data-schemes both and one force the form.
+    const t = await open(browser, { features: true, css: "", attrs: { "data-schemes": "both" } });
+    report((await kinds(t.page, CORNER)) === "light,dark,weird" && (await t.page.evaluate(() => weirdmode.schemes)) === "both", "m6 data-schemes=both with no [data-theme] CSS: Light and Dark");
+    errs.push(t); await t.ctx.close();
+    const t2 = await open(browser, { features: true, attrs: { "data-schemes": "one" }, slot: '<div id="pl" data-weirdmode-switch="modes big"></div>' });
+    report((await kinds(t2.page, CORNER)) === "light,weird" && (await kinds(t2.page, "#pl weirdmode-switch")) === "light,weird" && (await t2.page.evaluate(() => weirdmode.schemes)) === "one", "m6 data-schemes=one with [data-theme] CSS: one page hex, in the corner and in a placement");
+    errs.push(t2); await t2.ctx.close();
+    const t3 = await open(browser, { features: true, css: "", attrs: { "data-scheme-attribute": "off" } });
+    report((await kinds(t3.page, CORNER)) === "light,dark,weird", "m6 auto with data-scheme-attribute=off (the page listens): Light and Dark");
+    errs.push(t3); await t3.ctx.close();
+  }
+  // bare: in a mock site header, light and dark; the corner switch keeps its controls.
+  for (const sch of ["light", "dark"]) {
+    const hd = sch === "dark" ? "#15131f" : "#ffffff", ink = sch === "dark" ? "#f3efe6" : "#222";
+    const css = "<style>body { margin: 0; background: " + hd + " !important; color: " + ink + " !important; } .site { display: flex; align-items: center; gap: 20px; padding: 10px 20px; font: 16px/1.4 system-ui, sans-serif; border-bottom: 1px solid #8884; } .site nav { margin-left: auto; display: flex; gap: 16px; align-items: center; } .site a { color: inherit; }" +
+      ' html[data-theme="dark"] body { background: #15131f; }</style>';
+    const head = '<header class="site" id="site"><b>My site</b><nav><a href="#">Home</a><a href="#">Blog</a><a href="#">About</a><span id="bare" data-weirdmode-switch="modes bare"></span><span id="bt" data-weirdmode-switch="toggle bare"></span></nav></header>';
+    const t = await open(browser, { features: true, css, slot: head });
+    const p = t.page;
+    await p.evaluate((h) => document.body.insertBefore(document.getElementById("site"), document.body.firstChild), head);
+    await sleep(300);
+    const geo = await p.evaluate(() => { const n = document.querySelector("#site nav a").getBoundingClientRect(), b = document.querySelector("#bare weirdmode-switch").shadowRoot.querySelector(".wm-sw"), r = b.getBoundingClientRect(), s = getComputedStyle(b);
+      return { mid: Math.round(Math.abs((r.top + r.bottom) / 2 - (n.top + n.bottom) / 2)), h: Math.round(r.height), bg: s.backgroundColor, shadow: s.boxShadow, dark: b.classList.contains("wm-dark") }; });
+    report(geo.mid <= 3 && geo.h <= 48 && geo.bg === "rgba(0, 0, 0, 0)" && geo.shadow === "none" && geo.dark === (sch === "dark"), "m6 bare, " + sch + " header: no pill or shadow, at most 48 px tall, centered on the 16 px text", JSON.stringify(geo));
+    if (SHOTS) await p.locator("#site").screenshot({ path: join(SHOTS, "bare-header-" + sch + "-normal.png") });
+    await p.evaluate(() => weirdmode.set("weird")); await sleep(700);
+    const bk = await kinds(p, "#bare weirdmode-switch"), tk = await kinds(p, "#bt weirdmode-switch"), ck = await kinds(p, CORNER);
+    report(bk === "light,dark,weird" && tk === "toggle" && ck === "light,dark,weird,theme,next,settings", "m6 bare in Weird: only the mode buttons (modes and toggle); the corner switch still has its controls", JSON.stringify([bk, tk, ck]));
+    if (SHOTS) await p.locator("#site").screenshot({ path: join(SHOTS, "bare-header-" + sch + "-weird.png") });
+    errs.push(t); await t.ctx.close();
+  }
+  report(errs.every((x) => x.errors.length === 0), "m6 no console errors", errs.map((x) => x.errors.join(" | ")).join(""));
+  // the home page's top, for the record.
+  if (SHOTS) for (const w of [1100, 375]) {
+    const t = await open(browser, { ctx: { viewport: { width: w, height: 860 }, colorScheme: "light" } });
+    await t.page.screenshot({ path: join(SHOTS, "home-top-" + w + ".png") });
+    await t.ctx.close();
   }
 
   await browser.close();

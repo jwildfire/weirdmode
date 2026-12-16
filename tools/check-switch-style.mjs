@@ -1,4 +1,4 @@
-// Browser checks for the toggle switch, the new options and the home page's pager (weirdmode 0.14.0).
+// Browser checks for the toggle switch, the new options and the home page's pager (weirdmode 0.15.0).
 // Starts nothing itself: serve this folder, then run
 //   node tools/check-switch-style.mjs [base-url]          (default http://127.0.0.1:4897/)
 // Needs Playwright with Chromium (WEIRDMODE_PLAYWRIGHT, WEIRDMODE_CHANNEL=chrome as in check.mjs).
@@ -44,7 +44,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const FEATURES = BASE + "test/features.html";
 const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: join(SHOTS, name + ".png") }); };
 
-// A page. opts.features: serve test/features.html with a weirdmode script tag carrying opts.attrs.
+// A page. opts.features: serve test/features.html with a weirdmode script tag carrying opts.attrs. Since 0.15.0 the
+// default switch is the Light, Dark, Weird hexes (checked in check-modes.mjs); this file is about the toggle, so the
+// tag asks for it by name (data-switch-style="toggle") unless opts.attrs says otherwise.
 async function open(browser, opts = {}) {
   const ctx = await browser.newContext(Object.assign({ viewport: { width: 1280, height: 860 } }, opts.ctx || {}));
   const t = { ctx, requests: [], offHost: [], errors: [] };
@@ -61,7 +63,7 @@ async function open(browser, opts = {}) {
   if (opts.features) {
     await ctx.route(/\/test\/features\.html/, async (route) => {
       const res = await route.fetch();
-      const a = Object.entries(Object.assign({ "data-remember": "off" }, opts.attrs || {})).map(([k, v]) => " " + k + '="' + v + '"').join("");
+      const a = Object.entries(Object.assign({ "data-remember": "off", "data-switch-style": "toggle" }, opts.attrs || {})).map(([k, v]) => " " + k + '="' + v + '"').join("");
       const body = (await res.text()).replace("</title>", '</title>\n<script src="../weirdmode.js"' + a + "></script>");
       await route.fulfill({ response: res, body, headers: Object.assign({}, res.headers(), { "content-type": "text/html" }) });
     });
@@ -100,17 +102,17 @@ const count = (p, sel) => p.evaluate((s) => document.querySelectorAll(s).length,
 (async () => {
   const browser = await chromium.launch(process.env.WEIRDMODE_CHANNEL ? { channel: process.env.WEIRDMODE_CHANNEL } : {});
 
-  // 1: the default is the toggle: one button in Normal, three more in Weird, press again to go back.
+  // 1: the toggle (by name; the default from 0.12.0 to 0.14.0): one button in Normal, three more in Weird, press again to go back.
   {
     const t = await open(browser, { features: true });
     const p = t.page;
     const before = await p.evaluate(() => document.body.innerHTML);
     let b = await btns(p, CORNER);
     report(b && b.length === 1 && b[0].part === "toggle" && b[0].text === "Get weird?" && b[0].pressed === "false",
-      "s1 default, Normal: the corner switch is one toggle button, the words Get weird?, aria-pressed false", JSON.stringify(b));
+      "s1 toggle by name, Normal: the corner switch is one toggle button, the words Get weird?, aria-pressed false", JSON.stringify(b));
     report(b && /Get weird\?/.test(nameOf(b[0])) && /Turn Weird mode on/.test(nameOf(b[0])) && b[0].w >= 40 && b[0].h >= 40,
       "s1 its name says what pressing does, and it is at least 40 px", b && nameOf(b[0]) + " " + b[0].w + "x" + b[0].h);
-    report(!(await p.evaluate(() => !!document.querySelector("#weirdmode-switch").shadowRoot.querySelector(".wm-normal"))), "s1 no Normal | Weird segments by default");
+    report(!(await p.evaluate(() => !!document.querySelector("#weirdmode-switch").shadowRoot.querySelector(".wm-normal"))), "s1 no Normal | Weird segments with the toggle");
     await p.evaluate(() => document.querySelector("#weirdmode-switch").shadowRoot.querySelector(".wm-main").focus());
     await p.keyboard.press("Enter");
     await sleep(500);
@@ -429,7 +431,7 @@ const count = (p, sel) => p.evaluate((s) => document.querySelectorAll(s).length,
       return { type: pg.getAttribute("data-type"), style: g.style, face: g.face, count: document.getElementById("pcount").textContent, live: document.getElementById("plive").textContent, rows, bigSegments: !!bigH.querySelector(".wm-normal"), bigModes: !!bigH.querySelector(".wm-lt"), bigFace: bigH.querySelector(".wm-main") ? bigH.querySelector(".wm-main").innerText.trim().replace(/\s+/g, " ") + ([...bigH.querySelectorAll("svg")].some((v) => v.getClientRects().length) ? "[svg]" : "") : "", corner: document.querySelectorAll("#weirdmode-switch").length };
     });
     const s0 = await state();
-    report(s0.type === "modes" && s0.style === "modes" && s0.rows === 6 && s0.bigModes && s0.count === "1 / 6" && s0.live === "", "s11 the pager starts on Light, Dark, Weird (the page's data-switch-style, not stored), six legend rows, count 1 / 6, nothing announced yet", JSON.stringify(s0));
+    report(s0.type === "modes" && s0.style === "modes" && s0.rows === 6 && s0.bigModes && s0.count === "1 / 6" && s0.live === "", "s11 the pager starts on Light, Dark, Weird (the default switch style, not stored), six legend rows, count 1 / 6, nothing announced yet", JSON.stringify(s0));
     await p.evaluate(() => document.getElementById("pager").focus());
     const fr = await p.evaluate(() => { const e = document.getElementById("pager"), l = document.getElementById("plive"), r = l.getBoundingClientRect(); return [e.getAttribute("role"), e.getAttribute("aria-label").length > 0, e.tabIndex, l.getAttribute("aria-live"), r.width <= 1 && r.height <= 1, !document.getElementById("plabel") && !e.querySelector(".hint")]; });
     report(fr[0] === "group" && fr[1] && fr[2] === 0 && fr[3] === "polite" && fr[4] && fr[5], "s11 the pager is a focusable group with a name and a visually hidden live region; no visible caption or hint", JSON.stringify(fr));
@@ -600,7 +602,7 @@ const count = (p, sel) => p.evaluate((s) => document.querySelectorAll(s).length,
     await pg.goto(FEATURES, { waitUntil: "load" }); await sleep(500);
     await pg.evaluate(() => { weirdmode.set("weird"); weirdmode.set("normal"); weirdmode.refresh(); }); await sleep(300);
     const rd = await pg.evaluate(() => window.__ready);
-    report(rd.length === 1 && rd[0][0] === "normal" && rd[0][1] === "0.14.0" && rd[0][2] === "normal", "s13 weirdmode:ready fires once, with mode and version, and the attribute is already there", JSON.stringify(rd));
+    report(rd.length === 1 && rd[0][0] === "normal" && rd[0][1] === "0.15.0" && rd[0][2] === "normal", "s13 weirdmode:ready fires once, with mode and version, and the attribute is already there", JSON.stringify(rd));
     await ctx.close();
     // sidebar top
     for (const [attrs, via, want] of [[{}, "default", 12], [{ "data-sidebar-top": "64" }, "data-sidebar-top=64", 64]]) {

@@ -1,4 +1,4 @@
-// Browser checks for packs (weirdmode 0.14.0): the Themes choice and the Holiday pack.
+// Browser checks for packs (weirdmode 0.15.0): the Themes choice and the Holiday pack.
 // Starts nothing itself: serve this folder, then run
 //   node tools/check-packs.mjs [base-url]          (default http://127.0.0.1:4897/)
 // Uses test/features.html, test/catalog.html with the holiday fixture (made by
@@ -107,7 +107,7 @@ const shadow = (page, js) => page.evaluate(new Function("return (function (r) {"
   {
     const t = await open(browser, { attrs: { "data-rotate": "1" } });
     const p = t.page;
-    report(await p.evaluate(() => weirdmode.pack() === null && weirdmode.version === "0.14.0"), "k1 All: pack() is null at load, version 0.14.0");
+    report(await p.evaluate(() => weirdmode.pack() === null && weirdmode.version === "0.15.0"), "k1 All: pack() is null at load, version 0.15.0");
     await p.evaluate(() => weirdmode.set("weird"));
     await sleep(400);
     const s = await feat(p);
@@ -215,8 +215,10 @@ const shadow = (page, js) => page.evaluate(new Function("return (function (r) {"
     const reqs = t.requests.filter((u) => /\.json(\?|$)/.test(u));
     report(reqs.length === 1, "k4 one catalog request, nothing else fetched for packs", reqs.length + " JSON request(s)");
     // In All the tagged pictures (made for June) are not shown in December.
+    // The slot's picture is loaded before it is shown (and before data-weirdmode-asset changes), so the time this
+    // takes varies: wait for the December header (up to 5 s) instead of a fixed 300 ms.
     await p.evaluate(() => weirdmode.pack("all"));
-    await sleep(300);
+    await p.waitForFunction(() => document.getElementById("slot-header").getAttribute("data-weirdmode-asset") === "header-menorah", null, { timeout: 5000 }).catch(() => {});
     const s = await p.evaluate(() => document.getElementById("slot-header").getAttribute("data-weirdmode-asset"));
     report(s === "header-menorah", "k4 back to All: the header slot shows the December header, not the June-only placeholders", s);
     await t.ctx.close();

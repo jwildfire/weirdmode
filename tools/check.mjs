@@ -214,11 +214,11 @@ async function textContrast(before, after) {
 }
 
 const browser = await chromium.launch(process.env.WEIRDMODE_CHANNEL ? { channel: process.env.WEIRDMODE_CHANNEL } : {});
-// Since 0.12.0 the library draws the one-button toggle unless a page asks for data-switch-style="segments".
-// The checks in this file were written for the two-part switch, so every page they load is served with
-// data-switch-style="segments" on its weirdmode script tag, and scripts added by the checks get it too. The
-// toggle itself (the default) is checked in check-toggle.mjs and check-switch-style.mjs.
-// Since 0.14.0 the home page's tag asks for data-switch-style="modes"; that is taken off first, so it gets segments too.
+// Since 0.15.0 the library draws the Light, Dark, Weird hexes unless a page asks for another style (0.12.0 to 0.14.0:
+// the one-button toggle). The checks in this file were written for the two-part switch, so every page they load is
+// served with data-switch-style="segments" on its weirdmode script tag, and scripts added by the checks get it too.
+// The hexes (the default) are checked in check-modes.mjs, the toggle in check-toggle.mjs and check-switch-style.mjs.
+// A tag that still says data-switch-style="modes" has that taken off first, so it gets segments too.
 const seg = (html) => html.replace(/(<script src="(?:\.\.\/)?weirdmode\.js[^"]*"[^>]*?) data-switch-style="modes"/g, "$1")
   .replace(/<script src="(\.\.\/)?weirdmode\.js([^"]*)"(?![^>]*data-switch-style)/g, (m) => m + ' data-switch-style="segments"');
 const SEG_INIT = () => {
@@ -398,11 +398,17 @@ try {
     await sleep(800);
     const ids = await page.evaluate(() => [...document.querySelectorAll("#cycle .tile[data-drawn=yes]")].slice(0, 6).map((t) => t.getAttribute("data-id")));
     const t1 = await sampleTiles(page, ids);
+    // Under reduced motion the tile loop paints one still per visible tile, at most one new tile a frame, then
+    // stops. How long that takes depends on how many tiles are on screen and how fast the machine is, so a fixed
+    // window right after the first six were drawn sometimes caught the last few stills (the old flake). Wait
+    // until the calls stop (zero in a 400 ms window, up to 10 s), then require none in the next 800 ms.
+    let settle = 0, ms = 0;
+    for (; ms < 10000; ms += 400) { const n = await framesOver(page, 400); settle += n; if (n === 0) break; }
     const dFrames = await framesOver(page, 800);
     const t2 = await sampleTiles(page, ids);
     const still = t1.every((a, i) => changed(a, t2[i]) === 0), notBlank = t1.filter((a) => !blank(a)).length;
-    report(ids.length === 6 && still && notBlank === 6 && dFrames === 0, "d. reduced motion: tiles are still pictures, not blank, and nothing loops",
-      notBlank + " of " + ids.length + " not blank, unchanged " + still + ", rAF calls over 800 ms " + dFrames);
+    report(ids.length === 6 && still && notBlank === 6 && ms < 10000 && dFrames === 0, "d. reduced motion: tiles are still pictures, not blank, and nothing loops",
+      notBlank + " of " + ids.length + " not blank, unchanged " + still + ", rAF calls while the last stills were painted " + settle + ", then over 800 ms " + dFrames);
     report(errors.length === 0, "d. no console errors", errors.join(" | "));
     await ctx.close();
   }
