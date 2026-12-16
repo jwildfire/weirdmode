@@ -136,7 +136,7 @@ weirdmode.refresh()         // bind elements added after load (titles, taglines,
 weirdmode.schemes           // "both" or "one": the modes switch shows Light and Dark, or one hex for the page's look (read-only)
 weirdmode.switch.get()      // { style: "modes"|"toggle"|"segments", face: "words"|"emoji"|"both"|"hex" } (style "modes" by default)
 weirdmode.switch.set({ style: "toggle", face: "emoji" }) // redraw every switch now; not saved; unknown values are ignored
-weirdmode.version           // "0.15.0"
+weirdmode.version           // "0.16.0"
 weirdmode.state             // "normal", "running", "still", "hidden" or "paused"
 
 document.addEventListener("weirdmode:change", e => e.detail.mode);
@@ -442,6 +442,31 @@ For an offline copy, or for the checks, `tools/pull-catalog.mjs` copies a catalo
 node tools/pull-catalog.mjs --from ../hexmachine --catalog ../hexmachine/catalog-v1.json --to catalog
 ```
 
+### Characters
+
+Since 0.16.0 a catalog may have a characters file beside it, `characters-v1.json` (the Hex Machine's `hexmachine-characters` format, version 1). It says which catalog picture or sprite sheet shows which character or prop, in which state (`sit`, `wave`, `cast` and so on) and look (`plain`, `santa` and so on). A character slot shows one of them:
+
+```html
+<img src="orange.png" alt="Orange" data-weirdmode-character="orange" data-state="wave" data-look="santa">
+```
+
+`data-state` defaults to `sit` and `data-look` to `plain`; a look the character does not have falls back to `plain`. In Weird the slot shows that clip's picture, with the catalog's alt text, its dark copy on a dark page and its still under reduced motion; in Normal it is put back exactly. A slot keeps its own picture when the state has no clip, when the clip is a sprite sheet (sheets are not shown in slots yet), or when there is no characters file. It is never a button. Change `data-state` or `data-look`, then call `weirdmode.refresh()`.
+
+The file is read once, in Weird, from the catalog's own folder, only after the catalog is ready and only when the page has a character slot or calls `characters()` or `clip()`. It is never read in Normal or without a catalog. It is read with the same settings as the catalog (no credentials, 8 seconds), at most 65,536 bytes, and checked as the Hex Machine's own validator checks it: any fault and none of it is used. Its `catalog.sha256` must be the SHA-256 of the catalog as loaded; if not, the file belongs to another catalog release and is not used (`stale`). Where the browser cannot compute it (`crypto.subtle` needs https or localhost), the file is used and marked `unchecked`.
+
+```js
+weirdmode.charactersState   // { state, reason, count, checked }
+// state: off | loading | ready | none (no file) | failed | stale; checked: "sha256" | "unchecked" | null
+weirdmode.characters()      // [{ id, name, alt, kind: "character"|"prop", states, looks }], a copy
+weirdmode.clip("orange", "wave", "santa")  // the clip, falling back to look "plain", else null; with
+                                           // url, width and height (a sheet adds cellWidth, cellHeight,
+                                           // frames, fps, loop)
+weirdmode.catalog(catalogObject, base, charactersObject)  // the object form: characters come only
+                                           // as this third argument, checked the same way, "unchecked"
+```
+
+`weirdmode:characters` fires on `document` at each change of state, with `charactersState` as its detail.
+
 ### One shared timer
 
 Titles, taglines and pictures all change on the same tick, every 12 seconds by default.
@@ -639,7 +664,7 @@ python3 -m http.server 4897 --bind 127.0.0.1
 node tools/check.mjs http://127.0.0.1:4897/
 ```
 
-`tools/check-catalog.mjs` checks pictures from a catalog against `test/catalog.html`, using the copy of the fixture catalog in `test/catalog/` (made with `tools/pull-catalog.mjs`); `tools/check-sticker.mjs` checks the sticker sheet; `tools/check-toggle.mjs` checks the home page's big switch and theme button (against the two-part `segments` arrangement, which `check.mjs` and these older checks request with `data-switch-style="segments"`); `tools/check-modes.mjs` checks the Light, Dark, Weird switch (the default), the `weirdmode:scheme` request, `data-schemes` and the one page hex, the refused attribute names, the `bare` token and the home page's stepper and remembered look; `tools/check-switch-style.mjs` checks the toggle (asked for by name), its faces and labels, the hex placement, `refresh()`, `data-switch="controls"`, click-off, title-skip, skip, the ticker click, the home page's pager, the corner offset, the ready hook and the sidebar offset; `tools/check-skits.mjs` checks skits from a catalog with tiny sheets and a catalog it makes itself, served by request interception (no files needed); `tools/check-packs.mjs` checks packs and the Themes control, with the holiday fixture `test/catalog/catalog-holiday.json` (code-drawn placeholders, made with `tools/make-holiday-fixture.mjs`). All take the same address.
+`tools/check-catalog.mjs` checks pictures from a catalog against `test/catalog.html`, using the copy of the fixture catalog in `test/catalog/` (made with `tools/pull-catalog.mjs`); `tools/check-sticker.mjs` checks the sticker sheet; `tools/check-toggle.mjs` checks the home page's big switch and theme button (against the two-part `segments` arrangement, which `check.mjs` and these older checks request with `data-switch-style="segments"`); `tools/check-modes.mjs` checks the Light, Dark, Weird switch (the default), the `weirdmode:scheme` request, `data-schemes` and the one page hex, the refused attribute names, the `bare` token and the home page's stepper and remembered look; `tools/check-switch-style.mjs` checks the toggle (asked for by name), its faces and labels, the hex placement, `refresh()`, `data-switch="controls"`, click-off, title-skip, skip, the ticker click, the home page's pager, the corner offset, the ready hook and the sidebar offset; `tools/check-skits.mjs` checks skits from a catalog with tiny sheets and a catalog it makes itself, served by request interception (no files needed); `tools/check-packs.mjs` checks packs and the Themes control, with the holiday fixture `test/catalog/catalog-holiday.json` (code-drawn placeholders, made with `tools/make-holiday-fixture.mjs`); `tools/check-characters.mjs` checks the characters file and character slots against `test/characters.html`, with copies of the Hex Machine's contract fixtures in `test/characters/` and a set of hostile files (set `WEIRDMODE_CONTRACT` to the contract folder to have its `validate-characters.py` judge each one too). All take the same address.
 
 The home page (`index.html`) uses `data-catalog="orange"`. In the checks, requests to the Hex Machine's address are answered from the same fixture in `test/catalog/`, so no check reaches the network. `tools/check-catalog.mjs` checks the home page's slots, switches, pickers and offline behavior (checks w1 to w7). One separate run reads the real public catalog. It needs the network, and it is not part of the offline checks:
 

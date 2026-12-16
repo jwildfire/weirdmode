@@ -1,4 +1,4 @@
-/*! weirdmode 0.15.0 | https://github.com/jwildfire/weirdmode */
+/*! weirdmode 0.16.0 | https://github.com/jwildfire/weirdmode */
 /* Weird mode for any web page: a Light | Dark | Weird switch, and in Weird a set of animated
  * backgrounds (57 in all: 22 WebGL, 18 canvas and 17 seasonal; thirty in the cycle), and page
  * features you opt into by attribute. One file, no dependencies, no build step.
@@ -67,13 +67,14 @@
  *        number 1-19 (every title), taglines a line's text, pictures a list entry or "source:name".
  *      next, prev, shuffle, show and controls.open turn Weird on when it is off.
  *      catalog(source, base) .catalogState catalogAssets(type); parts and pins "catalog:<type>".
+ *      .charactersState characters() clip(id, state, look); catalog(object, base, characters) (see README).
  *      pack() pack(name|null) .packs: a pack narrows every part of Weird to things that belong
  *        together (the controls call packs "Themes"); catalog pictures join by tag.
  * Events on document: "weirdmode:change" (detail.mode), "weirdmode:background" (detail.id, .name),
  *      "weirdmode:hold" (detail.holding), "weirdmode:rotate" (detail.count, .title),
  *      "weirdmode:theme" (detail.dark), "weirdmode:ready" (detail.mode, .version; once, as the script runs),
  *      "weirdmode:parts" (detail.part, .on), "weirdmode:controls" (detail.level),
- *      "weirdmode:pin" (detail.part, .value), "weirdmode:catalog" (detail = catalogState),
+ *      "weirdmode:pin" (detail.part, .value), "weirdmode:catalog" (detail = catalogState), "weirdmode:characters",
  *      "weirdmode:pack" (detail.pack, null for All), "weirdmode:skit" (detail.name, .playing),
  *      "weirdmode:scheme" (detail.scheme "light"|"dark"; cancelable: then no attribute is set).
  * Attribute: <html data-weirdmode="normal|weird">, set in both modes as soon as the script runs.
@@ -82,7 +83,8 @@
  *   [data-weirdmode-taglines="a | b | c"]  rotating text
  *   img[data-weirdmode-images="a.png, source:name"]  rotating pictures; [data-weirdmode-tilt] frames it;
  *                                           data-weirdmode-click="off" stops a click from advancing it
- *   [data-weirdmode-ticker]                 a full-width scrolling strip flush with the bottom of the window;
+ *   img[data-weirdmode-character="orange" data-state="sit" data-look="plain"]  a character's still picture
+ *   [data-weirdmode-ticker]                a full-width scrolling strip flush with the bottom of the window;
  *                                           a bottom switch docks inside it at the end, as one bar
  *   [data-weirdmode-only="weird|normal"]    shown in that mode only
  * Page buttons: [data-weirdmode-set="normal|weird"] [data-weirdmode-toggle] (both get aria-pressed)
@@ -1837,7 +1839,7 @@
   // ---------------------------------------------------------------------------------------
   // Options, from the script tag that loaded this file
   // ---------------------------------------------------------------------------------------
-  var VERSION = "0.15.0";
+  var VERSION = "0.16.0";
   var root = doc.documentElement;
   var me = doc.currentScript;
   if (!me) {
@@ -2217,7 +2219,12 @@
       if (!r) { r = { el: el, list: p.list, sources: p.sources, kinds: p.kinds, i: -1, si: -1, using: null, token: 0, orig: null }; IMGS.push(r); }
       else { r.list = p.list; r.sources = p.sources; r.kinds = p.kinds; }
     });
+    // Character slots: a catalog picture named by the characters file (an images slot wins).
+    qsa("img[data-weirdmode-character]").forEach(function (el) {
+      if (!imgRec(el) && !el.hasAttribute("data-weirdmode-images")) IMGS.push({ el: el, chr: true, list: [], sources: [], kinds: {}, i: -1, si: -1, using: null, token: 0, orig: null });
+    });
     catalogMaybeLoad();
+    chrMaybeLoad();
   }
   function liveSource(r) {
     for (var i = 0; i < r.sources.length; i++) if (typeof SOURCES[r.sources[i]] === "function") return r.sources[i];
@@ -2230,12 +2237,13 @@
     return null;
   }
   // data-weirdmode-click="off": a click does not advance this picture (the page handles it), so it is not made a button.
-  function clickOff(el) { return el.getAttribute("data-weirdmode-click") === "off"; }
+  // A character slot is never a button.
+  function clickOff(el) { return el.getAttribute("data-weirdmode-click") === "off" || !el.hasAttribute("data-weirdmode-images"); }
   function claim(r) {
     if (r.orig) return;
     var el = r.el, alt = el.getAttribute("alt");
     r.orig = { src: el.getAttribute("src"), srcset: el.getAttribute("srcset"), tabindex: el.getAttribute("tabindex"),
-      role: el.getAttribute("role"), label: el.getAttribute("aria-label") };
+      role: el.getAttribute("role"), label: el.getAttribute("aria-label"), alt: alt };
     el.removeAttribute("srcset");
     if (clickOff(el)) return;
     el.setAttribute("tabindex", "0");
@@ -2248,7 +2256,7 @@
     var el = r.el, o = r.orig;
     el.removeAttribute("data-weirdmode-asset"); el.removeAttribute("data-weirdmode-asset-type");
     setAttr(el, "src", o.src); setAttr(el, "srcset", o.srcset); setAttr(el, "tabindex", o.tabindex);
-    setAttr(el, "role", o.role); setAttr(el, "aria-label", o.label);
+    setAttr(el, "role", o.role); setAttr(el, "aria-label", o.label); setAttr(el, "alt", o.alt);
     r.orig = null;
   }
   // The second argument a source gets: which try, a seed, the wanted kind and the size on screen.
@@ -2267,20 +2275,23 @@
   }
   function stepImg(r) {
     if (!featuresOn || OFF.pictures || !inPage(r.el)) return;
-    var token = ++r.token, tries = 0;
+    var token = ++r.token, tries = 0, ca = r.chr && chrAsset(r.el);
     r.catPicks = {};
+    // A character slot with no still picture to show keeps (or goes back to) its own.
+    if (r.chr && !ca) { releaseImg(r); return; }
     var fixed = imgPin(r), name = fixed ? null : (imgPinSource(r) || liveSource(r));
     // A catalog slot with nothing to show goes back to its own picture.
     if (!fixed && name === "catalog" && !catPool(r).length) { releaseImg(r); return; }
     if (name !== r.using) { r.using = name; r.si = -1; }
-    var count = fixed ? 1 : name ? 6 : r.list.length;
+    var count = ca || fixed ? 1 : name ? 6 : r.list.length;
     if (!count) return;
     claim(r);
     function attempt() {
       if (token !== r.token || !featuresOn) return;
       if (tries++ >= count) return;
       var got;
-      if (fixed) got = fixed;
+      if (ca) got = catShow(r, ca);
+      else if (fixed) got = fixed;
       else if (name) {
         r.si++;
         try { got = SOURCES[name](r.si, imgRequest(r, name)); } catch (e) { got = null; }
@@ -2350,6 +2361,7 @@
   }
   function catSet(state, error) {
     CAT.state = state;
+    if (state !== "ready") chrOff(); // the characters file goes with its catalog
     if (error !== undefined) CAT.error = error;
     if ((state === "failed" || state === "unsupported" || state === "empty") && win.console && console.info) {
       console.info("weirdmode: catalog " + (CAT.url || (typeof CAT.src === "string" ? CAT.src : "object")) +
@@ -2515,12 +2527,14 @@
     catSkitsRead(d, dir);
     if (!kept.length && !CAT_SKITS.length) { catSet("empty", null); return; }
     CAT_BASE = (Math.random() * 1000) | 0;
+    chrRaw(d);
     catSet("ready", null);
+    chrMaybeLoad();
     if (!kept.length) return;
     images.source("catalog", catalogPick);
     catRebuild();
   }
-  function catalog(source, base) {
+  function catalog(source, base, chars) {
     if (source === undefined) return catalogState();
     if (CAT.src !== null) {
       if (source !== CAT.src && win.console && console.info) console.info("weirdmode: catalog already set; this one is not used");
@@ -2532,6 +2546,8 @@
       var b = absUrl(typeof base === "string" && base ? base : (doc.baseURI || win.location.href));
       CAT.url = null;
       catRead(source, b.href);
+      // Its characters come only as a third argument (an object, checked the same way); never fetched.
+      if (chars && CAT.state === "ready") chrTake(chars, null);
       return catalogState();
     }
     var s = String(source), u = absUrl(s === "orange" ? CAT_ORANGE : s);
@@ -2542,47 +2558,62 @@
     return catalogState();
   }
   function catSlots() { return IMGS.filter(function (r) { return inPage(r.el) && r.sources.indexOf("catalog") >= 0; }); }
+  function chrSlots() { return IMGS.filter(function (r) { return r.chr && inPage(r.el); }); }
+  function catWant() { return catSlots().length || chrSlots().length || CHR_WANT || skitAlive(); }
   function catalogMaybeLoad() {
-    if (CAT.state !== "waiting" || catSched || !featuresOn || !(catSlots().length || skitAlive())) return;
+    if (CAT.state !== "waiting" || catSched || !featuresOn || !catWant()) return;
     catSched = true;
     function idle() {
       if (win.requestIdleCallback) win.requestIdleCallback(fetchNow, { timeout: 2000 }); else setTimeout(fetchNow, 200);
     }
     function fetchNow() {
       catSched = false;
-      if (CAT.state === "waiting" && featuresOn && (catSlots().length || skitAlive())) catFetch();
+      if (CAT.state === "waiting" && featuresOn && catWant()) catFetch();
     }
     if (doc.readyState === "complete") idle();
     else win.addEventListener("load", function onLoad() { win.removeEventListener("load", onLoad); idle(); });
   }
-  function catFetch() {
-    var x, done = false;
-    catSet("loading", null);
-    function end(err, text) {
-      if (done) return;
-      done = true;
-      if (err) { catSet("failed", err); return; }
-      var d;
-      try { d = JSON.parse(text); } catch (e) { catSet("failed", "not-json"); return; }
-      catRead(d, CAT.url);
-    }
+  // One GET, the same for the catalog and its characters file: no credentials, 8 s, at most max
+  // characters. done(error word or null, text, the address the answer came from).
+  function xget(url, max, done) {
+    var x, fin = false;
+    function end(err, t) { if (!fin) { fin = true; done(err, t, x && x.responseURL); } }
     try {
       x = new XMLHttpRequest();
-      x.open("GET", CAT.url, true);
+      x.open("GET", url, true);
       x.withCredentials = false;
       x.timeout = 8000;
-      x.onprogress = function (e) { if (e.loaded > CAT_MAX_BYTES) { end("too-large"); try { x.abort(); } catch (er) {} } };
+      x.onprogress = function (e) { if (e.loaded > max) { end("too-large"); try { x.abort(); } catch (er) {} } };
       x.ontimeout = function () { end("timeout"); };
       x.onerror = function () { end("network"); };
       x.onabort = function () { end("network"); };
       x.onload = function () {
         if (x.status < 200 || x.status > 299) { end(x.status ? "http-" + x.status : "network"); return; }
         var t = String(x.responseText || "");
-        if (t.length > CAT_MAX_BYTES) { end("too-large"); return; }
+        if (t.length > max) { end("too-large"); return; }
         end(null, t);
       };
       x.send();
     } catch (e) { end("network"); }
+  }
+  function catFetch() {
+    catSet("loading", null);
+    xget(CAT.url, CAT_MAX_BYTES, function (err, text) {
+      if (err) { catSet("failed", err); return; }
+      var d;
+      try { d = JSON.parse(text); } catch (e) { catSet("failed", "not-json"); return; }
+      // The sha256 of the catalog as read (its text as UTF-8), for the characters file to compare.
+      // Only the digest's promise is kept, not the text. No crypto.subtle (plain http): none.
+      CHR_HASH = null;
+      try {
+        CHR_HASH = win.crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)).then(function (b) {
+          var a = new Uint8Array(b), h = "";
+          for (var i = 0; i < a.length; i++) h += (a[i] < 16 ? "0" : "") + a[i].toString(16);
+          return h;
+        }, function () { return null; });
+      } catch (e) {}
+      catRead(d, CAT.url);
+    });
   }
   // A slot's types: "source:catalog:hex+character"; none named means all.
   function catKinds(r) {
@@ -2635,7 +2666,10 @@
     if (!r) return null;
     var pool = catPool(r);
     if (!pool.length) return null;
-    var a = pool[(CAT_BASE + Math.max(catSlots().indexOf(r), 0) + index) % pool.length];
+    return catShow(r, pool[(CAT_BASE + Math.max(catSlots().indexOf(r), 0) + index) % pool.length]);
+  }
+  // One catalog asset in slot r: its dark version on a dark page; under reduced motion a still.
+  function catShow(r, a) {
     var v = pageDark() && a.dark ? a.dark : a, info = { id: a.id, type: a.type, alt: a.alt };
     // Which asset each address stands for, kept on the slot itself and cleared at each step:
     // two assets may share one file, so a table shared by all slots would mix them up.
@@ -2666,16 +2700,207 @@
     var el = r.el, c = r.catPicks && own(r.catPicks, url) ? r.catPicks[url] : null, alt = el.getAttribute("alt");
     setAttr(el, "data-weirdmode-asset", c ? c.id : null);
     setAttr(el, "data-weirdmode-asset-type", c ? c.type : null);
+    if (r.chr && c) el.setAttribute("alt", c.alt);
     if (clickOff(el)) return;
     el.setAttribute("aria-label", c ? c.alt.replace(/\.$/, "") + ". Show the next picture" : (alt ? alt + ". " : "") + "Show the next picture");
   }
   function catRepick() {
     if (!featuresOn || CAT.state !== "ready") return;
     scanImgs();
-    catSlots().forEach(function (r) { stepImg(r); });
+    catSlots().concat(chrSlots()).forEach(function (r) { stepImg(r); });
     syncTimer();
   }
   doc.addEventListener("weirdmode:theme", catRepick);
+
+  // Characters ("hexmachine-characters" version 1, characters-v1.json beside the catalog): which catalog
+  // picture or sheet is which character, state and look. Fetched once, in Weird, from the catalog's own
+  // folder, only after the catalog is ready and only when a character slot or characters()/clip() asks.
+  // Checked as the Hex Machine's validate-characters.py does; any fault and none of it is used. A catalog
+  // sha256 that is not the one loaded means another release: "stale", not used.
+  var CHR = { state: "off", reason: null, count: 0, checked: null }, CHR_LIST = [], CHR_WANT = false, CHR_TOK = 0,
+    CHR_HASH = null, CHR_RAW = null, CHR_MAX = 65536;
+  var CHR_STATES = "sit stand wave cheer loaf sleep peek jump walk run march cast fish look-up lift face roll hover beam shine leap rise light glow topple sink".split(" ");
+  var CHR_TRAPS = "constructor prototype tostring tolocalestring valueof hasownproperty isprototypeof propertyisenumerable __proto__ __definegetter__ __definesetter__ __lookupgetter__ __lookupsetter__ tojson then".split(" ");
+  var CHR_DOC = "format version name title home updated credit license catalog states characters props cast unclassified".split(" ");
+  var CHR_CLIP = "state look sheet asset play scale faces travels then feet stride".split(" ");
+  var RE_CHR_BAD = /[\u0000-\u001f\u007f<>\\\/@]/; // control characters, HTML, paths, addresses ("://" has a "/")
+  function charactersState() { return { state: CHR.state, reason: CHR.reason, count: CHR.count, checked: CHR.checked }; }
+  function chrSet(state, reason, list, checked) {
+    CHR.state = state; CHR.reason = reason; CHR_LIST = list || []; CHR.count = CHR_LIST.length; CHR.checked = checked || null;
+    if ((state === "failed" || state === "stale") && win.console && console.info) console.info("weirdmode: characters not used (" + state + ", " + reason + ")");
+    fire("weirdmode:characters", charactersState());
+    if (featuresOn) chrSlots().forEach(stepImg);
+  }
+  function chrOff() { CHR_TOK++; CHR_RAW = null; if (CHR.state !== "off") chrSet("off", null); }
+  // The catalog document's own ids (as the validator reads it, before weirdmode drops anything): per
+  // asset its type, cell and how it plays; per sheet its cell and how it plays; the skit ids.
+  function chrRaw(d) {
+    function idx(l, f) {
+      var o = Object.create(null);
+      if (l instanceof Array) l.forEach(function (x) { if (x && typeof x === "object" && typeof x.id === "string") o[x.id] = f(x); });
+      return o;
+    }
+    function play(x) { return x.loop === true ? "loop" : "once"; }
+    CHR_RAW = {
+      a: idx(d.assets, function (x) { return { t: x.type, w: x.width, h: x.height, p: own(x, "frames") ? play(x) : "still" }; }),
+      s: idx(d.sheets, function (x) { return { w: x.cellWidth, h: x.cellHeight, p: play(x) }; }),
+      k: idx(d.skits, function () { return 1; })
+    };
+  }
+  function chrMaybeLoad() {
+    if (CHR.state !== "off" || !(CHR_WANT || chrSlots().length) || !featuresOn || CAT.state !== "ready" || !CAT.url || !CHR_RAW) return;
+    var tok = ++CHR_TOK, url = CAT.url.replace(/[?#].*$/, "").replace(/[^\/]*$/, "") + "characters-v1.json", hash = CHR_HASH;
+    function host(u) { return (/^https?:\/\/[^\/?#]*/i.exec(u || "") || [""])[0].toLowerCase(); }
+    chrSet("loading", null);
+    xget(url, CHR_MAX, function (err, t, from) {
+      if (tok !== CHR_TOK) return;
+      if (!err && from && host(from) !== host(url)) err = "redirect";
+      if (err) { chrSet(err === "http-404" ? "none" : "failed", err); return; }
+      var d, n = -1;
+      // The cap is in bytes (UTF-8), before parsing.
+      try { n = encodeURIComponent(t).replace(/%[0-9A-F]{2}/g, "x").length; d = JSON.parse(t); } catch (e) {}
+      if (n < 0 || n > CHR_MAX) { chrSet("failed", n < 0 ? "not-json" : "too-large"); return; }
+      if (d === undefined) { chrSet("failed", "not-json"); return; }
+      chrTake(d, hash);
+    });
+  }
+  // d: a parsed characters document. hash: a promise of the loaded catalog's sha256, or null (not checked).
+  function chrTake(d, hash) {
+    var tok = CHR_TOK, list = null;
+    try { list = chrRead(d); } catch (e) {}
+    if (!list) { chrSet("failed", "invalid"); return; }
+    if (!hash) { chrSet("ready", null, list, "unchecked"); return; }
+    hash.then(function (h) {
+      if (tok !== CHR_TOK) return;
+      if (h === null) chrSet("failed", "hash");
+      else if (h === d.catalog.sha256) chrSet("ready", null, list, "sha256"); else chrSet("stale", "sha256");
+    });
+  }
+  function chrId(v) { return typeof v === "string" && /^[a-z0-9][a-z0-9-]{0,63}$/.test(v) && CHR_TRAPS.indexOf(v) < 0; }
+  function chrText(s, hi) { return typeof s === "string" && s.length >= 1 && s.length <= hi && !RE_CHR_BAD.test(s); }
+  function chrObj(o) { return !!o && typeof o === "object" && !(o instanceof Array); }
+  // Only the keys in "keys", all of "need" present.
+  function chrKeys(o, keys, need) {
+    for (var k in o) if (own(o, k) && keys.indexOf(k) < 0) return false;
+    return need.every(function (k) { return own(o, k); });
+  }
+  // Every string under v, keys included: no control character, HTML, path or address.
+  function chrClean(v) {
+    if (typeof v === "string") return !RE_CHR_BAD.test(v);
+    if (v && typeof v === "object") for (var k in v) if (own(v, k) && (RE_CHR_BAD.test(k) || !chrClean(v[k]))) return false;
+    return true;
+  }
+  function chrClip(c) {
+    if (!chrObj(c) || !chrKeys(c, CHR_CLIP, [])) return null;
+    var st = c.state, sh = own(c, "sheet"), pic = sh ? c.sheet : c.asset, ref, f = c.feet;
+    if (CHR_STATES.indexOf(st) < 0 || !chrId(c.look) || c.look.length > 32 || sh === own(c, "asset") || !chrId(pic)) return null;
+    ref = (sh ? CHR_RAW.s : CHR_RAW.a)[pic];
+    if (!ref || c.play !== ref.p || (c.scale !== "small" && c.scale !== "large") || typeof c.travels !== "boolean" ||
+        (own(c, "faces") && c.faces !== "right" && c.faces !== "left") ||
+        (own(c, "then") && (CHR_STATES.indexOf(c.then) < 0 || c.then === st || c.play !== "once")) ||
+        (own(c, "feet") && !(f instanceof Array && f.length === 2 && catInt(ref.w, 1, 4096) && catInt(ref.h, 1, 4096) &&
+          catInt(f[0], 0, ref.w - 1) && catInt(f[1], 0, ref.h - 1))) ||
+        (own(c, "stride") && (!catInt(c.stride, 1, 2048) || c.travels !== true))) return null;
+    var x = {};
+    CHR_CLIP.forEach(function (k) { if (own(c, k)) x[k] = k === "feet" ? f.slice() : c[k]; });
+    return x;
+  }
+  // The whole document, or null. Clips whose picture weirdmode's own catalog checks dropped are left out.
+  function chrRead(d) {
+    var R = CHR_RAW, seen = Object.create(null), used = Object.create(null), chars = Object.create(null), unc = Object.create(null),
+      out = [], cr = d && d.catalog, k, i;
+    if (!R || !chrObj(d) || !chrKeys(d, CHR_DOC, CHR_DOC) || d.format !== "hexmachine-characters" || d.version !== 1 ||
+        typeof d.name !== "string" || !/^[a-z0-9][a-z0-9-]{0,31}$/.test(d.name) || !chrText(d.title, 80) || !chrText(d.credit, 120) ||
+        !chrText(d.license, 40) || typeof d.home !== "string" || !/^https:\/\/[^\s"'<>@]{1,192}$/.test(d.home) ||
+        typeof d.updated !== "string" || !/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(d.updated) ||
+        !chrObj(cr) || !chrKeys(cr, ["file", "sha256"], ["file", "sha256"]) || typeof cr.file !== "string" ||
+        !/^[a-z0-9][a-z0-9._-]{0,59}\.json$/.test(cr.file) || typeof cr.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(cr.sha256) ||
+        JSON.stringify(d.states) !== JSON.stringify(CHR_STATES)) return null;
+    for (k in d) if (own(d, k) && k !== "home" && !chrClean(d[k])) return null;
+    function owners(list, kind) {
+      if (!(list instanceof Array)) return false;
+      for (var i = 0; i < list.length; i++) {
+        var o = list[i], keys = Object.create(null), by = Object.create(null), clips = [], j, c, s;
+        if (!chrObj(o) || !chrKeys(o, ["id", "name", "alt", "clips"], []) || !chrId(o.id) || seen[o.id] ||
+            !chrText(o.name, 60) || !chrText(o.alt, 200) || !(o.clips instanceof Array) || o.clips.length < 1 || o.clips.length > 128) return false;
+        seen[o.id] = 1;
+        for (j = 0; j < o.clips.length; j++) {
+          c = chrClip(o.clips[j]);
+          if (!c) return false;
+          var key = c.state + " " + c.look + " " + c.scale, pic = c.sheet || c.asset;
+          if (keys[key] || used[pic]) return false;
+          keys[key] = used[pic] = 1;
+          (by[c.state] = by[c.state] || []).push(c.look);
+          clips.push(c);
+        }
+        for (s in by) if (by[s].indexOf("plain") < 0) return false;
+        if (clips.some(function (c) { return c.then && !by[c.then]; })) return false;
+        if (kind === "character") chars[o.id] = 1;
+        out.push({ id: o.id, name: o.name, alt: o.alt, kind: kind, clips: clips.filter(function (c) {
+          return c.asset ? !!catById(c.asset) : own(CAT_SHEETS, c.sheet);
+        }) });
+      }
+      return true;
+    }
+    if (!owners(d.characters, "character") || !owners(d.props, "prop") || !(d.unclassified instanceof Array)) return null;
+    // Every catalog sheet is a clip or unclassified (once), every character picture is a clip.
+    for (i = 0; i < d.unclassified.length; i++) {
+      var u = d.unclassified[i];
+      if (!chrObj(u) || !chrKeys(u, ["sheet", "reason"], ["sheet", "reason"]) || !chrId(u.sheet) || !R.s[u.sheet] ||
+          used[u.sheet] || unc[u.sheet] || !chrId(u.reason)) return null;
+      unc[u.sheet] = 1;
+    }
+    for (k in R.s) if (!used[k] && !unc[k]) return null;
+    for (k in R.a) if (R.a[k].t === "character" && !used[k]) return null;
+    // Who appears in which catalog asset, skit or sheet: catalog ids, character ids.
+    if (!chrObj(d.cast)) return null;
+    for (k in d.cast) {
+      if (!own(d.cast, k)) continue;
+      var m = d.cast[k], L = k === "assets" ? R.a : k === "sheets" ? R.s : k === "skits" ? R.k : null;
+      if (!L || !chrObj(m)) return null;
+      for (var id in m) {
+        if (!own(m, id)) continue;
+        var who = m[id];
+        if (!chrId(id) || !L[id] || (k === "assets" && L[id].t === "character") || !(who instanceof Array) || who.length < 1 ||
+            who.length > 16 || !who.every(function (w, n) { return typeof w === "string" && chars[w] && who.indexOf(w) === n; })) return null;
+      }
+    }
+    return out;
+  }
+  function catById(id) { for (var i = 0; i < CAT_ASSETS.length; i++) if (CAT_ASSETS[i].id === id) return CAT_ASSETS[i]; return null; }
+  // The clip for (state, look), else (state, "plain"), else null.
+  function chrFind(id, st, look) {
+    var o = null, i;
+    for (i = 0; CHR.state === "ready" && i < CHR_LIST.length; i++) if (CHR_LIST[i].id === id) o = CHR_LIST[i];
+    function at(l) { for (var j = 0; o && j < o.clips.length; j++) if (o.clips[j].state === st && o.clips[j].look === l) return o.clips[j]; return null; }
+    return at(look) || at("plain");
+  }
+  // A character slot's catalog asset: a clip with an asset (a sheet clip is not shown here).
+  function chrAsset(el) {
+    var c = chrFind(el.getAttribute("data-weirdmode-character"), el.getAttribute("data-state") || "sit", el.getAttribute("data-look") || "plain");
+    return c && c.asset ? catById(c.asset) : null;
+  }
+  function chrAsk() { if (!CHR_WANT) { CHR_WANT = true; catalogMaybeLoad(); chrMaybeLoad(); } }
+  function characters() {
+    chrAsk();
+    return CHR.state !== "ready" ? [] : CHR_LIST.map(function (o) {
+      var st = [], lk = [];
+      o.clips.forEach(function (c) { if (st.indexOf(c.state) < 0) st.push(c.state); if (lk.indexOf(c.look) < 0) lk.push(c.look); });
+      return { id: o.id, name: o.name, alt: o.alt, kind: o.kind, states: st, looks: lk };
+    });
+  }
+  function clip(id, st, look) {
+    chrAsk();
+    var c = chrFind(id, st, look == null ? "plain" : look), x, p;
+    if (!c) return null;
+    x = JSON.parse(JSON.stringify(c));
+    if (c.asset) { p = catById(c.asset); x.url = p.file; x.width = p.width; x.height = p.height; }
+    else {
+      p = CAT_SHEETS[c.sheet];
+      x.url = p.url; x.width = p.width; x.height = p.height; x.cellWidth = p.cw; x.cellHeight = p.ch; x.frames = p.frames; x.fps = p.fps; x.loop = p.loop;
+    }
+    return x;
+  }
 
   // The ticker: the element moves into a strip fixed to the bottom of the window, followed by a
   // copy hidden from assistive tech so the loop has no gap. A comment marks its place in the
@@ -3234,7 +3459,7 @@
     if (!OFF.titles) nextStyle();
     drawTitles();
     TAGS.forEach(function (r) { showTag(r, 1); });
-    IMGS.forEach(function (r) { if (!imgPin(r)) stepImg(r); });
+    IMGS.forEach(function (r) { if (!imgPin(r) && !r.chr) stepImg(r); });
     rotCount++;
     fire("weirdmode:rotate", { count: rotCount, title: titleStyle });
     return true;
@@ -3254,6 +3479,7 @@
     syncTimer();
     skitSchedule(true);
     catalogMaybeLoad();
+    chrMaybeLoad();
   }
   function leaveFeatures() {
     if (rotTimer) { clearInterval(rotTimer); rotTimer = 0; }
@@ -4311,7 +4537,7 @@
           "</div>";
       }).join("");
     } else if (n === "pictures") {
-      var ims = IMGS.filter(function (r) { return inPage(r.el); });
+      var ims = IMGS.filter(function (r) { return inPage(r.el) && !r.chr; });
       out = ims.map(function (r, k) {
         return (ims.length > 1 ? "<h4>Picture " + (k + 1) + "</h4>" : "") + '<div class="wm-grid">' +
           '<button type="button" class="wm-tile" data-act="pic" data-v="" aria-pressed="false"><span class="wm-face">?</span><span>Rotate</span></button>' +
@@ -4559,7 +4785,7 @@
       drawTitles();
       scanTags(); scanImgs();
       TAGS.forEach(function (r) { if (!r.nodes) showTag(r, 1); });
-      IMGS.forEach(function (r) { if (!r.orig) stepImg(r); });
+      IMGS.forEach(function (r) { if (!r.orig || r.chr) stepImg(r); });
       mountTicker();
       syncTimer();
     }
@@ -4944,7 +5170,7 @@
     pin: pin,
     pins: pins,
     pack: function (n) { return (arguments.length ? setPack(n) : PACK) || null; },
-    catalog: catalog,
+    catalog: catalog, characters: characters, clip: clip,
     catalogAssets: function (type) {
       if (CAT.state !== "ready") return [];
       return CAT_ASSETS.filter(function (a) { return type == null || a.type === type; }).map(function (a) { return JSON.parse(JSON.stringify(a)); });
@@ -4969,6 +5195,7 @@
   Object.defineProperty(api, "schemes", { get: function () { return SCHEMES || (SCHEMES = schemesFor()); } });
   Object.defineProperty(api, "panelSelector", { get: function () { return PANEL; } });
   Object.defineProperty(api, "catalogState", { get: catalogState });
+  Object.defineProperty(api, "charactersState", { get: charactersState });
   Object.defineProperty(api, "packs", { get: function () { return JSON.parse(JSON.stringify(PACKS)); } });
   win.weirdmode = api;
   if (CAT_ATTR && CAT_ATTR !== "off") catalog(CAT_ATTR);

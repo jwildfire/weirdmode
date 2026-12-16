@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Characters test page</title>
+<link rel="icon" href="data:,">
+<!-- Character slots, read from the fixture copies in characters/ (the Hex Machine's contract
+     fixtures). For tools/check-characters.mjs, which may rewrite the script tag as the page is served. -->
+<style>
+  body { margin: 0; background: #ffffff; color: #222222; font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 16px; }
+  .slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+  .slots img { display: block; width: 100%; height: 140px; object-fit: contain; background: #f3f0e8; }
+</style>
+<script src="../weirdmode.js" id="weirdmode-script" data-catalog="characters/fixture-catalog.json" data-controls="switch"></script>
+</head>
+<body>
+<main>
+  <h1>Characters test</h1>
+  <div class="slots">
+    <img id="chr-sit" src="catalog/orange-cutout.png" alt="Orange" data-weirdmode-character="orange">
+    <img id="chr-santa" src="catalog/orange-cutout.png" alt="Orange" data-weirdmode-character="orange" data-state="sit" data-look="santa">
+    <img id="chr-wave" src="catalog/orange-cutout.png" alt="Orange" data-weirdmode-character="orange" data-state="wave">
+    <img id="chr-sheet" src="catalog/orange-cutout.png" alt="Orange" data-weirdmode-character="orange" data-state="cast">
+    <img id="chr-nobody" src="catalog/orange-cutout.png" alt="Orange" data-weirdmode-character="nobody">
+  </div>
+</main>
+</body>
+</html>

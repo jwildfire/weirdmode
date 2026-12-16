@@ -1,4 +1,4 @@
-// Browser checks for pictures from a catalog (weirdmode 0.15.0). Starts nothing itself: copy the
+// Browser checks for pictures from a catalog (weirdmode 0.16.0). Starts nothing itself: copy the
 // fixture with tools/pull-catalog.mjs, serve this folder, then run
 //   node tools/check-catalog.mjs [base-url]          (default http://127.0.0.1:4897/)
 // The home page (index.html) uses data-catalog="orange": its checks answer the Hex Machine's
@@ -543,7 +543,7 @@ try {
   {
     const b = readFileSync(join(root, "weirdmode.js"));
     const gz = gzipSync(b, { level: 9 }).length;
-    report(b.length <= 276000 && gz <= 80000, "v15 Size: weirdmode.js at most 276,000 bytes, at most 80,000 gzipped", b.length + " bytes, " + gz + " gzipped");
+    report(b.length <= 291000 && gz <= 85000, "v15 Size: weirdmode.js at most 291,000 bytes, at most 85,000 gzipped", b.length + " bytes, " + gz + " gzipped");
   }
 
   // v16 Blog-like page.

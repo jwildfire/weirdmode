@@ -1,0 +1,111 @@
+{
+ "format": "hexmachine-characters",
+ "version": 1,
+ "name": "orange",
+ "title": "Orange the cat",
+ "home": "https://jwildfire.github.io/hexmachine/",
+ "updated": "2026-12-13",
+ "credit": "Orange the cat, from the Hex Machine",
+ "license": "MIT",
+ "catalog": {
+  "file": "fixture-catalog.json",
+  "sha256": "b5a8e48311cc6c3bd0919594de8939c9b7f56781eb105b6487cef332013c4ba1"
+ },
+ "states": [
+  "sit",
+  "stand",
+  "wave",
+  "cheer",
+  "loaf",
+  "sleep",
+  "peek",
+  "jump",
+  "walk",
+  "run",
+  "march",
+  "cast",
+  "fish",
+  "look-up",
+  "lift",
+  "face",
+  "roll",
+  "hover",
+  "beam",
+  "shine",
+  "leap",
+  "rise",
+  "light",
+  "glow",
+  "topple",
+  "sink"
+ ],
+ "characters": [
+  {
+   "id": "orange",
+   "name": "Orange",
+   "alt": "Orange the cat (fixture).",
+   "clips": [
+    {
+     "state": "sit",
+     "look": "plain",
+     "asset": "pose-sit",
+     "play": "still",
+     "scale": "large",
+     "travels": false,
+     "feet": [
+      150,
+      286
+     ]
+    },
+    {
+     "state": "cast",
+     "look": "plain",
+     "sheet": "fisher-cast",
+     "play": "loop",
+     "scale": "small",
+     "faces": "right",
+     "travels": false
+    }
+   ]
+  }
+ ],
+ "props": [
+  {
+   "id": "fish",
+   "name": "Fish",
+   "alt": "A fish that jumps out of the water (fixture).",
+   "clips": [
+    {
+     "state": "jump",
+     "look": "plain",
+     "sheet": "fish-jump",
+     "play": "once",
+     "scale": "small",
+     "travels": false
+    }
+   ]
+  }
+ ],
+ "cast": {
+  "assets": {
+   "hex-sit-crown": [
+    "orange"
+   ],
+   "header-menorah": [
+    "orange"
+   ],
+   "gif-hacker-small": [
+    "orange"
+   ],
+   "gif-walk": [
+    "orange"
+   ]
+  },
+  "skits": {
+   "fish-only": [
+    "orange"
+   ]
+  }
+ },
+ "unclassified": []
+}

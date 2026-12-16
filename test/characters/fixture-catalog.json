@@ -1,0 +1,305 @@
+{
+ "format": "weirdmode-catalog",
+ "version": 1,
+ "name": "orange",
+ "title": "Orange the cat",
+ "home": "https://jwildfire.github.io/hexmachine/",
+ "updated": "2026-12-13",
+ "credit": "Orange the cat, from the Hex Machine",
+ "license": "MIT",
+ "types": {
+  "character": "Characters",
+  "background": "Background pictures",
+  "hex": "Hexes",
+  "header": "Headers",
+  "footer": "Footers",
+  "scene": "Scenes",
+  "legacy": "Classic Orange"
+ },
+ "assets": [
+  {
+   "id": "pose-sit",
+   "type": "character",
+   "name": "Sitting",
+   "alt": "Orange the cat sitting.",
+   "public": true,
+   "file": "sprites/pose-sit.png",
+   "width": 300,
+   "height": 330,
+   "bytes": 47906,
+   "sha256": "a4540ce467b32cce475a4bac3bed8d47497859ece7fcbd714c1bb379779ea483",
+   "added": "2026-12-13",
+   "tags": [
+    "pose"
+   ],
+   "on": "any",
+   "crop": [
+    78,
+    82,
+    222,
+    287
+   ]
+  },
+  {
+   "id": "bg-nap",
+   "type": "background",
+   "name": "Nap (fixture stand-in)",
+   "alt": "Orange asleep.",
+   "public": true,
+   "file": "gifs/nap.gif",
+   "width": 281,
+   "height": 165,
+   "bytes": 155189,
+   "sha256": "f68bc50b71ddb8039970145a75d4a65219e2439f19f3d9aad0c201c6266ca5f2",
+   "frames": 8,
+   "ms": 4000,
+   "loop": true,
+   "added": "2026-12-13",
+   "tags": [
+    "fixture"
+   ],
+   "on": "light"
+  },
+  {
+   "id": "hex-sit-crown",
+   "type": "hex",
+   "name": "The champion",
+   "alt": "Orange in a crown and medal, on a kraft hex sticker.",
+   "public": true,
+   "file": "stickers/sit-crown.png",
+   "width": 256,
+   "height": 290,
+   "bytes": 76654,
+   "sha256": "6b4e8db031f48fbd53da9b3a33fa5f55ae34753d689dff1b116013427c32d92c",
+   "added": "2026-12-13",
+   "tags": [
+    "kraft",
+    "sit"
+   ],
+   "on": "any",
+   "dark": {
+    "file": "stickers/sleep-space.png",
+    "width": 256,
+    "height": 290,
+    "bytes": 88636,
+    "sha256": "db964c0a7a5b695a37d4a94e718434f12b191534ce1f3e7acfc8b0f2e82513a0"
+   }
+  },
+  {
+   "id": "header-menorah",
+   "type": "header",
+   "name": "Menorah (fixture stand-in)",
+   "alt": "Orange lighting the candles of a menorah.",
+   "public": true,
+   "file": "gifs/menorah.gif",
+   "width": 500,
+   "height": 240,
+   "bytes": 352839,
+   "sha256": "0ba7cd9c9660e910fd0381cbf5e07a7bf51f4841e2915cf273e46441cb842c25",
+   "frames": 12,
+   "ms": 8550,
+   "loop": true,
+   "added": "2026-12-13",
+   "tags": [
+    "holiday",
+    "fixture"
+   ],
+   "on": "any",
+   "months": [
+    12
+   ]
+  },
+  {
+   "id": "gif-hacker-small",
+   "type": "footer",
+   "name": "Hacker, small",
+   "alt": "Orange in a hoodie, typing at an old computer.",
+   "public": true,
+   "file": "gifs/hacker-small.gif",
+   "width": 504,
+   "height": 135,
+   "bytes": 79418,
+   "sha256": "f1a51dfa7a6000f9f9261bafb35c157d8d660ad830ebb229ac03d5a100827c6b",
+   "frames": 8,
+   "ms": 800,
+   "loop": true,
+   "added": "2026-12-13",
+   "tags": [
+    "footer"
+   ],
+   "on": "any"
+  },
+  {
+   "id": "gif-high-five-once",
+   "type": "footer",
+   "name": "High five, once",
+   "alt": "Orange at an old computer gives a high five, one time.",
+   "public": true,
+   "file": "gifs/high-five-once.gif",
+   "width": 504,
+   "height": 135,
+   "bytes": 955731,
+   "sha256": "cd2aa0b0b2445accedcdc5428bcf2e00e0608ee612301bdd4cc3cb99cd8a3ef1",
+   "frames": 76,
+   "ms": 11030,
+   "loop": false,
+   "added": "2026-12-13",
+   "tags": [
+    "footer",
+    "plays-once"
+   ],
+   "on": "any"
+  },
+  {
+   "id": "gif-walk",
+   "type": "scene",
+   "name": "Walk",
+   "alt": "Orange out for a stroll.",
+   "public": true,
+   "file": "gifs/walk.gif",
+   "width": 303,
+   "height": 178,
+   "bytes": 145067,
+   "sha256": "bc90aa761aeeed8277c21f9fca88dfd1b9fec2b3a03a32206e25499e69677c84",
+   "frames": 8,
+   "ms": 960,
+   "loop": true,
+   "added": "2026-12-13",
+   "tags": [
+    "scene"
+   ],
+   "on": "any"
+  },
+  {
+   "id": "legacy-cutout",
+   "type": "legacy",
+   "name": "The original cut-out",
+   "alt": "The first drawing of Orange the cat, head tilted.",
+   "public": true,
+   "file": "sprites/orange-cutout.png",
+   "width": 355,
+   "height": 360,
+   "bytes": 181546,
+   "sha256": "8ab37bdf58835efcce9e6bece9976516bf9f2d2c4e7a544d6cb2f3f10a399243",
+   "added": "2026-12-13",
+   "tags": [
+    "classic"
+   ],
+   "on": "any"
+  }
+ ],
+ "sheets": [
+  {
+   "id": "fisher-cast",
+   "name": "Orange casting",
+   "alt": "Orange the cat casting a fishing line.",
+   "file": "skits/fisher-cast.png",
+   "width": 408,
+   "height": 96,
+   "cellWidth": 102,
+   "cellHeight": 96,
+   "frames": 4,
+   "fps": 4,
+   "loop": true,
+   "bytes": 6084,
+   "sha256": "cfe6c63e660830ff49879484ee9db3a001311d277dfab881d5b93fe602363574",
+   "added": "2026-12-13",
+   "tags": [
+    "orange",
+    "fishing"
+   ]
+  },
+  {
+   "id": "fish-jump",
+   "name": "Fish jump",
+   "alt": "A fish jumping out of the water.",
+   "file": "skits/fish-jump.png",
+   "width": 352,
+   "height": 112,
+   "cellWidth": 88,
+   "cellHeight": 112,
+   "frames": 4,
+   "fps": 8,
+   "loop": false,
+   "bytes": 6839,
+   "sha256": "d586c90aced1f05577ebb3a6132f3e74dc46f0fc3db6834566e59179f81ee00a",
+   "added": "2026-12-13",
+   "tags": [
+    "fishing",
+    "plays-once"
+   ]
+  }
+ ],
+ "skits": [
+  {
+   "id": "fish-only",
+   "format": 1,
+   "name": "Fish jump (fixture)",
+   "alt": "Orange the cat casts; a fish jumps out of the water near the line.",
+   "direction": "ltr",
+   "maxMs": 3000,
+   "tags": [
+    "fixture"
+   ],
+   "actors": [
+    {
+     "id": "fisher",
+     "sheet": "fisher-cast",
+     "height": 48,
+     "x": 0.5,
+     "steps": [
+      {
+       "do": "once"
+      },
+      {
+       "do": "hold",
+       "ms": 1500
+      }
+     ]
+    },
+    {
+     "id": "fish",
+     "sheet": "fish-jump",
+     "height": 56,
+     "z": 1,
+     "attach": {
+      "actor": "fisher",
+      "dx": 40,
+      "dy": 0,
+      "at": 0.5
+     },
+     "steps": [
+      {
+       "do": "once"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "limits": {
+  "maxSheets": 48,
+  "maxSheetBytes": 200000,
+  "maxSheetWidth": 2048,
+  "maxSheetHeight": 2048,
+  "minFrames": 1,
+  "maxFrames": 32,
+  "minFps": 1,
+  "maxFps": 30,
+  "maxSkits": 24,
+  "maxActors": 6,
+  "maxSteps": 12,
+  "maxSkitMs": 60000,
+  "minHeight": 16,
+  "maxHeight": 200,
+  "maxLift": 300,
+  "maxZ": 10,
+  "minX": -0.2,
+  "maxX": 1.2,
+  "maxGap": 1000,
+  "maxOffset": 500,
+  "maxName": 60,
+  "maxAlt": 200,
+  "maxTags": 8
+ }
+}
