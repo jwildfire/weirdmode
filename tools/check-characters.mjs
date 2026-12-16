@@ -153,6 +153,8 @@ const HOSTILE = [
   ["a states word over 32 characters", mut((d) => { d.states.push("a".repeat(33)); })],
   ["65 states words", mut((d) => { d.states = ["sit", "cast", "jump"]; for (let i = 0; i < 62; i++) d.states.push("w" + i); })],
   ["a states word constructor", mut((d) => { d.states.push("constructor"); })],
+  ["a state that is a list holding a word", mut((d) => { d.props[0].clips[0].state = [d.props[0].clips[0].state]; })],
+  ["a then that is a list holding a word", mut((d) => { d.props[0].clips[0].then = ["stand"]; })],
   ["a then not in the file's own list", mut((d) => { d.states = d.states.filter((w) => w !== "stand"); d.props[0].clips[0].then = "stand"; })],
   ["<script> in a name", mut((d) => { d.characters[0].name = "<script>alert(1)</script>"; })],
   ["<script> in an alt", mut((d) => { d.characters[0].alt = "Orange <script>"; })],

@@ -2792,11 +2792,11 @@
   function chrClip(c, S) {
     if (!chrObj(c) || !chrKeys(c, CHR_CLIP, [])) return null;
     var st = c.state, sh = own(c, "sheet"), pic = sh ? c.sheet : c.asset, ref, f = c.feet;
-    if (!S[st] || !chrId(c.look) || c.look.length > 32 || sh === own(c, "asset") || !chrId(pic)) return null;
+    if (typeof st !== "string" || !S[st] || !chrId(c.look) || c.look.length > 32 || sh === own(c, "asset") || !chrId(pic)) return null;
     ref = (sh ? CHR_RAW.s : CHR_RAW.a)[pic];
     if (!ref || c.play !== ref.p || (c.scale !== "small" && c.scale !== "large") || typeof c.travels !== "boolean" ||
         (own(c, "faces") && c.faces !== "right" && c.faces !== "left") ||
-        (own(c, "then") && (!S[c.then] || c.then === st || c.play !== "once")) ||
+        (own(c, "then") && (typeof c.then !== "string" || !S[c.then] || c.then === st || c.play !== "once")) ||
         (own(c, "feet") && !(f instanceof Array && f.length === 2 && catInt(ref.w, 1, 4096) && catInt(ref.h, 1, 4096) &&
           catInt(f[0], 0, ref.w - 1) && catInt(f[1], 0, ref.h - 1))) ||
         (own(c, "stride") && (!catInt(c.stride, 1, 2048) || c.travels !== true))) return null;
