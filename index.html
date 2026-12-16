@@ -122,37 +122,52 @@
   .feats li { min-width: 0; }
   .feats b { display: block; }
   code { font: 13.5px/1.45 ui-monospace, Menlo, Consolas, monospace; background: var(--code); padding: 1px 5px; border-radius: 6px; overflow-wrap: anywhere; }
-  /* The annotated mock page. Everything inside is drawn in em/cqw so it scales; it is decoration (aria-hidden). */
-  .mock { container-type: inline-size; position: relative; aspect-ratio: 16 / 10; border-radius: 12px; overflow: hidden; border: 2px solid var(--ink); margin: 6px 0 14px; font-family: system-ui, sans-serif; color: #1d1a2f; }
-  .mk-bg { position: absolute; inset: 0; background: repeating-conic-gradient(from 10deg at 70% 40%, #ff5f6d 0 12deg, #ffc371 0 24deg, #7dff6b 0 36deg, #3fd8ff 0 48deg, #b48cff 0 60deg); background-size: 140% 140%; }
-  @media (prefers-reduced-motion: no-preference) { .mk-bg { animation: mkdrift 14s ease-in-out infinite alternate; } .mk-run { animation: mkrun 12s linear infinite; } }
-  @keyframes mkdrift { to { background-position: 40% 30%; filter: hue-rotate(60deg); } }
-  @keyframes mkrun { from { transform: translateX(0); } to { transform: translateX(-30%); } }
-  .mk-page { position: absolute; left: 6%; right: 6%; top: 8%; bottom: 20%; background: #fffdf6; border: .5cqw solid #1d1a2f; border-radius: 2cqw; padding: 2.4cqw 3cqw; overflow: hidden; }
-  html:root .mk-page { background: #fffdf6; }
-  .mk-head { display: flex; align-items: center; gap: 3cqw; }
-  .mk-hex { width: 15cqw; height: 17cqw; flex: none; }
-  .mk-txt { min-width: 0; }
-  .mk-title { font: 400 10cqw/1.05 Impact, "Arial Black", system-ui, sans-serif; color: #7bafd4; -webkit-text-stroke: .5cqw #1d1a2f; paint-order: stroke fill; text-shadow: .7cqw .7cqw 0 #1d1a2f, 1.4cqw 1.4cqw 0 #ff3ea5; white-space: nowrap; }
-  .mk-title span { color: #ff3ea5; }
-  .mk-tag { font: 700 3cqw/1.2 system-ui, sans-serif; margin-top: 1.6cqw; }
-  .mk-bar { height: 1.6cqw; border-radius: 1cqw; background: #d9d3c4; margin-top: 2.6cqw; } .mk-bar.s { width: 62%; margin-top: 1.6cqw; }
-  .mk-strip { position: absolute; left: 0; right: 0; bottom: 0; height: 12.5cqw; background: #fffdf6; border-top: .6cqw solid #1d1a2f; display: flex; align-items: center; justify-content: space-between; gap: 2cqw; padding: 0 2cqw; overflow: hidden; }
-  .mk-run { font: 800 3.2cqw/1 system-ui, sans-serif; white-space: nowrap; }
-  .mk-pill { flex: none; display: inline-flex; align-items: center; gap: .8cqw; padding: .6cqw; border: .5cqw solid #1d1a2f; border-radius: 99cqw; background: #fffdf6; }
-  .mk-meh { font: 700 3cqw/1 system-ui, sans-serif; padding: 1.4cqw 2.4cqw; border-radius: 99cqw; background: #e6e3dc; color: #4d4a5a; }
-  .mk-pill i { width: 5cqw; height: 5cqw; border-radius: 50%; background: #ebe6da; border: .4cqw solid #1d1a2f; }
-  .mk-cat { position: absolute; left: 40%; bottom: 11.4cqw; font-size: 8cqw; line-height: 1; }
-  .dot { position: absolute; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 800 13px/1 system-ui, sans-serif; background: var(--rainbow); color: var(--on-rainbow); box-shadow: 0 0 0 2px var(--mock-edge), 0 1px 4px rgba(0, 0, 0, .4); }
-  .d1 { right: 1.5%; top: 2%; } .d2 { left: 33%; top: 6%; } .d3 { left: 78%; top: 35%; } .d4 { left: 3%; top: 4%; }
-  .d5 { left: 12%; bottom: 3.5cqw; } .d6 { right: 3%; bottom: 14.5cqw; } .d7 { left: 54%; bottom: 14cqw; }
+  /* What it does: a small page where every part is live. Sizes in cqw (with floors) so it scales with its width.
+     The background is a live tile (weirdmode.thumbnails) in a canvas that shows only in Weird. */
+  .demo { container-type: inline-size; position: relative; display: flex; flex-direction: column; border-radius: 12px; overflow: hidden;
+    border: 2px solid var(--ink); margin: 6px 0 14px; background: var(--tile); font-family: system-ui, sans-serif; }
+  .dm-bg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  html:not([data-weirdmode="weird"]) .dm-bg { display: none; }
+  .dm-page { position: relative; margin: max(14px, 4.5cqw) 6% 2cqw; padding: max(12px, 3cqw) max(12px, 3.4cqw); background: var(--card); border: 2px solid var(--ink); border-radius: max(10px, 2cqw); }
+  .dm-head { display: flex; align-items: center; gap: max(10px, 3cqw); }
+  .dm-pic { width: clamp(48px, 13cqw, 96px); height: auto; aspect-ratio: 96 / 108; flex: none; object-fit: contain; }
+  .dm-txt { min-width: 0; flex: 1; }
+  .dm-title { margin: 0; font: 800 clamp(22px, 7cqw, 52px)/1.1 system-ui, sans-serif; overflow-wrap: anywhere; }
+  .dm-tag { margin: max(4px, 1.2cqw) 0 0; font: 700 clamp(12px, 2.6cqw, 18px)/1.3 system-ui, sans-serif; }
+  .dm-bar { height: max(6px, 1.4cqw); border-radius: 99px; background: var(--line); margin-top: max(10px, 2.6cqw); } .dm-bar.s { width: 62%; margin-top: max(6px, 1.4cqw); }
+  .dm-skit { position: relative; align-self: flex-start; margin: 0 6% max(8px, 2cqw); padding: 2px 10px; border-radius: 99px; background: var(--card); border: 1.5px solid var(--ink);
+    font: 700 clamp(11px, 2cqw, 14px)/1.4 system-ui, sans-serif; }
+  html:not([data-weirdmode="weird"]) .dm-skit { visibility: hidden; }
+  /* The strip mirrors the real ticker's lines while the real one is on. The switch in it is a real placement, shrunk. */
+  .dm-strip { position: relative; flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 2cqw; min-height: max(38px, 9cqw); padding: 4px max(8px, 1.6cqw); border-top: 2px solid transparent; }
+  html[data-weirdmode="weird"]:has(#weirdmode-ticker) .dm-strip { background: #fffdf6; color: #1d1a2f; border-top-color: #1d1a2f; }
+  html[data-weirdmode="weird"]:has(#weirdmode-ticker.wm-dark) .dm-strip { background: #1d1a2f; color: #fffdf6; border-top-color: #fffdf6; }
+  .dm-run { position: relative; flex: 1 1 auto; min-width: 0; align-self: stretch; display: flex; align-items: center; overflow: hidden; font: 800 clamp(11px, 2.4cqw, 15px)/1.2 system-ui, sans-serif; white-space: nowrap; }
+  html:not([data-weirdmode="weird"]) .dm-run, html:not(:has(#weirdmode-ticker)) .dm-run { visibility: hidden; }
+  .dm-track { display: flex; }
+  .dm-track span { flex: none; padding-right: 2em; }
+  @media (prefers-reduced-motion: no-preference) { .dm-track span { animation: dmrun 24s linear infinite; } }
+  @keyframes dmrun { to { transform: translateX(-100%); } }
+  .dm-sw { flex: none; zoom: .5; pointer-events: none; }
+  @container (max-width: 420px) { .dm-sw { zoom: .4; } }
+  .dot { position: absolute; z-index: 1; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font: 800 13px/1 system-ui, sans-serif;
+    background: var(--rainbow); color: var(--on-rainbow); box-shadow: 0 0 0 2px var(--mock-edge), 0 1px 4px rgba(0, 0, 0, .4); }
+  .d1 { right: 6px; top: 6px; } .d4 { left: -10px; top: -10px; } .d6 { left: -12px; top: -11px; } .d7 { left: -11px; top: 50%; transform: translateY(-50%); }
+  .dm-p, .dm-sg { position: relative; }
+  .dm-t, .dm-g { display: flex; align-items: flex-start; gap: 6px; }
+  .dm-t .dot, .dm-g .dot, .dm-strip > .d5 { position: static; flex: none; }
+  .dm-t .dot { margin-top: .3em; }
+  .dm-skit { padding-left: 16px; }
+  html:not([data-weirdmode="weird"]) .dm-strip > .d5, html:not(:has(#weirdmode-ticker)) .dm-strip > .d5 { visibility: hidden; }
   .legend { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; }
-  .legend li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 0 10px; align-items: start; font-size: 14.5px; line-height: 1.4; }
+  .legend li { display: grid; grid-template-columns: 24px minmax(0, 1fr) 40px; gap: 2px 10px; align-items: start; font-size: 14.5px; line-height: 1.4; min-width: 0; }
   .legend .n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 800 13px/1 system-ui, sans-serif; background: var(--rainbow); color: var(--on-rainbow); }
-  .legend li.more .n { background: var(--tile); color: var(--ink); }
-  .legend b { display: block; }
-  .legend .row { display: inline-flex; margin: 2px 0 0; }
-  .legend .row button { min-height: 36px; padding: 2px 10px; }
+  .legend .now { grid-column: 2 / 4; color: var(--soft); font-size: 13.5px; overflow-wrap: anywhere; }
+  .dice { width: 40px; height: 40px; min-height: 40px; padding: 0; border-radius: 10px; display: grid; place-items: center; }
+  .dice svg { width: 22px; height: 22px; }
+  .dice rect { fill: none; stroke: currentColor; stroke-width: 2; }
+  .dice circle { fill: currentColor; }
+  .dice:hover { background: var(--code); }
   @media (max-width: 560px) { .legend { grid-template-columns: minmax(0, 1fr); } }
   .tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 10px; margin: 10px 0; }
   .tcell { min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; background: var(--tile); }
@@ -231,34 +246,34 @@
 
   <section class="card" aria-labelledby="does">
     <h2 id="does">What it does</h2>
-    <p class="soft">Everything here shows only in Weird and is put back exactly in Normal. This page uses each part, so turn Weird on and watch.</p>
-    <div class="mock" aria-hidden="true">
-      <div class="mk-bg"></div>
-      <div class="mk-page">
-        <div class="mk-head">
-          <svg class="mk-hex" viewBox="0 0 24 27" focusable="false"><path d="M12 1.2l10 5.8v13l-10 5.8L2 20V7z" fill="#ffc371" stroke="#1d1a2f" stroke-width="1.4" stroke-linejoin="round"/><circle cx="8.6" cy="12.4" r="1.3" fill="#1d1a2f"/><circle cx="15.4" cy="12.4" r="1.3" fill="#1d1a2f"/><path d="M8.8 16.2q3.2 2.6 6.4 0" fill="none" stroke="#1d1a2f" stroke-width="1.3" stroke-linecap="round"/></svg>
-          <div class="mk-txt"><div class="mk-title"><span>weird</span>mode</div><div class="mk-tag">Business in the front, party in the background.</div></div>
+    <p class="soft">Every part of this small page is live. Each die changes one part.</p>
+    <div class="demo" id="demo" role="group" aria-label="A small page using each part">
+      <canvas class="dm-bg" id="dm-bg" width="320" height="200" aria-hidden="true"></canvas>
+      <span class="dot d1" aria-hidden="true">1</span>
+      <div class="dm-page">
+        <div class="dm-head">
+          <span class="dm-p"><img class="dm-pic" id="dm-pic" src="demo/rainbow-hex.png" width="96" height="108" alt="" data-weirdmode-images="source:demo" data-weirdmode-click="off"><span class="dot d4" aria-hidden="true">4</span></span>
+          <div class="dm-txt">
+            <div class="dm-t"><p class="dm-title" id="dm-title" data-weirdmode-title=""><span data-weirdmode-title-accent>My</span> site</p><span class="dot d2" aria-hidden="true">2</span></div>
+            <div class="dm-g"><p class="dm-tag" id="dm-tag" data-weirdmode-taglines="Now with extra wobble. | Every page deserves a dance break. | Business in the front, party in the background. | The buttons still work. They just look happier.">A tagline, as written.</p><span class="dot d3" aria-hidden="true">3</span></div>
+          </div>
         </div>
-        <div class="mk-bar"></div><div class="mk-bar s"></div>
+        <div class="dm-bar"></div><div class="dm-bar s"></div>
       </div>
-      <div class="mk-cat">&#x1F431;</div>
-      <div class="mk-strip"><span class="mk-run">&#x2605; One file &#x2605; No build step &#x2605; Reduced motion is still</span>
-        <span class="mk-pill"><span class="mk-meh">Meh</span><i></i><i></i><i></i></span></div>
-      <span class="dot d1">1</span><span class="dot d2">2</span><span class="dot d3">3</span><span class="dot d4">4</span>
-      <span class="dot d5">5</span><span class="dot d6">6</span><span class="dot d7">7</span>
+      <p class="dm-skit" aria-hidden="true"><span class="dot d7">7</span>Skits play on the real strip.</p>
+      <div class="dm-strip">
+        <span class="dot d5" aria-hidden="true">5</span><div class="dm-run" aria-hidden="true"><div class="dm-track" id="dm-run"></div></div>
+        <span class="dm-sg" aria-hidden="true" inert><span class="dm-sw" data-weirdmode-switch=""></span><span class="dot d6">6</span></span>
+      </div>
     </div>
     <ol class="legend">
-      <li><span class="n" aria-hidden="true">1</span><span><b>Backgrounds</b> 57 animated ones behind the page, seventeen of them seasonal. <code>data-seasonal="on"</code></span></li>
-      <li><span class="n" aria-hidden="true">2</span><span><b>Titles</b> A heading drawn in one of nineteen styles. <code>data-weirdmode-title</code></span></li>
-      <li><span class="n" aria-hidden="true">3</span><span><b>Taglines</b> A line that rotates through your phrases. <code>data-weirdmode-taglines</code></span></li>
-      <li><span class="n" aria-hidden="true">4</span><span><b>Pictures</b> An image that steps through a list. <code>data-weirdmode-images</code></span></li>
-      <li><span class="n" aria-hidden="true">5</span><span><b>Ticker</b> A list that scrolls along the foot of the window. <code>data-weirdmode-ticker</code></span></li>
-      <li><span class="n" aria-hidden="true">6</span><span><b>Switch</b> Light, Dark and Weird; it docks in the ticker's end. See <a href="#toggle">Toggle</a>. <code>data-switch-style</code></span></li>
-      <li><span class="n" aria-hidden="true">7</span><span><b>Skits</b> Short scenes on the strip. Play one, or click the ticker: <span class="row" id="skit-row"></span></span></li>
-      <li class="more"><span class="n" aria-hidden="true">+</span><span><b>Pictures from a catalog</b> Orange the cat's hexes, scenes and footers. <code>data-catalog="orange"</code></span></li>
-      <li class="more"><span class="n" aria-hidden="true">+</span><span><b>Content for one mode</b> Shown in Weird only, or Normal only. <code>data-weirdmode-only</code></span></li>
-      <li class="more"><span class="n" aria-hidden="true">+</span><span><b>Reading panel</b> Keeps text readable over a busy background. <code>data-panel="main"</code></span></li>
-      <li class="more"><span class="n" aria-hidden="true">+</span><span><b>Light and dark</b> Everything follows your page's look. Nothing to set. The Light, Dark, Weird switch can also ask your page for its other look.</span></li>
+      <li><span class="n" aria-hidden="true">1</span><span><b>Backgrounds</b> 57 moving ones, seventeen for the seasons. <code>data-seasonal="on"</code></span><button type="button" class="dice" data-die="bg" aria-label="Random background"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.5" cy="8.5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="15.5" cy="15.5" r="1.6"/></svg></button><span class="now" id="now-bg" aria-live="polite"></span></li>
+      <li><span class="n" aria-hidden="true">2</span><span><b>Titles</b> Nineteen styles. <code>data-weirdmode-title</code></span><button type="button" class="dice" data-die="title" aria-label="Random title style"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.5" cy="8.5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="15.5" cy="15.5" r="1.6"/></svg></button><span class="now" id="now-title" aria-live="polite"></span></li>
+      <li><span class="n" aria-hidden="true">3</span><span><b>Taglines</b> Your lines, one at a time. <code>data-weirdmode-taglines</code></span><button type="button" class="dice" data-die="tag" aria-label="Random tagline"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.5" cy="8.5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="15.5" cy="15.5" r="1.6"/></svg></button><span class="now" id="now-tag" aria-live="polite"></span></li>
+      <li><span class="n" aria-hidden="true">4</span><span><b>Pictures</b> Your pictures, one at a time. <code>data-weirdmode-images</code></span><button type="button" class="dice" data-die="pic" aria-label="Random picture"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.5" cy="8.5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="15.5" cy="15.5" r="1.6"/></svg></button><span class="now" id="now-pic" aria-live="polite"></span></li>
+      <li><span class="n" aria-hidden="true">5</span><span><b>Ticker</b> Your list, scrolling along the foot of the window. <code>data-weirdmode-ticker</code></span><button type="button" class="dice" data-die="tick" aria-label="Random ticker order"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.5" cy="8.5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="15.5" cy="15.5" r="1.6"/></svg></button><span class="now" id="now-tick" aria-live="polite"></span></li>
+      <li><span class="n" aria-hidden="true">6</span><span><b>Switch</b> Light, Dark and Weird. See <a href="#toggle">Toggle</a>. <code>data-switch-style</code></span><button type="button" class="dice" data-die="sw" aria-label="Random switch look"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.5" cy="8.5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="15.5" cy="15.5" r="1.6"/></svg></button><span class="now" id="now-sw" aria-live="polite"></span></li>
+      <li><span class="n" aria-hidden="true">7</span><span><b>Skits</b> Short scenes on the strip. <code>weirdmode.skits.play()</code></span><button type="button" class="dice" data-die="skit" aria-label="Random skit"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="8.5" cy="8.5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="15.5" cy="15.5" r="1.6"/></svg></button><span class="now" id="now-skit" aria-live="polite"></span></li>
     </ol>
   </section>
 
@@ -372,25 +387,6 @@
   // A browser that kept an older copy of weirdmode.js has no standard controls: say so.
   var wm = window.weirdmode;
   if (!wm || !wm.controls) document.getElementById("reload").hidden = false;
-  // Skit buttons: play each one now (a skit that needs the ticker or Weird says so). Rebuilt when the
-  // catalog is ready, so its skits are listed by name too; until then, the four built-in ones.
-  var sk = document.getElementById("skit-row");
-  function skitRow() {
-    while (sk.firstChild) sk.removeChild(sk.firstChild);
-    wm.skits.names.forEach(function (n) {
-      var a = wm.skits.about(n), b = document.createElement("button");
-      b.type = "button"; b.textContent = a ? a.name : n;
-      if (a) b.setAttribute("aria-label", a.name + ": " + a.alt);
-      b.addEventListener("click", function () {
-        if (!(a ? wm.skits.play(n) : wm.skits.play(n, 10))) b.title = "Turn Weird on, keep Skits on and motion allowed to play this one.";
-      });
-      sk.appendChild(b);
-    });
-  }
-  if (wm && wm.skits) {
-    skitRow();
-    document.addEventListener("weirdmode:catalog", function (e) { if (e.detail && e.detail.state === "ready") skitRow(); });
-  }
   // The big diagram pages through the switch types. It calls weirdmode.switch.set, and follows the
   // weirdmode:switch event, so it can never disagree with the corner switch or the picker.
   var TYPES = [
@@ -447,6 +443,155 @@
       pageType(e.key === "ArrowRight" ? 1 : -1);
     });
   }
+  // What it does: a small page where every part is live. Each die changes one part of it only.
+  // Normal puts the small page back as it was (the switch look stays, as with Try it below).
+  var demo = document.getElementById("demo");
+  if (demo && wm && wm.thumbnails && wm.skits) (function () {
+    var bg = document.getElementById("dm-bg"), title = document.getElementById("dm-title"), tag = document.getElementById("dm-tag"),
+      pic = document.getElementById("dm-pic"), run = document.getElementById("dm-run");
+    var TAGS = tag.getAttribute("data-weirdmode-taglines").split("|").map(function (x) { return x.replace(/^\s+|\s+$/g, ""); });
+    var CATS = [["happy", "Happy cat"], ["wink", "Winking cat"], ["surprised", "Surprised cat"], ["sleepy", "Sleepy cat"],
+      ["love", "Cat in love"], ["grumpy", "Grumpy cat"], ["silly", "Silly cat"]];
+    var tiles = null, bgId = null, bgPicked = false, tagSet = false, picPick = null, first = 0, skitAsked = 0;
+    var mq = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
+    function still() { return !!(mq && mq.matches); }
+    function weird() { return wm.get() === "weird"; }
+    function say(part, text) { document.getElementById("now-" + part).textContent = text; }
+    function pick(list) { return list.length ? list[(Math.random() * list.length) | 0] : null; }
+    function without(list, x) { return list.filter(function (y) { return y !== x; }); }
+    function cap(n) { return n.charAt(0).toUpperCase() + n.slice(1); }
+
+    // 1 Background: a live tile of one background, in this frame only. It follows the page until a die picks one.
+    function bgIds() {
+      var gl = wm.hasWebGL();
+      return wm.backgrounds.filter(function (id) { var i = wm.info(id); return i && (i.kind === "2d" || gl); });
+    }
+    function bgShow(id) {
+      if (!id || id === bgId) return;
+      if (!tiles) tiles = wm.thumbnails([], { fit: false, fps: 12 });
+      if (bgId) tiles.remove(bg);
+      bgId = id; bg.setAttribute("data-bg", id);
+      tiles.add({ canvas: bg, id: id });
+    }
+    // 5 Ticker: the frame's strip mirrors the real ticker's lines (the theme's, when one is on), starting at line `first`.
+    function lines() {
+      var src = document.querySelector("[data-weirdmode-ticker]"), out = [];
+      if (src) [].forEach.call(src.children, function (li) { var t = li.textContent.replace(/\s+/g, " ").replace(/^ | $/g, ""); if (t) out.push(t); });
+      return out;
+    }
+    function mirror() {
+      var L = lines(), k = L.length ? first % L.length : 0, text = L.slice(k).concat(L.slice(0, k)).join("  ★  ");
+      run.textContent = "";
+      if (!text) return L;
+      for (var i = 0; i < 2; i++) { var sp = document.createElement("span"); sp.textContent = "★  " + text; run.appendChild(sp); }
+      return L;
+    }
+    // 4 Picture: a picture source this page registers (Hex Machine stickers when the catalog is in, then the cats).
+    // It steps like any source until a die picks one, then keeps it.
+    function picPool() {
+      var dk = wm.dark, out = [];
+      wm.catalogAssets("hex").forEach(function (a) {
+        if (dk ? (a.on === "light" && !a.dark) : a.on === "dark") return;
+        var v = dk && a.dark ? a.dark : a, u = v.frames && still() ? v.still : v.file;
+        if (u) out.push({ url: u, name: a.name });
+      });
+      CATS.forEach(function (c) { out.push({ url: "demo/cat-" + c[0] + ".svg", name: c[1] }); });
+      return out;
+    }
+    wm.images.source("demo", function (i) {
+      var L = picPool(), p = picPick || L[i % L.length];
+      return p ? p.url : null;
+    });
+
+    function enter() { bgShow(wm.current() || pick(bgIds())); mirror(); }
+    function leave() {
+      if (tiles) { tiles.stop(); tiles = null; }
+      bgId = null; bgPicked = false; bg.removeAttribute("data-bg");
+      title.setAttribute("data-weirdmode-title", "");
+      if (tagSet) { wm.taglines(tag, []); tagSet = false; }
+      picPick = null; first = 0; skitAsked = 0;
+      run.textContent = "";
+      ["bg", "title", "tag", "pic", "tick", "sw", "skit"].forEach(function (p) { say(p, ""); });
+    }
+    function ready() { if (weird()) enter(); }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", ready); else ready();
+    document.addEventListener("weirdmode:change", function (e) { if (e.detail && e.detail.mode === "weird") enter(); else leave(); });
+    document.addEventListener("weirdmode:background", function (e) { if (weird() && !bgPicked && e.detail) bgShow(e.detail.id); });
+    document.addEventListener("weirdmode:pack", function () { if (weird()) setTimeout(mirror, 0); });
+    document.addEventListener("weirdmode:parts", function () { if (weird()) setTimeout(mirror, 0); });
+    document.addEventListener("weirdmode:skit", function (e) {
+      var d = e.detail, a;
+      if (!d || !d.playing || !skitAsked || Date.now() - skitAsked > 8000) return;
+      skitAsked = 0; a = wm.skits.about(d.name);
+      say("skit", a ? a.name : cap(String(d.name)));
+    });
+
+    var dice = {
+      bg: function () {
+        var id = pick(without(bgIds(), bgId));
+        if (!id) return;
+        bgPicked = true; bgShow(id); say("bg", wm.names[id] || id);
+      },
+      title: function () {
+        if (!wm.parts.get("titles")) return say("title", "Titles are off in settings.");
+        var cur = title.getAttribute("data-weirdmode-style"), all = [];
+        for (var i = 1; i <= 19; i++) if (String(i) !== cur) all.push(String(i));
+        var s = pick(all);
+        title.setAttribute("data-weirdmode-title", s);
+        wm.refresh();
+        if (title.getAttribute("data-weirdmode-style") !== s) return say("title", "A style is picked in settings.");
+        say("title", "Style " + s + ": " + getComputedStyle(title).fontFamily.split(",")[0].replace(/["']/g, ""));
+      },
+      tag: function () {
+        if (!wm.parts.get("taglines")) return say("tag", "Taglines are off in settings.");
+        if (wm.pack()) return say("tag", "A theme is on, so its own lines show.");
+        var line = pick(without(TAGS, tag.textContent));
+        wm.taglines(tag, [line]); tagSet = true;
+        say("tag", line);
+      },
+      pic: function () {
+        if (!wm.parts.get("pictures")) return say("pic", "Pictures are off in settings.");
+        var src = pic.getAttribute("src"), p = pick(picPool().filter(function (x) { return x.url !== src; }));
+        if (!p) return;
+        picPick = p; wm.images.next(pic);
+        say("pic", p.name);
+      },
+      tick: function () {
+        if (!wm.parts.get("ticker")) return say("tick", "The ticker is off in settings.");
+        var L = lines(), k = first % (L.length || 1), opts = [];
+        for (var i = 0; i < L.length; i++) if (i !== k) opts.push(i);
+        if (!opts.length) return;
+        first = pick(opts); mirror();
+        say("tick", "Starts with: " + L[first]);
+      },
+      sw: function () {
+        var i = typeIndex(wm["switch"].get()), opts = [];
+        for (var j = 0; j < TYPES.length; j++) if (j !== i) opts.push(j);
+        var t = TYPES[pick(opts)];
+        wm["switch"].set({ style: t.style, face: t.face });
+        say("sw", t.name);
+      },
+      skit: function () {
+        if (!wm.parts.get("scenes")) return say("skit", "Skits are off in settings.");
+        if (still()) return say("skit", "Skits do not play with reduced motion.");
+        var names = without(wm.skits.names, wm.skits.playing), n, a;
+        while (names.length) {
+          n = names.splice((Math.random() * names.length) | 0, 1)[0]; a = wm.skits.about(n);
+          skitAsked = Date.now();
+          if (a ? wm.skits.play(n) : wm.skits.play(n, 10)) return say("skit", a ? a.name : cap(n));
+        }
+        skitAsked = 0;
+        say("skit", "No skit can play right now.");
+      }
+    };
+    // In Normal a die turns Weird on first.
+    document.querySelector(".legend").addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest("button[data-die]");
+      if (!b) return;
+      if (!weird()) wm.set("weird");
+      dice[b.getAttribute("data-die")]();
+    });
+  })();
   // This page keeps its own Light or Dark choice from the switch's hexes (the library stores nothing).
   document.addEventListener("weirdmode:scheme", function (e) {
     var s = e.detail && e.detail.scheme;

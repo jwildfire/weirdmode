@@ -526,14 +526,19 @@ const count = (p, sel) => p.evaluate((s) => document.querySelectorAll(s).length,
     }
     report(o.every((x) => x <= 0), "s12 " + scheme + ", 390 px: no sideways scroll for any switch type, Normal or Weird", o.join(","));
     const lay = await p.evaluate(() => {
-      const mock = document.querySelector(".mock"), mr = mock.getBoundingClientRect();
-      const lib = [...mock.querySelectorAll("*")].some((e) => [...e.attributes].some((a) => /^data-weirdmode/.test(a.name)));
+      const demo = document.querySelector(".demo");
       const lefts = [...document.querySelectorAll(".tcell")].map((c) => Math.round(c.getBoundingClientRect().left));
       const leg = getComputedStyle(document.querySelector(".legend")).gridTemplateColumns.split(" ").length;
-      const rows = document.querySelectorAll(".legend li").length;
-      return { lib, aria: mock.getAttribute("aria-hidden"), ratio: Math.round(mr.width / mr.height * 10) / 10, cols: new Set(lefts).size, leg, rows, skitBtns: document.querySelectorAll("#skit-row button").length, sec: document.querySelector('.legend a[href="#toggle"]') ? 1 : 0 };
+      const items = [...document.querySelectorAll(".legend > li")];
+      const dice = items.map((li) => li.querySelector("button.dice")).filter(Boolean);
+      const big = dice.every((b) => { const r = b.getBoundingClientRect(); return r.width >= 40 && r.height >= 40; });
+      const live = items.every((li) => { const n = li.querySelector(".now"); return n && n.getAttribute("aria-live") === "polite"; });
+      return { aria: demo.getAttribute("aria-hidden"), live: ["dm-title", "dm-tag", "dm-pic"].every((id) => demo.contains(document.getElementById(id))),
+        cols: new Set(lefts).size, leg, rows: items.length, more: document.querySelectorAll(".legend .more, #skit-row, .legend .row").length,
+        dice: dice.length, big, labels: dice.map((b) => b.getAttribute("aria-label")).join("/"), announce: live, sec: document.querySelector('.legend a[href="#toggle"]') ? 1 : 0 };
     });
-    report(!lay.lib && lay.aria === "true" && lay.ratio === 1.6 && lay.cols === 1 && lay.leg === 1 && lay.rows === 11 && lay.skitBtns === 4 && lay.sec === 1, "s12 " + scheme + ", 390 px: the mock is static decoration with no library attributes, one column in the legend and the Toggle grid, four skit buttons, a Toggle link", JSON.stringify(lay));
+    report(lay.aria === null && lay.live && lay.cols === 1 && lay.leg === 1 && lay.rows === 7 && lay.more === 0 && lay.dice === 7 && lay.big && lay.announce && lay.sec === 1,
+      "s12 " + scheme + ", 390 px: the demo holds the real title, tagline and picture (not hidden), seven legend items and no extras, a 40 px die and a polite name spot in each, one column in the legend and the Toggle grid, a Toggle link", JSON.stringify(lay));
     await p.evaluate(() => { weirdmode.set("normal"); }); await sleep(300);
     if (scheme === "light") { await p.locator("#does").scrollIntoViewIfNeeded(); await shot(p, "what-it-does-390-" + scheme); }
     else { await p.locator("#does").scrollIntoViewIfNeeded(); await shot(p, "what-it-does-390-" + scheme); }
@@ -546,8 +551,8 @@ const count = (p, sel) => p.evaluate((s) => document.querySelectorAll(s).length,
   for (const scheme of ["light", "dark"]) {
     const t = await open(browser, { ctx: { viewport: { width: 1280, height: 900 }, colorScheme: scheme } });
     const p = t.page;
-    const lay = await p.evaluate(() => { const mr = document.querySelector(".mock").getBoundingClientRect(); return { ratio: Math.round(mr.width / mr.height * 10) / 10, leg: getComputedStyle(document.querySelector(".legend")).gridTemplateColumns.split(" ").length, ow: document.documentElement.scrollWidth - innerWidth }; });
-    report(lay.leg === 2 && lay.ratio === 1.6 && lay.ow <= 0, "s12 " + scheme + ", 1280 px: the mock is 16:10, the legend has two columns", JSON.stringify(lay));
+    const lay = await p.evaluate(() => { const mr = document.querySelector(".demo").getBoundingClientRect(), sr = document.querySelector(".demo").parentElement.getBoundingClientRect(); return { inside: mr.left >= sr.left && mr.right <= sr.right, leg: getComputedStyle(document.querySelector(".legend")).gridTemplateColumns.split(" ").length, ow: document.documentElement.scrollWidth - innerWidth }; });
+    report(lay.leg === 2 && lay.inside && lay.ow <= 0, "s12 " + scheme + ", 1280 px: the demo fits its card, the legend has two columns", JSON.stringify(lay));
     for (const m of ["normal", "weird"]) {
       await p.evaluate((m) => weirdmode.set(m), m); await sleep(500);
       await p.locator("#does").scrollIntoViewIfNeeded(); await shot(p, "what-it-does-1280-" + scheme + "-" + m);
@@ -559,6 +564,60 @@ const count = (p, sel) => p.evaluate((s) => document.querySelectorAll(s).length,
       await p.evaluate(() => document.querySelector(".lds").scrollIntoView({ block: "center" })); await sleep(200);
     }
     await shot(p, "lds-hex-1280-" + scheme);
+    await t.ctx.close();
+  }
+
+  // 12 demo: each die in What it does changes its own part of the small page and nothing else, names it, and Normal puts the page back.
+  {
+    const t = await open(browser, { ctx: { viewport: { width: 375, height: 812 } } });
+    const p = t.page;
+    await sleep(500);
+    const body = () => p.evaluate(() => { const c = document.body.cloneNode(true); const l = c.querySelector("#plive"); if (l) l.textContent = ""; return c.innerHTML; });
+    // The footer's Weird-only catalog slot loses its hidden attribute after one trip to Weird (the library's doing, not the demo's;
+    // CSS still hides it), so the first body is taken after one plain trip to Weird and back.
+    await p.evaluate(() => weirdmode.set("weird")); await sleep(1500);
+    await p.evaluate(() => weirdmode.set("normal")); await sleep(500);
+    const b0 = await body();
+    const sw0 = await p.evaluate(() => JSON.stringify(weirdmode["switch"].get()));
+    const snap = () => p.evaluate(() => {
+      const ti = document.getElementById("dm-title");
+      return { bg: document.getElementById("dm-bg").getAttribute("data-bg"), title: ti.getAttribute("data-weirdmode-title") + "/" + ti.getAttribute("data-weirdmode-style"),
+        tag: document.getElementById("dm-tag").textContent, pic: document.getElementById("dm-pic").getAttribute("src"), tick: document.getElementById("dm-run").textContent,
+        sw: JSON.stringify(weirdmode["switch"].get()), skit: weirdmode.skits.playing, page: weirdmode.current() };
+    });
+    const now = () => p.evaluate(() => Object.fromEntries([...document.querySelectorAll(".legend .now")].map((n) => [n.id.slice(4), n.textContent])));
+    const click = async (d) => { await p.locator("button[data-die=" + d + "]").click(); await sleep(500); };
+    const DIE = ["bg", "title", "tag", "pic", "tick", "sw", "skit"];
+    report(await p.evaluate(() => weirdmode.get()) === "normal", "s12 demo: the page starts in Normal");
+    await click("tag");
+    const w = await p.evaluate(() => ({ mode: weirdmode.get(), now: document.getElementById("now-tag").textContent, tag: document.getElementById("dm-tag").textContent }));
+    report(w.mode === "weird" && w.now && w.now === w.tag, "s12 demo: a die pressed in Normal turns Weird on, changes its part and names it", JSON.stringify(w));
+    await sleep(1500);
+    for (const d of DIE) await click(d);
+    await sleep(800);
+    const bad = [], named = [];
+    for (const d of DIE) {
+      const a = await snap();
+      await click(d);
+      const b = await snap(), n = (await now())[d];
+      const own = d === "skit" ? b.skit && b.skit !== a.skit : a[d] !== b[d];
+      const others = Object.keys(a).filter((k) => k !== d && !(k === "skit" && d !== "skit" && (b.skit === a.skit || b.skit === null)) && a[k] !== b[k]);
+      if (!own || others.length) bad.push(d + (own ? "" : " unchanged") + (others.length ? " also changed " + others.join(",") : ""));
+      const want = { bg: await p.evaluate((id) => weirdmode.names[id], b.bg), tag: b.tag, title: "Style " + b.title.split("/")[0] + ":", tick: "Starts with: " + b.tick.replace(/^★\s+/, "").split("  ★  ")[0] };
+      const ok = n && (want[d] === undefined || (d === "title" ? n.indexOf(want.title) === 0 : n === want[d]));
+      named.push(d + "=" + JSON.stringify(n));
+      if (!ok) bad.push(d + " named " + JSON.stringify(n));
+    }
+    report(bad.length === 0, "s12 demo, 375 px: each of the seven dice changes its own part to a new value and no other part, and names it", bad.join("; ") || named.join(" "));
+    const ow = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    report(ow <= 0, "s12 demo, 375 px: no sideways scroll after all seven dice", String(ow));
+    await p.locator("#does").scrollIntoViewIfNeeded(); await shot(p, "what-it-does-375-after-dice");
+    await p.evaluate((sw) => { weirdmode["switch"].set(JSON.parse(sw)); weirdmode.set("normal"); }, sw0);
+    await sleep(600);
+    const b1 = await body();
+    let at = 0; while (at < b0.length && b0[at] === b1[at]) at++;
+    report(b0 === b1, "s12 demo: back in Normal (switch look put back), the body matches the first load byte for byte", b0 === b1 ? b0.length + " bytes" : "first difference at " + at + ": " + JSON.stringify(b0.slice(at - 60, at + 80)) + " vs " + JSON.stringify(b1.slice(at - 60, at + 80)));
+    report(t.errors.length === 0, "s12 demo: no console errors", t.errors.join(" | "));
     await t.ctx.close();
   }
 

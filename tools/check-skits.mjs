@@ -469,19 +469,27 @@ try {
     await t3.ctx.close();
   }
 
-  // The home page lists the catalog's skits once it is ready, as plain text.
+  // The home page's Random skit die plays a catalog skit and names it, as plain text.
   {
     const cat = catalog({ skits: [HOSTILE].concat(SKITS.slice(0, 2)) });
     cat.sheets = SHEETS.map((s) => Object.assign({}, s));
     const t = await open(browser, { url: HOME, orange: cat });
-    const before = await t.page.evaluate(() => [...document.querySelectorAll("#skit-row button")].map((b) => b.textContent));
-    report(JSON.stringify(before) === JSON.stringify(BUILTIN), "h1 Home page in Normal: the four built-in skit buttons", JSON.stringify(before));
+    const before = await t.page.evaluate(() => ({ die: document.querySelectorAll('.legend button[data-die="skit"]').length, now: document.getElementById("now-skit").textContent,
+      row: document.querySelectorAll("#skit-row, .legend .more").length }));
+    report(before.die === 1 && before.now === "" && before.row === 0, "h1 Home page in Normal: one Random skit die, nothing named yet, no skit buttons", JSON.stringify(before));
     await weird(t);
     await sleep(300);
-    const after = await t.page.evaluate(() => ({ text: [...document.querySelectorAll("#skit-row button")].map((b) => b.textContent),
-      el: document.querySelectorAll("#skit-row *:not(button)").length, pwn: window.__pwn }));
-    report(after.text.length === 3 + BUILTIN.length && after.text[0] === HOSTILE_NAME.slice(0, 60) && after.el === 0 && after.pwn === undefined,
-      "h2 Home page in Weird: the catalog's skits are listed by name, as text only", JSON.stringify(after));
+    // Math.random() returning 0 makes the die take the first skit in the list: the catalog's hostile name.
+    // The name is read straight after the press: if the skit's sheets are slow it may hand over to a built-in one, which is then named instead.
+    const after = await t.page.evaluate(() => { window.weirdmode.skits.stop(); Math.random = () => 0;
+      document.querySelector('.legend button[data-die="skit"]').click();
+      const n = document.getElementById("now-skit");
+      return { first: window.weirdmode.skits.names[0], text: n.textContent, el: n.children.length }; });
+    await sleep(800);
+    after.pwn = await t.page.evaluate(() => window.__pwn);
+    after.later = await t.page.evaluate(() => { const n = document.getElementById("now-skit"); return { text: n.textContent, el: n.children.length, playing: window.weirdmode.skits.playing }; });
+    report(after.first === "hostile" && after.text === HOSTILE_NAME.slice(0, 60) && after.el === 0 && after.later.el === 0 && after.later.text !== "" && after.pwn === undefined,
+      "h2 Home page in Weird: the Random skit die plays the catalog's skit and names it, as text only", JSON.stringify(after));
     await t.ctx.close();
   }
 } finally {
