@@ -136,7 +136,7 @@ weirdmode.refresh()         // bind elements added after load (titles, taglines,
 weirdmode.schemes           // "both" or "one": the modes switch shows Light and Dark, or one hex for the page's look (read-only)
 weirdmode.switch.get()      // { style: "modes"|"toggle"|"segments", face: "words"|"emoji"|"both"|"hex" } (style "modes" by default)
 weirdmode.switch.set({ style: "toggle", face: "emoji" }) // redraw every switch now; not saved; unknown values are ignored
-weirdmode.version           // "0.16.1"
+weirdmode.version           // "0.16.2"
 weirdmode.state             // "normal", "running", "still", "hidden" or "paused"
 
 document.addEventListener("weirdmode:change", e => e.detail.mode);
@@ -511,7 +511,7 @@ A catalog (see [Pictures from a catalog](#pictures-from-a-catalog)) may also hol
 - The catalog is fetched in Weird when Skits is on, even on a page with no picture slot. A page without `data-catalog` makes no new request, and nothing is fetched in Normal.
 - A sheet is one row of equal frames in a PNG. Its `file` must be `skits/` and then one file name of letters, digits, dot, hyphen and underscore, at most 64 characters with its `.png`. It is fetched from the catalog's own folder (never from its `home`), and only when a skit that needs it is about to play. If the picture's size is not the one the catalog gives, or it does not load, that sheet is not tried again on the page and a drawn skit plays instead.
 - A skit has up to 6 actors, each with up to 12 steps: `move` (`from` and `to` across the window, 0 to 1), `hold`, `once` (play the sheet's frames once) and `sheet` (change pictures). An actor may `follow` another along its path, `gap` pixels behind, or be `attach`ed to one at an offset from a time in its walk. `height`, `lift`, `z`, `delay`, `x` and `direction` (`ltr`, `rtl` or `random`; `rtl` mirrors the walk and flips the pictures) are honored, and every skit stops at its `maxMs`, and at 60 seconds whatever it says.
-- The limits are weirdmode's own (the catalog's `limits` is not read). A sheet or skit that fails any check is left out and counted in `weirdmode.catalogState` (`sheets`, `sheetsDropped`, `skits`, `skitsDropped`); a skit that names a sheet that was left out goes too.
+- The limits are weirdmode's own (the catalog's `limits` is not read). Since 0.16.2 a catalog may carry up to 64 sheets (it was 48); any beyond that are counted in `sheetsDropped`. A sheet or skit that fails any check is left out and counted in `weirdmode.catalogState` (`sheets`, `sheetsDropped`, `skits`, `skitsDropped`); a skit that names a sheet that was left out goes too.
 - A catalog skit plays with the same rules as the drawn ones: one at a time, never in Normal, with Skits off, under reduced motion, while the tab is hidden or while `data-pause` matches. The pictures are drawn pixelated in the same layer, hidden from assistive technology. Everything goes when the skit ends, when Weird or Skits is turned off, on `weirdmode.skits.stop()` and when the ticker goes.
 - A catalog skit whose id is a drawn skit's name (for example `parade`) takes its place in `weirdmode.skits.names`, which lists the catalog's skits first, then the drawn ones. `weirdmode.skits.play(id)` plays it; the seconds are ignored, since the catalog sets its length. `weirdmode.skits.about(id)` gives its `name` and `alt` as plain text for a button or a label; weirdmode itself never puts them in the page.
 - A catalog with neither array behaves as before.

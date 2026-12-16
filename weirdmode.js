@@ -1,4 +1,4 @@
-/*! weirdmode 0.16.1 | https://github.com/jwildfire/weirdmode */
+/*! weirdmode 0.16.2 | https://github.com/jwildfire/weirdmode */
 /* Weird mode for any web page: a Light | Dark | Weird switch, and in Weird a set of animated
  * backgrounds (57 in all: 22 WebGL, 18 canvas and 17 seasonal; thirty in the cycle), and page
  * features you opt into by attribute. One file, no dependencies, no build step.
@@ -1839,7 +1839,7 @@
   // ---------------------------------------------------------------------------------------
   // Options, from the script tag that loaded this file
   // ---------------------------------------------------------------------------------------
-  var VERSION = "0.16.1";
+  var VERSION = "0.16.2";
   var root = doc.documentElement;
   var me = doc.currentScript;
   if (!me) {
@@ -2479,7 +2479,7 @@
     CAT_SHEETS = {}; CAT_SKITS = [];
     var sh = d.sheets instanceof Array ? d.sheets : [], sk = d.skits instanceof Array ? d.skits : [], ns = 0, i, x;
     for (i = 0; i < sh.length; i++) {
-      x = ns < 48 ? catSheet(sh[i], dir) : null;
+      x = ns < 64 ? catSheet(sh[i], dir) : null;
       if (x && !own(CAT_SHEETS, x.id)) { CAT_SHEETS[x.id] = x; ns++; }
     }
     for (i = 0; i < sk.length; i++) {

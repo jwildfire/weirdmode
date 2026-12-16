@@ -1,4 +1,4 @@
-// Browser checks for skits from a catalog (weirdmode 0.16.1): sprite sheets and skits read from a
+// Browser checks for skits from a catalog (weirdmode 0.16.2): sprite sheets and skits read from a
 // catalog's "sheets" and "skits". Starts nothing itself: serve this folder, then run
 //   node tools/check-skits.mjs [base-url]          (default http://127.0.0.1:4897/)
 // Needs no files of its own: the test page, the catalog and its sheets (tiny PNGs drawn here) are
@@ -237,6 +237,18 @@ async function boxesAt(t, t0, ms) {
 
 const browser = await chromium.launch(process.env.WEIRDMODE_CHANNEL ? { channel: process.env.WEIRDMODE_CHANNEL } : {});
 try {
+  // s0 The sheet cap: 64 valid sheets are all kept; 70 keep 64 and drop 6; no page errors.
+  for (const n of [64, 70]) {
+    const many = [];
+    for (let i = 0; i < n; i++) many.push(sheet("m" + i, 2, 4, true));
+    const t = await open(browser, { catalog: catalog({ sheets: many, skits: [] }) });
+    await weird(t);
+    const st = await t.page.evaluate(() => window.weirdmode.catalogState);
+    report(st.sheets === 64 && st.sheetsDropped === n - 64, "s0 " + n + " valid sheets: 64 kept, " + (n - 64) + " dropped", st.sheets + " kept, " + st.sheetsDropped + " dropped");
+    report(t.errors.length === 0, "s0 " + n + " sheets: no page errors", t.errors.join(" | "));
+    await t.ctx.close();
+  }
+
   // s1 Valid skits parse; the drops are counted; nothing requested in Normal.
   {
     const t = await open(browser, { catalog: catalog({ sheets: SHEETS.concat(BAD_SHEETS), skits: SKITS.concat(BAD_SKITS, [HOSTILE]) }) });

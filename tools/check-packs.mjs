@@ -1,4 +1,4 @@
-// Browser checks for packs (weirdmode 0.16.1): the Themes choice and the Holiday pack.
+// Browser checks for packs (weirdmode 0.16.2): the Themes choice and the Holiday pack.
 // Starts nothing itself: serve this folder, then run
 //   node tools/check-packs.mjs [base-url]          (default http://127.0.0.1:4897/)
 // Uses test/features.html, test/catalog.html with the holiday fixture (made by
@@ -107,7 +107,7 @@ const shadow = (page, js) => page.evaluate(new Function("return (function (r) {"
   {
     const t = await open(browser, { attrs: { "data-rotate": "1" } });
     const p = t.page;
-    report(await p.evaluate(() => weirdmode.pack() === null && weirdmode.version === "0.16.1"), "k1 All: pack() is null at load, version 0.16.1");
+    report(await p.evaluate(() => weirdmode.pack() === null && weirdmode.version === "0.16.2"), "k1 All: pack() is null at load, version 0.16.2");
     await p.evaluate(() => weirdmode.set("weird"));
     await sleep(400);
     const s = await feat(p);

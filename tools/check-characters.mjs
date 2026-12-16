@@ -1,4 +1,4 @@
-// Browser checks for a catalog's characters file (weirdmode 0.16.1). Starts nothing itself: serve
+// Browser checks for a catalog's characters file (weirdmode 0.16.2). Starts nothing itself: serve
 // this folder, then run
 //   node tools/check-characters.mjs [base-url]          (default http://127.0.0.1:4897/)
 // Fixtures in test/characters/, byte for byte copies of the Hex Machine's contract fixtures:
