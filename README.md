@@ -465,6 +465,8 @@ weirdmode.catalog(catalogObject, base, charactersObject)  // the object form: ch
                                            // as this third argument, checked the same way, "unchecked"
 ```
 
+A character's `name` and `alt` are plain text and may hold quotes and ampersands: put them on your page with `textContent` or `setAttribute`, never into markup built from strings. The sha256 check shows the characters file and the catalog are from one release, not who served them; on plain http the file is used with `checked: "unchecked"`, so a page that cares reads `charactersState.checked`.
+
 `weirdmode:characters` fires on `document` at each change of state, with `charactersState` as its detail.
 
 ### One shared timer
