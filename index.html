@@ -273,18 +273,19 @@
   <header class="card head">
     <!-- In Weird the picture shows Orange's hexes from the Hex Machine's catalog (characters go in their own slot below,
          so the same cat never shows twice and a pinned hex stays put).
-         Until the catalog is read, or if it cannot be, it steps through the cat faces in demo/.
+         Until the catalog is read, or if it cannot be, it steps through four of the same hexes, local copies
+         in demo/orange/ (Hex Machine v0.7.0 stickers, byte for byte).
          If a page ever registers a picture source named "orange" or "ohm"
          (weirdmode.images.source(name, fn)), that source is used when the catalog is not. -->
     <div class="name">
       <img class="pic" src="demo/rainbow-hex.png" width="96" height="108" alt="" data-weirdmode-tilt
-        data-weirdmode-images="source:catalog:hex, source:orange:hex, source:ohm, demo/cat-happy.svg, demo/cat-wink.svg, demo/cat-surprised.svg, demo/cat-sleepy.svg, demo/cat-love.svg, demo/cat-grumpy.svg, demo/cat-silly.svg">
+        data-weirdmode-images="source:catalog:hex, source:orange:hex, source:ohm, demo/orange/hex-face-happy-disco.png, demo/orange/hex-face-wink-specs.png, demo/orange/hex-face-grumpy-kraft.png, demo/orange/hex-face-heart-sky.png">
     <h1 data-weirdmode-title=""><span data-weirdmode-title-accent>weird</span>mode</h1>
     </div>
     <p class="tagline" data-weirdmode-taglines="Your website has been far too serious. We can help. | Now with one hundred percent more wobble. | The buttons still work. They just look happier. | Business in the front, party in the background. | Every page deserves a dance break. | Approved by nobody, enjoyed by everybody.">A Light | Dark | Weird switch for your web pages.</p>
     <p class="soft intro">One script line gives any page a Light, Dark and Weird switch. Weird adds moving backgrounds and playful titles, taglines and pictures. Normal puts everything back exactly as it was.</p>
     <div class="gw" id="gw">
-      <!-- Orange the cat, from the Hex Machine (https://jwildfire.github.io/hexmachine/), release v0.6.0.
+      <!-- Orange the cat, from the Hex Machine (https://jwildfire.github.io/hexmachine/), release v0.7.0.
            The four sheets are local copies in demo/orange/, so nothing is fetched in Normal. -->
       <div class="gw-spot" id="gw-spot" hidden>
         <div class="gw-old" aria-hidden="true" hidden></div>
@@ -530,8 +531,9 @@
     var bg = document.getElementById("dm-bg"), title = document.getElementById("dm-title"), tag = document.getElementById("dm-tag"),
       pic = document.getElementById("dm-pic"), run = document.getElementById("dm-run");
     var TAGS = tag.getAttribute("data-weirdmode-taglines").split("|").map(function (x) { return x.replace(/^\s+|\s+$/g, ""); });
-    var CATS = [["happy", "Happy cat"], ["wink", "Winking cat"], ["surprised", "Surprised cat"], ["sleepy", "Sleepy cat"],
-      ["love", "Cat in love"], ["grumpy", "Grumpy cat"], ["silly", "Silly cat"]];
+    // Local copies of four Hex Machine v0.7.0 hex stickers (demo/orange/), with the catalog's names, for when the catalog is not in.
+    var HEXES = [["face-happy-disco", "Disco angel"], ["face-wink-specs", "The professor"], ["face-grumpy-kraft", "Grumpy fisherman"],
+      ["face-heart-sky", "Lovestruck"]];
     var tiles = null, bgId = null, bgPicked = false, tagSet = false, picPick = null, first = 0, skitAsked = 0;
     var mq = window.matchMedia ? window.matchMedia("(prefers-reduced-motion: reduce)") : null;
     function still() { return !!(mq && mq.matches); }
@@ -566,7 +568,7 @@
       for (var i = 0; i < 2; i++) { var sp = document.createElement("span"); sp.textContent = "★  " + text; run.appendChild(sp); }
       return L;
     }
-    // 4 Picture: a picture source this page registers (Hex Machine stickers when the catalog is in, then the cats).
+    // 4 Picture: a picture source this page registers (Hex Machine stickers from the catalog when it is in, else the local copies).
     // It steps like any source until a die picks one, then keeps it.
     function picPool() {
       var dk = wm.dark, out = [];
@@ -575,7 +577,7 @@
         var v = dk && a.dark ? a.dark : a, u = v.frames && still() ? v.still : v.file;
         if (u) out.push({ url: u, name: a.name });
       });
-      CATS.forEach(function (c) { out.push({ url: "demo/cat-" + c[0] + ".svg", name: c[1] }); });
+      if (!out.length) HEXES.forEach(function (c) { out.push({ url: "demo/orange/hex-" + c[0] + ".png", name: c[1] }); });
       return out;
     }
     wm.images.source("demo", function (i) {
@@ -654,7 +656,9 @@
       skit: function () {
         if (!wm.parts.get("scenes")) return say("skit", "Skits are off in settings.");
         if (still()) return say("skit", "Skits do not play with reduced motion.");
-        var names = without(wm.skits.names, wm.skits.playing), n, a;
+        // The catalog's skits (real pixel art) when it has any that are not playing; the drawn ones only without them.
+        var names = without(wm.skits.names, wm.skits.playing), real = names.filter(function (x) { return !!wm.skits.about(x); }), n, a;
+        if (real.length) names = real;
         while (names.length) {
           n = names.splice((Math.random() * names.length) | 0, 1)[0]; a = wm.skits.about(n);
           skitAsked = Date.now();
