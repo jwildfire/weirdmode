@@ -577,7 +577,8 @@
         var v = dk && a.dark ? a.dark : a, u = v.frames && still() ? v.still : v.file;
         if (u) out.push({ url: u, name: a.name });
       });
-      if (!out.length) HEXES.forEach(function (c) { out.push({ url: "demo/orange/hex-" + c[0] + ".png", name: c[1] }); });
+      // The local copies when the catalog gives fewer than two (out, or one hex for this light), so the die always has another.
+      if (out.length < 2) HEXES.forEach(function (c) { out.push({ url: "demo/orange/hex-" + c[0] + ".png", name: c[1] }); });
       return out;
     }
     wm.images.source("demo", function (i) {
