@@ -425,6 +425,39 @@ try {
     await t.ctx.close();
   }
 
+  // The catalog's cat-yarn is the real cat: it takes the drawn cat's place by name; if its sheet fails, the drawn cat plays.
+  {
+    const yarn = skitOf("cat-yarn", [{ id: "a", sheet: "walk", height: 32, steps: [move(0, 1, 3000)] }]);
+    const t = await open(browser, { catalog: catalog({ skits: SKITS.concat([yarn]) }) });
+    await weird(t);
+    const n = await t.page.evaluate(() => ({ names: window.weirdmode.skits.names, about: window.weirdmode.skits.about("cat") }));
+    report(n.names.indexOf("cat-yarn") >= 0 && n.names.indexOf("cat") < 0 && ["parade", "saucer", "fishing"].every((x) => n.names.indexOf(x) >= 0),
+      "a1 With cat-yarn in the catalog, skits.names has cat-yarn and not the drawn cat (the other three built-in ones stay)", JSON.stringify(n.names));
+    report(n.about === null, "a2 about(\"cat\") is still null (about() covers catalog ids only)", JSON.stringify(n.about));
+    let e = await play(t, "cat");
+    let st = await t.page.evaluate(() => ({ playing: window.weirdmode.skits.playing, svg: !!document.querySelector("#weirdmode-skits svg"), sprites: document.querySelectorAll(".wmk-a").length }));
+    report(e && e.name === "cat-yarn" && st.playing === "cat-yarn" && !st.svg && st.sprites === 1 && sheetReqs(t).every((u) => /\/skits\/walk\.png$/.test(u)),
+      "a3 play(\"cat\") plays the catalog's cat-yarn from its sheet, not the drawing", JSON.stringify(st) + " " + JSON.stringify(e));
+    report(t.errors.length === 0, "a4 No page errors", t.errors.join(" | "));
+    await t.ctx.close();
+
+    const files = new Map(FILES);
+    files.set("skits/yarn-gone.png", 404);
+    const t2 = await open(browser, { files, catalog: catalog({ sheets: SHEETS.concat([sheet("yarn-gone", 2, 4, true, { noServe: true })]),
+      skits: SKITS.concat([skitOf("cat-yarn", [{ id: "a", sheet: "yarn-gone", height: 32, steps: [move(0, 1, 3000)] }])]) }) });
+    await weird(t2);
+    e = await play(t2, "cat");
+    st = await t2.page.evaluate(() => ({ playing: window.weirdmode.skits.playing, svg: !!document.querySelector("#weirdmode-skits svg") }));
+    report(e && st.playing === "cat" && st.svg, "a5 cat-yarn's sheet fails: the drawn cat plays, not another drawn skit", JSON.stringify(st));
+    await t2.ctx.close();
+
+    const t3 = await open(browser, { catalog: null });
+    await weird(t3, null);
+    const v = await t3.page.evaluate(() => ({ ok: window.weirdmode.skits.play("cat"), svg: !!document.querySelector("#weirdmode-skits svg"), playing: window.weirdmode.skits.playing }));
+    report(v.ok && v.svg && v.playing === "cat", "a6 No catalog: play(\"cat\") is the drawn cat, as before", JSON.stringify(v));
+    await t3.ctx.close();
+  }
+
   // Reduced motion and pause apply to catalog skits as to built-in ones.
   {
     const t = await open(browser, { ctx: { reducedMotion: "reduce" } });

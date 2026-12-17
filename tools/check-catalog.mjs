@@ -533,8 +533,8 @@ try {
     const infos = t.infos.filter((m) => /weirdmode: catalog .*catalog-v1\.json.* not used/.test(m));
     const visible = await p.evaluate(() => !!document.querySelector(".orange-pics") && document.querySelector(".orange-pics").offsetHeight);
     report(st.state === "failed" && st.error === c.want && HOME_SLOTS.every((id) => !s[id].shown && !s[id].asset) && !visible &&
-      /^demo\/cat-[a-z]+\.svg$/.test(s.pic.src) && !s.pic.asset && infos.length === 1 && t.errors.length === 0,
-      "w7 Home page, catalog " + c.name + ": slots stay hidden, the corner picture steps through its own cats, one console.info, no error",
+      /^demo\/orange\/hex-face-[a-z-]+\.png$/.test(s.pic.src) && !s.pic.asset && infos.length === 1 && t.errors.length === 0,
+      "w7 Home page, catalog " + c.name + ": slots stay hidden, the corner picture steps through its local Hex Machine hexes, one console.info, no error",
       JSON.stringify({ state: st.state, error: st.error, pic: s.pic.src, infos: infos.length, errors: t.errors.slice(0, 2) }));
     await t.ctx.close();
   }
