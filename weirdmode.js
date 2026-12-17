@@ -3038,6 +3038,7 @@
   // motion, or in a hidden tab, it is gone with its style and its timers.
   var SKIT_NAMES = ["cat", "parade", "saucer", "fishing"];
   var SKIT_NEEDS = { saucer: 1, fishing: 1 }; // these two need the ticker
+  var SKIT_REAL = { cat: "cat-yarn" }; // a catalog skit by another name that is the real one (parade, saucer, fishing share theirs)
   var SKIT_H = { cat: 90, parade: 132, saucer: 175, fishing: 155 }; // tallest point above the floor, in drawing units
   var SKIT_NS = "http://www.w3.org/2000/svg", INK = "#1d1a2f";
   var SKIT_CSS = [
@@ -3191,7 +3192,7 @@
   // Every name: the catalog's skits (once it is ready), then the built-in ones it does not replace.
   function skitNames() {
     var c = CAT_SKITS.map(function (k) { return k.id; });
-    return c.concat(SKIT_NAMES.filter(function (n) { return c.indexOf(n) < 0; }));
+    return c.concat(SKIT_NAMES.filter(function (n) { return !catSkitOf(n) && !catSkitOf(SKIT_REAL[n]); }));
   }
   function catSkitOf(n) {
     for (var i = 0; i < CAT_SKITS.length; i++) if (CAT_SKITS[i].id === n) return CAT_SKITS[i];
@@ -3220,7 +3221,7 @@
   // A catalog skit is true once its sheets are on their way; if one fails, a built-in one plays.
   function playSkit(name, secs) {
     name = String(name);
-    var k = catSkitOf(name);
+    var k = catSkitOf(name) || (own(SKIT_REAL, name) ? catSkitOf(SKIT_REAL[name]) : null);
     return k ? playCat(k) : playVec(name, secs);
   }
   function playVec(name, secs) {
@@ -3259,6 +3260,7 @@
   }
   // A catalog skit whose sheets failed: the built-in one of the same name, else another built-in one.
   function skitFallback(n) {
+    for (var d in SKIT_REAL) if (own(SKIT_REAL, d) && SKIT_REAL[d] === n) n = d;
     if (!own(SKITS, n) || (SKIT_NEEDS[n] && !tick)) {
       var p = vecPool(), q = p.filter(function (x) { return x !== skitLast; });
       if (q.length) p = q;
