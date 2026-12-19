@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backgrounds test page</title>
+<link rel="icon" href="data:,">
+<!-- Backgrounds from a catalog's backgrounds-v1.json: the fixture in backgrounds/ (made by
+     tools/make-backgrounds-fixture.mjs) beside a copy of the catalog fixture. For
+     tools/check-backgrounds.mjs, which may rewrite the script tag's options as the page is served. -->
+<style>
+  body { margin: 0; color: #222222; font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 16px; }
+</style>
+<script src="../weirdmode.js" id="weirdmode-script" data-catalog="backgrounds/catalog-v1.json"></script>
+</head>
+<body>
+<main>
+  <h1>Backgrounds test</h1>
+  <p>In Weird this page shows backgrounds read from the catalog's backgrounds file.</p>
+</main>
+</body>
+</html>

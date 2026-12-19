@@ -1,0 +1,252 @@
+{
+ "format": "hexmachine-backgrounds",
+ "version": 1,
+ "name": "fixture",
+ "title": "Test backgrounds",
+ "home": "https://example.com/",
+ "updated": "2026-12-18",
+ "credit": "Test pictures for weirdmode",
+ "license": "MIT",
+ "engines": [
+  "fall",
+  "quilt",
+  "weave",
+  "lava"
+ ],
+ "pictures": [
+  {
+   "id": "test-cover",
+   "name": "Test cover",
+   "alt": "Red and white stripes.",
+   "fit": "cover",
+   "light": {
+    "file": "backgrounds/test-cover-light.png",
+    "width": 320,
+    "height": 180,
+    "bytes": 1131,
+    "sha256": "008c334dc1e51cafce0baff97b960a0bacca91a4692895573b4b40ec4e208657"
+   },
+   "dark": {
+    "file": "backgrounds/test-cover-dark.png",
+    "width": 320,
+    "height": 180,
+    "bytes": 1130,
+    "sha256": "fad4c347a71aa2ef2d8981e63e80b56d0229793c0c47e70c5a428c9962a1ee13"
+   },
+   "drift": {
+    "x": 60,
+    "y": 0
+   },
+   "tags": [
+    "holiday",
+    "test"
+   ],
+   "added": "2026-12-18"
+  },
+  {
+   "id": "test-tile",
+   "name": "Test tile",
+   "alt": "Blue squares with a dot layer.",
+   "fit": "tile",
+   "light": {
+    "file": "backgrounds/test-tile-light.png",
+    "width": 64,
+    "height": 64,
+    "bytes": 182,
+    "sha256": "4c420ea58be85bcbb0f3bfb762323759a7dd4359f2631772a8bbe7790b41ae9d"
+   },
+   "dark": {
+    "file": "backgrounds/test-tile-dark.png",
+    "width": 64,
+    "height": 64,
+    "bytes": 180,
+    "sha256": "f4b44581ec33b1e9e50a17a4cf8c13b9ff734dd278c71bd816f18218d855c8a8"
+   },
+   "layer": {
+    "light": {
+     "file": "backgrounds/test-dots-light.png",
+     "width": 64,
+     "height": 64,
+     "bytes": 123,
+     "sha256": "e0d9313f6ea7b5e6faf882d83f12c6d48a6887031b0f6dbef0d46e5ce8d3b1f5"
+    },
+    "dark": {
+     "file": "backgrounds/test-dots-dark.png",
+     "width": 64,
+     "height": 64,
+     "bytes": 123,
+     "sha256": "9087d71155dc9fe08207de038d7bb29c49d8af5cbed8e97488d8c6b2913fd41b"
+    },
+    "drift": {
+     "x": 0,
+     "y": 20
+    }
+   },
+   "tags": [
+    "test"
+   ],
+   "added": "2026-12-18"
+  }
+ ],
+ "recipes": [
+  {
+   "id": "snowfall",
+   "name": "Snowfall",
+   "alt": "Flakes falling.",
+   "engine": "fall",
+   "light": {
+    "colors": [
+     "#d4e6f9",
+     "#3f7fd0",
+     "#ffffff"
+    ]
+   },
+   "dark": {
+    "colors": [
+     "#0a1633",
+     "#ffffff",
+     "#a9cdf5"
+    ]
+   },
+   "speed": 2,
+   "density": 5,
+   "pattern": [
+    ".1.",
+    "121",
+    ".1."
+   ],
+   "tags": [
+    "winter"
+   ],
+   "added": "2026-12-18"
+  },
+  {
+   "id": "quilt-holly",
+   "name": "Holly quilt",
+   "alt": "Quilt squares.",
+   "engine": "quilt",
+   "light": {
+    "colors": [
+     "#f4efe2",
+     "#2f7a3d",
+     "#c62f2f"
+    ]
+   },
+   "dark": {
+    "colors": [
+     "#16211a",
+     "#3f9a4f",
+     "#e04848"
+    ]
+   },
+   "speed": 1,
+   "density": 4,
+   "pattern": [
+    "1.2",
+    ".2.",
+    "2.1"
+   ],
+   "tags": [
+    "winter"
+   ],
+   "added": "2026-12-18"
+  },
+  {
+   "id": "test-weave",
+   "name": "Test weave",
+   "alt": "Woven lines.",
+   "engine": "weave",
+   "light": {
+    "colors": [
+     "#ffffff",
+     "#2266aa"
+    ]
+   },
+   "dark": {
+    "colors": [
+     "#000000",
+     "#66aaff"
+    ]
+   },
+   "speed": 3,
+   "density": 6,
+   "tags": [
+    "test"
+   ],
+   "added": "2026-12-18"
+  },
+  {
+   "id": "test-lava",
+   "name": "Test lava",
+   "alt": "An engine weirdmode does not have.",
+   "engine": "lava",
+   "light": {
+    "colors": [
+     "#ffffff",
+     "#ff0000"
+    ]
+   },
+   "dark": {
+    "colors": [
+     "#000000",
+     "#ff0000"
+    ]
+   },
+   "speed": 3,
+   "density": 6,
+   "tags": [
+    "test"
+   ],
+   "added": "2026-12-18"
+  },
+  {
+   "id": "test-glow",
+   "name": "Test glow",
+   "alt": "A field weirdmode does not know.",
+   "engine": "fall",
+   "light": {
+    "colors": [
+     "#ffffff",
+     "#ff0000"
+    ]
+   },
+   "dark": {
+    "colors": [
+     "#000000",
+     "#ff0000"
+    ]
+   },
+   "speed": 3,
+   "density": 6,
+   "glow": 1,
+   "tags": [
+    "test"
+   ],
+   "added": "2026-12-18"
+  },
+  {
+   "id": "leaf-storm",
+   "name": "Leaf storm",
+   "alt": "Same id as a built-in background.",
+   "engine": "fall",
+   "light": {
+    "colors": [
+     "#ffffff",
+     "#aa5500"
+    ]
+   },
+   "dark": {
+    "colors": [
+     "#000000",
+     "#aa5500"
+    ]
+   },
+   "speed": 3,
+   "density": 6,
+   "tags": [
+    "test"
+   ],
+   "added": "2026-12-18"
+  }
+ ]
+}
