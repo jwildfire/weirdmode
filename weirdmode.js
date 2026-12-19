@@ -68,6 +68,8 @@
  *      next, prev, shuffle, show and controls.open turn Weird on when it is off.
  *      catalog(source, base) .catalogState catalogAssets(type); parts and pins "catalog:<type>".
  *      .charactersState characters() clip(id, state, look); catalog(object, base, characters) (see README).
+ *      .backgroundsState: the catalog's backgrounds file (backgrounds-v1.json beside it; see README), whose
+ *        pictures and recipes join the backgrounds list and picker (holiday ones the Holiday pack), not the main cycle.
  *      pack() pack(name|null) .packs: a pack narrows every part of Weird to things that belong
  *        together (the controls call packs "Themes"); catalog pictures join by tag.
  * Events on document: "weirdmode:change" (detail.mode), "weirdmode:background" (detail.id, .name),
@@ -75,6 +77,7 @@
  *      "weirdmode:theme" (detail.dark), "weirdmode:ready" (detail.mode, .version; once, as the script runs),
  *      "weirdmode:parts" (detail.part, .on), "weirdmode:controls" (detail.level),
  *      "weirdmode:pin" (detail.part, .value), "weirdmode:catalog" (detail = catalogState), "weirdmode:characters",
+ *      "weirdmode:backgrounds" (detail = backgroundsState),
  *      "weirdmode:pack" (detail.pack, null for All), "weirdmode:skit" (detail.name, .playing),
  *      "weirdmode:scheme" (detail.scheme "light"|"dark"; cancelable: then no attribute is set).
  * Attribute: <html data-weirdmode="normal|weird">, set in both modes as soon as the script runs.
@@ -1756,7 +1759,7 @@
   // ---------------------------------------------------------------------------------------
   function painter(id, W, H, opts) {
     var def = BY_ID[id];
-    if (!def) return null;
+    if (!def || (def.wait && def.wait())) return null; // a catalog picture not yet fetched and checked
     opts = opts || {};
     var t = def.kind === "gl" ? rnd(0, 120) : 0;
     var self = { id: id, name: def.name, kind: def.kind, seasonal: !!def.seasonal };
@@ -2530,6 +2533,7 @@
     chrRaw(d);
     catSet("ready", null);
     chrMaybeLoad();
+    bgsMaybeLoad();
     if (!kept.length) return;
     images.source("catalog", catalogPick);
     catRebuild();
@@ -2559,7 +2563,7 @@
   }
   function catSlots() { return IMGS.filter(function (r) { return inPage(r.el) && r.sources.indexOf("catalog") >= 0; }); }
   function chrSlots() { return IMGS.filter(function (r) { return r.chr && inPage(r.el); }); }
-  function catWant() { return catSlots().length || chrSlots().length || CHR_WANT || skitAlive(); }
+  function catWant() { return catSlots().length || chrSlots().length || CHR_WANT || skitAlive() || !OFF.backgrounds; }
   function catalogMaybeLoad() {
     if (CAT.state !== "waiting" || catSched || !featuresOn || !catWant()) return;
     catSched = true;
@@ -2905,6 +2909,489 @@
     }
     return x;
   }
+
+  // Backgrounds ("hexmachine-backgrounds" version 1, backgrounds-v1.json beside the catalog): picture
+  // backgrounds and recipes for six drawing engines. Fetched once, in Weird, from the catalog's own
+  // folder, only after the catalog is ready and while backgrounds are on. The head is checked as the
+  // Hex Machine's validate-backgrounds.py does (any fault and none of it is used). A picture or recipe
+  // that fails its own checks or names an engine weirdmode does not draw is left out alone, and so is
+  // one with the id of a built-in background (the built-in one is kept). Each picture file is fetched
+  // only when first shown, from the same host, and used only if its bytes, sha256, PNG chunks and size
+  // are the ones the file gives; one that fails is never drawn.
+  var BGS = { state: "off", reason: null, url: null, recipes: 0, pictures: 0, builtin: 0, skipped: 0, refused: [] },
+    BGS_TOK = 0, BGS_MAX = 65536, BGS_PIC_MAX = 1572864, BGS_BUDGET = 8388608, BGS_SPENT = 0, BGS_ASK = null, BGS_Q = [], BGS_RUN = 0;
+  var BGS_DOC = "format version name title home updated credit license engines pictures recipes".split(" ");
+  var BGS_PIC = "id name alt fit light dark drift layer tags months added".split(" ");
+  var BGS_REC = "id name alt engine light dark speed density direction pattern tags months added".split(" ");
+  var BGS_FILE = "file width height bytes sha256".split(" ");
+  var BGS_FITS = { tile: [512, 512], cover: [1280, 720] };
+  // The Hex Machine's winter recipes of 15 December 2026 (v0.8.0), for the Holiday pack; pictures join it by the tag "holiday".
+  var BGS_HOLIDAY = ("snowfall gift-rain holly-jolly north-star tinsel fair-isle cocoa-swirl sugar-plum poinsettia-spin " +
+    "quilt-snowflakes quilt-holly quilt-gifts quilt-peppermint").split(" ");
+  var RE_BGS_BAD = /[\u0000-\u001f\u007f<>\\\/@＠]/, RE_BGS_DATE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+  function backgroundsState() {
+    return { state: BGS.state, reason: BGS.reason, url: BGS.url, recipes: BGS.recipes, pictures: BGS.pictures,
+      builtin: BGS.builtin, skipped: BGS.skipped, refused: BGS.refused.slice() };
+  }
+  function bgsSet(state, reason) {
+    BGS.state = state; BGS.reason = reason;
+    if (state === "failed" && win.console && console.info) console.info("weirdmode: backgrounds file not used (" + reason + ")");
+    fire("weirdmode:backgrounds", backgroundsState());
+  }
+  function bgsHost(u) { return (/^https?:\/\/[^\/?#]*/i.exec(u || "") || [""])[0].toLowerCase(); }
+  function bgsMaybeLoad() {
+    if (BGS.state !== "off" || OFF.backgrounds || !featuresOn || CAT.state !== "ready" || !CAT.url) return;
+    var tok = ++BGS_TOK, url = CAT.url.replace(/[?#].*$/, "").replace(/[^\/]*$/, "") + "backgrounds-v1.json";
+    BGS.url = url;
+    bgsSet("loading", null);
+    xget(url, BGS_MAX, function (err, t, from) {
+      if (tok !== BGS_TOK) return;
+      if (!err && from && bgsHost(from) !== bgsHost(url)) err = "redirect";
+      if (err) { bgsSet(err === "http-404" ? "none" : "failed", err); return; }
+      var d, n = -1, got = null;
+      // The cap is in bytes (UTF-8), before parsing.
+      try { n = encodeURIComponent(t).replace(/%[0-9A-F]{2}/g, "x").length; d = JSON.parse(t); } catch (e) {}
+      if (n < 0 || n > BGS_MAX) { bgsSet("failed", n < 0 ? "not-json" : "too-large"); return; }
+      if (d === undefined) { bgsSet("failed", "not-json"); return; }
+      try { got = bgsRead(d, url.replace(/[^\/]*$/, "")); } catch (e) { got = null; }
+      if (!got) { bgsSet("failed", "invalid"); return; }
+      bgsUse(got);
+    });
+  }
+  function bgsText(s, hi) { return typeof s === "string" && s.length >= 1 && s.length <= hi && !RE_BGS_BAD.test(s); }
+  // Only the keys in "keys", in that order, all of "need" present.
+  function bgsKeys(o, keys, need) {
+    var at = -1;
+    if (!chrObj(o)) return false;
+    for (var k in o) {
+      if (!own(o, k)) continue;
+      var i = keys.indexOf(k);
+      if (i <= at) return false;
+      at = i;
+    }
+    return need.every(function (k) { return own(o, k); });
+  }
+  function bgsDrift(v) {
+    return bgsKeys(v, ["x", "y"], ["x", "y"]) && catInt(v.x, -60, 60) && catInt(v.y, -60, 60) && (v.x !== 0 || v.y !== 0);
+  }
+  // One picture file: { file, width, height, bytes, sha256 }, no larger than its fit allows, named nowhere else.
+  function bgsFile(f, fit, files) {
+    var m = BGS_FITS[fit];
+    if (!bgsKeys(f, BGS_FILE, BGS_FILE) || typeof f.file !== "string" || !/^backgrounds\/[a-z0-9][a-z0-9._-]{0,59}\.png$/.test(f.file) ||
+        f.file.indexOf("..") >= 0 || files[f.file] || !catInt(f.width, 1, m[0]) || !catInt(f.height, 1, m[1]) ||
+        !catInt(f.bytes, 1, BGS_PIC_MAX) || typeof f.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(f.sha256)) return null;
+    files[f.file] = 1;
+    return { file: f.file, width: f.width, height: f.height, bytes: f.bytes, sha256: f.sha256 };
+  }
+  function bgsPair(o, fit, files) {
+    var a = bgsFile(o.light, fit, files), b = a && bgsFile(o.dark, fit, files);
+    return b && a.width === b.width && a.height === b.height ? { light: a, dark: b } : null;
+  }
+  function bgsColors(o) {
+    return bgsKeys(o, ["colors"], ["colors"]) && o.colors instanceof Array && o.colors.length >= 2 && o.colors.length <= 8 &&
+      o.colors.every(function (c) { return typeof c === "string" && /^#[0-9a-f]{6}$/.test(c); }) ? o.colors.slice() : null;
+  }
+  // What a picture and a recipe share: id, name, alt, tags, months, added.
+  function bgsCommon(e) {
+    var tg = e.tags, m = e.months;
+    return chrId(e.id) && bgsText(e.name, 40) && bgsText(e.alt, 120) && tg instanceof Array && tg.length <= 8 &&
+      tg.every(function (x, i) { return typeof x === "string" && /^[a-z0-9][a-z0-9-]{0,23}$/.test(x) && tg.indexOf(x) === i; }) &&
+      (m === undefined || (m instanceof Array && m.length > 0 && m.every(function (x, i) { return catInt(x, 1, 12) && (!i || x > m[i - 1]); }))) &&
+      typeof e.added === "string" && RE_BGS_DATE.test(e.added);
+  }
+  function bgsPicture(e, files) {
+    if (!bgsKeys(e, BGS_PIC, ["id", "name", "alt", "fit", "light", "dark", "tags", "added"]) || !bgsCommon(e) ||
+        (e.fit !== "tile" && e.fit !== "cover") || (own(e, "drift") && !bgsDrift(e.drift))) return null;
+    var f = {}, base = bgsPair(e, e.fit, f), lay = null, L = e.layer;
+    if (!base) return null;
+    if (own(e, "layer")) {
+      if (!bgsKeys(L, ["light", "dark", "drift"], ["light", "dark"]) || (own(L, "drift") && !bgsDrift(L.drift))) return null;
+      lay = bgsPair(L, e.fit, f);
+      if (!lay || (e.fit === "cover" && (lay.light.width !== base.light.width || lay.light.height !== base.light.height))) return null;
+      lay.drift = own(L, "drift") ? { x: L.drift.x, y: L.drift.y } : null;
+    }
+    for (var k in f) if (own(f, k)) { if (files[k]) return null; files[k] = 1; }
+    return { fit: e.fit, light: base.light, dark: base.dark, drift: own(e, "drift") ? { x: e.drift.x, y: e.drift.y } : null, layer: lay,
+      v: { light: null, dark: null } };
+  }
+  function bgsRecipe(e, engines) {
+    if (!bgsKeys(e, BGS_REC, ["id", "name", "alt", "engine", "light", "dark", "speed", "density", "tags", "added"]) || !bgsCommon(e) ||
+        engines.indexOf(e.engine) < 0 || !catInt(e.speed, 0, 10) || !catInt(e.density, 0, 10)) return null;
+    var lc = bgsColors(e.light), dc = bgsColors(e.dark), p = e.pattern, n;
+    if (!lc || !dc || lc.length !== dc.length) return null;
+    if (own(e, "direction") && (e.engine !== "fall" || (e.direction !== "down" && e.direction !== "up"))) return null;
+    if (own(e, "pattern")) {
+      n = lc.length;
+      if (!(p instanceof Array) || p.length < 1 || p.length > 16 || !p.every(function (r) {
+        return typeof r === "string" && r.length === String(p[0]).length && /^[0-9.]{1,16}$/.test(r) &&
+          r.split("").every(function (c) { return c === "." || +c < n; });
+      })) return null;
+    }
+    return { engine: e.engine, light: lc, dark: dc, speed: e.speed, density: e.density, up: e.direction === "up",
+      pattern: own(e, "pattern") ? p.slice() : null };
+  }
+  // The whole document, or null when its head fails. Each entry: a background def, or a skip.
+  function bgsRead(d, dir) {
+    if (!bgsKeys(d, BGS_DOC, BGS_DOC) || d.format !== "hexmachine-backgrounds" || d.version !== 1 ||
+        typeof d.name !== "string" || !/^[a-z0-9][a-z0-9-]{0,31}$/.test(d.name) || !bgsText(d.title, 80) || !bgsText(d.credit, 120) ||
+        !bgsText(d.license, 40) || typeof d.home !== "string" || !/^https:\/\/[^\s"'<>@＠\\]{1,192}$/.test(d.home) ||
+        typeof d.updated !== "string" || !RE_BGS_DATE.test(d.updated) || !(d.engines instanceof Array) || d.engines.length < 1 ||
+        d.engines.length > 12 || !(d.pictures instanceof Array) || d.pictures.length > 64 || !(d.recipes instanceof Array) || d.recipes.length > 128) return null;
+    for (var i = 0; i < d.engines.length; i++) {
+      var w = d.engines[i];
+      if (typeof w !== "string" || !/^[a-z][a-z-]{0,19}$/.test(w) || CHR_TRAPS.indexOf(w) >= 0 || d.engines.indexOf(w) !== i) return null;
+    }
+    // The engines this file names that weirdmode draws; a recipe for any other is left out.
+    var engines = d.engines.filter(function (x) { return own(BGS_ENGINES, x); });
+    var seen = Object.create(null), files = Object.create(null), out = { defs: [], builtin: 0, skipped: 0, holiday: [] };
+    function each(list, pic) {
+      list.forEach(function (e) {
+        var id = chrObj(e) && typeof e.id === "string" ? e.id : null, x = null;
+        if (id !== null && seen[id]) { out.skipped++; return; }
+        if (id !== null) seen[id] = 1;
+        try { x = pic ? bgsPicture(e, files) : bgsRecipe(e, engines); } catch (er) { x = null; }
+        if (!x) { out.skipped++; return; }
+        if (BY_ID[id]) { out.builtin++; return; }
+        var def = { id: id, name: e.name, kind: "2d", seasonal: false, catalog: true, alt: e.alt };
+        if (e.months) def.months = e.months.slice();
+        if (pic) {
+          def.pic = x; def.dir = dir; def.res = 1; def.still = 0.04; def.warm = 0.04;
+          def.wait = function () { return !bgsPicReady(def, true); };
+          def.make = function () { return bgsPicMake(def); };
+          if (e.tags.indexOf("holiday") >= 0) out.holiday.push(id);
+        } else {
+          def.res = 0.75; def.still = 4; def.recipe = x;
+          def.make = function () { return BGS_ENGINES[x.engine](x, pageDark() ? x.dark : x.light); };
+          if (BGS_HOLIDAY.indexOf(id) >= 0) out.holiday.push(id);
+        }
+        out.defs.push(def);
+      });
+    }
+    each(d.pictures, true);
+    each(d.recipes, false);
+    return out;
+  }
+  // The file is good: its backgrounds join the list (and the Holiday pack, the ones that belong there).
+  function bgsUse(got) {
+    got.defs.forEach(function (def) {
+      LIST.push(def); BY_ID[def.id] = def;
+      if (api) { api.backgrounds.push(def.id); api.names[def.id] = def.name; }
+    });
+    BGS.recipes = got.defs.filter(function (x) { return x.recipe; }).length;
+    BGS.pictures = got.defs.length - BGS.recipes;
+    BGS.builtin = got.builtin; BGS.skipped = got.skipped;
+    var L = PACKS.holiday.backgrounds;
+    got.holiday.forEach(function (id) {
+      if (L.indexOf(id) < 0) L.push(id);
+      if (PACK === "holiday" && order && order.indexOf(id) < 0) order.push(id);
+    });
+    bgsSet(got.defs.length ? "ready" : "empty", null);
+    if (got.defs.length) catRebuild();
+  }
+
+  // Pictures. A look ("light" or "dark") is ready when its file and its layer's file are both fetched and checked.
+  function bgsPicReady(def, load) {
+    var P = def.pic, a = pageDark() ? "dark" : "light", b = a === "dark" ? "light" : "dark";
+    if (P.v[a] && P.v[a].base) return true;
+    if (load) {
+      if (!P.v[a]) bgsPicLoad(def, a);
+      else if (P.v[a] === "bad" && !P.v[b]) bgsPicLoad(def, b);
+    }
+    return !!(P.v[b] && P.v[b].base);
+  }
+  function bgsRefuse(def, why) {
+    if (BGS.refused.indexOf(def.id) < 0) {
+      BGS.refused.push(def.id);
+      if (win.console && console.info) console.info("weirdmode: background picture " + def.id + " not used (" + why + ")");
+      fire("weirdmode:backgrounds", backgroundsState());
+    }
+  }
+  function bgsPicLoad(def, look) {
+    var P = def.pic, fs = [P[look]].concat(P.layer ? [P.layer[look]] : []), got = [];
+    P.v[look] = "loading";
+    (function step(i) {
+      if (i === fs.length) {
+        P.v[look] = { base: got[0], layer: got[1] || null };
+        fire("weirdmode:backgrounds", backgroundsState());
+        if (BGS_ASK === def.id && mode === "weird") { BGS_ASK = null; pin("backgrounds", def.id); }
+        return;
+      }
+      bgsFetch(def.dir, fs[i], function (err, im) {
+        if (err) { P.v[look] = "bad"; bgsRefuse(def, err); return; }
+        got.push(im);
+        step(i + 1);
+      });
+    })(0);
+  }
+  // At most two picture files in flight; the rest wait their turn.
+  function bgsFetch(dir, f, done) { BGS_Q.push([dir, f, done]); bgsPump(); }
+  function bgsPump() {
+    while (BGS_RUN < 2 && BGS_Q.length) {
+      BGS_RUN++;
+      (function (j) { bgsGet(j[0], j[1], function (err, im) { BGS_RUN--; j[2](err, im); bgsPump(); }); })(BGS_Q.shift());
+    }
+  }
+  // One picture file: no credentials, 8 s, exactly its bytes, same host, PNG with only plain chunks, its sha256, its size.
+  function bgsGet(dir, f, done) {
+    var url = dir + f.file, x, fin = false;
+    function end(err, im) { if (!fin) { fin = true; done(err, im); } }
+    var S = win.crypto && win.crypto.subtle;
+    if (!S || !win.Uint8Array || !win.Blob) { end("no-crypto"); return; }
+    if (BGS_SPENT + f.bytes > BGS_BUDGET) { end("budget"); return; }
+    BGS_SPENT += f.bytes;
+    try {
+      x = new XMLHttpRequest();
+      x.open("GET", url, true);
+      x.withCredentials = false;
+      x.responseType = "arraybuffer";
+      x.timeout = 8000;
+      x.onprogress = function (e) {
+        if (e.loaded > f.bytes) { end(x.status > 299 ? "http-" + x.status : "too-large"); try { x.abort(); } catch (er) {} }
+      };
+      x.ontimeout = function () { end("timeout"); };
+      x.onerror = x.onabort = function () { end("network"); };
+      x.onload = function () {
+        if (x.status < 200 || x.status > 299) { end(x.status ? "http-" + x.status : "network"); return; }
+        if (x.responseURL && bgsHost(x.responseURL) !== bgsHost(url)) { end("redirect"); return; }
+        var buf = x.response, u = buf ? new Uint8Array(buf) : null;
+        if (!u || u.length !== f.bytes) { end("bytes"); return; }
+        if (!bgsPng(u, f.width, f.height)) { end("not-png"); return; }
+        S.digest("SHA-256", buf).then(function (h) {
+          var a = new Uint8Array(h), s = "";
+          for (var i = 0; i < a.length; i++) s += (a[i] < 16 ? "0" : "") + a[i].toString(16);
+          if (s !== f.sha256) { end("sha256"); return; }
+          bgsDecode(new win.Blob([buf], { type: "image/png" }), function (im) {
+            if (!im || im.width !== f.width || im.height !== f.height) end("decode"); else end(null, im);
+          });
+        }, function () { end("sha256"); });
+      };
+      x.send();
+    } catch (e) { end("network"); }
+  }
+  // PNG magic, IHDR first with the given size, only IHDR PLTE tRNS IDAT IEND, ending exactly at IEND.
+  function bgsPng(u, w, h) {
+    var M = [137, 80, 78, 71, 13, 10, 26, 10], i, n, k, last = "";
+    if (u.length < 33) return false;
+    for (i = 0; i < 8; i++) if (u[i] !== M[i]) return false;
+    function u32(p) { return ((u[p] << 24) >>> 0) + (u[p + 1] << 16) + (u[p + 2] << 8) + u[p + 3]; }
+    if (String.fromCharCode(u[12], u[13], u[14], u[15]) !== "IHDR" || u32(16) !== w || u32(20) !== h) return false;
+    for (i = 8; i < u.length; i += 12 + n) {
+      if (i + 12 > u.length) return false;
+      n = u32(i); k = String.fromCharCode(u[i + 4], u[i + 5], u[i + 6], u[i + 7]);
+      if (["IHDR", "PLTE", "tRNS", "IDAT", "IEND"].indexOf(k) < 0) return false;
+      last = k;
+      if (k === "IEND") { i += 12 + n; break; }
+    }
+    return last === "IEND" && i === u.length;
+  }
+  function bgsDecode(blob, done) {
+    if (win.createImageBitmap) { win.createImageBitmap(blob).then(done, function () { done(null); }); return; }
+    var U = win.URL, src = U && U.createObjectURL ? U.createObjectURL(blob) : null, im = new Image();
+    if (!src) { done(null); return; }
+    im.onload = function () { U.revokeObjectURL(src); done({ width: im.naturalWidth, height: im.naturalHeight, img: im }); };
+    im.onerror = function () { U.revokeObjectURL(src); done(null); };
+    im.src = src;
+  }
+  // A picture background: cover (fills the window, cropped) or tile (repeated at its own size), each
+  // layer drifting its pixels a second. Under reduced motion nothing drifts.
+  function bgsPicMake(def) {
+    var P = def.pic, dk = pageDark(), s = P.v[dk ? "dark" : "light"], c, w, h, k, pats = [];
+    if (!(s && s.base)) { s = P.v[dk ? "light" : "dark"]; dk = !dk; }
+    var still = prefersReduced();
+    function src(im) { return im.img || im; }
+    function layer(i, im, dr, t) {
+      var iw = im.width, ih = im.height, dx = still || !dr ? 0 : dr.x * t * k, dy = still || !dr ? 0 : dr.y * t * k;
+      if (P.fit === "cover") {
+        var z = Math.max(w / iw, h / ih), dw = iw * z, dh = ih * z, x0 = (w - dw) / 2, y0 = (h - dh) / 2;
+        x0 += dx % dw; y0 += dy % dh;
+        for (var a = dx ? -1 : 0; a <= (dx ? 1 : 0); a++)
+          for (var b = dy ? -1 : 0; b <= (dy ? 1 : 0); b++) c.drawImage(src(im), x0 + a * dw, y0 + b * dh, dw, dh);
+        return;
+      }
+      var tw = iw * k, th = ih * k;
+      if (!pats[i]) pats[i] = c.createPattern(src(im), "repeat");
+      c.save();
+      c.translate(((dx % tw) + tw) % tw - tw, ((dy % th) + th) % th - th);
+      c.scale(k, k);
+      c.fillStyle = pats[i];
+      c.fillRect(0, 0, (w + 2 * tw) / k, (h + 2 * th) / k);
+      c.restore();
+    }
+    return {
+      init: function (ctx, W, H) { c = ctx; w = W; h = H; k = Math.max(0.25, w / Math.max(1, win.innerWidth || w)); },
+      frame: function (t) {
+        c.fillStyle = dk ? "#10131c" : "#f4f1ea";
+        c.fillRect(0, 0, w, h);
+        layer(0, s.base, P.drift, t);
+        if (s.layer) layer(1, s.layer, P.layer.drift, t);
+      }
+    };
+  }
+
+  // The six recipe engines. Each draws on its own: colors[0] is the ground, the rest are inks; speed and
+  // density run 0 to 10 (5 is normal, speed 0 stands still); a pattern's rows of digits (colors) and dots
+  // (clear) are a little picture drawn as one pixel a cell. They are the library's own drawings of the
+  // recipe, not the Hex Machine's.
+  function bgsSprite(R, col) {
+    if (!R.pattern) return null;
+    var cv = doc.createElement("canvas"), g, rows = R.pattern;
+    cv.width = rows[0].length; cv.height = rows.length;
+    g = cv.getContext("2d");
+    rows.forEach(function (r, y) { for (var x = 0; x < r.length; x++) if (r[x] !== ".") { g.fillStyle = col[+r[x]]; g.fillRect(x, y, 1, 1); } });
+    return cv;
+  }
+  function bgsStamp(c, spr, x, y, s, rot) {
+    var m = Math.max(spr.width, spr.height), sw = s * spr.width / m, sh = s * spr.height / m;
+    c.imageSmoothingEnabled = false;
+    if (rot) { c.save(); c.translate(x, y); c.rotate(rot); c.drawImage(spr, -sw / 2, -sh / 2, sw, sh); c.restore(); }
+    else c.drawImage(spr, x - sw / 2, y - sh / 2, sw, sh);
+  }
+  function bgsInk(col, i) { return col[1 + (i % (col.length - 1))]; }
+  var BGS_ENGINES = {
+    // Things falling (or rising), swaying as they go.
+    fall: function (R, col) {
+      var c, w, h, P = [], spr = bgsSprite(R, col), v = R.speed / 5;
+      return {
+        init: function (ctx, W, H) {
+          c = ctx; w = W; h = H; P = [];
+          var n = Math.round((8 + R.density * 10) * Math.max(0.5, Math.min(2, W * H / 230400)));
+          for (var i = 0; i < n; i++) P.push({ x: Math.random() * W, y: Math.random() * H, z: rnd(0.45, 1), ph: rnd(0, 6.3), ink: i });
+        },
+        frame: function (t, dt) {
+          var m = Math.min(w, h);
+          c.fillStyle = col[0]; c.fillRect(0, 0, w, h);
+          P.forEach(function (p) {
+            p.y += (R.up ? -1 : 1) * dt * h * 0.1 * v * p.z;
+            if (p.y > h + m * 0.05) p.y -= h + m * 0.1; else if (p.y < -m * 0.05) p.y += h + m * 0.1;
+            var x = p.x + Math.sin(t * (0.4 + v * 0.5) + p.ph) * m * 0.025;
+            if (spr) bgsStamp(c, spr, x, p.y, m * 0.06 * p.z, Math.sin(t * 0.6 * v + p.ph) * 0.4);
+            else { c.fillStyle = bgsInk(col, p.ink); c.beginPath(); c.arc(x, p.y, m * 0.01 * p.z + 1, 0, 6.2832); c.fill(); }
+          });
+        }
+      };
+    },
+    // A rush out from the middle, as if flying through it.
+    warp: function (R, col) {
+      var c, w, h, P = [], spr = bgsSprite(R, col), v = R.speed / 5;
+      return {
+        init: function (ctx, W, H) {
+          c = ctx; w = W; h = H; P = [];
+          for (var i = 0, n = 20 + R.density * 14; i < n; i++) P.push({ a: rnd(0, 6.2832), r: rnd(0.03, 1.2), ink: i });
+        },
+        frame: function (t, dt) {
+          var R0 = Math.sqrt(w * w + h * h) / 2, m = Math.min(w, h);
+          c.fillStyle = col[0]; c.fillRect(0, 0, w, h);
+          P.forEach(function (p) {
+            p.r *= 1 + dt * v * 0.8;
+            if (p.r > 1.25) { p.r = rnd(0.03, 0.12); p.a = rnd(0, 6.2832); }
+            var x = w / 2 + Math.cos(p.a) * p.r * R0, y = h / 2 + Math.sin(p.a) * p.r * R0;
+            if (spr) bgsStamp(c, spr, x, y, m * (0.015 + 0.07 * p.r), 0);
+            else { c.fillStyle = bgsInk(col, p.ink); c.beginPath(); c.arc(x, y, m * 0.012 * p.r + 0.8, 0, 6.2832); c.fill(); }
+          });
+        }
+      };
+    },
+    // Rings of wedges turning, each ring the other way.
+    spin: function (R, col) {
+      var c, w, h, spr = bgsSprite(R, col), v = R.speed / 5, n = 4 + R.density * 2;
+      return {
+        init: function (ctx, W, H) { c = ctx; w = W; h = H; },
+        frame: function (t) {
+          var R0 = Math.sqrt(w * w + h * h) / 2, step = 6.2832 / n;
+          c.fillStyle = col[0]; c.fillRect(0, 0, w, h);
+          for (var r = 0; r < 4; r++) {
+            var rad = R0 * (1 - r * 0.22), a0 = t * v * 0.5 * (r % 2 ? -1 : 1) + r * 0.4;
+            for (var i = 0; i < n; i++) {
+              c.fillStyle = i % 2 ? col[0] : bgsInk(col, i / 2 + r);
+              c.beginPath(); c.moveTo(w / 2, h / 2); c.arc(w / 2, h / 2, rad, a0 + i * step, a0 + (i + 1) * step); c.closePath(); c.fill();
+            }
+          }
+          if (spr) bgsStamp(c, spr, w / 2, h / 2, Math.min(w, h) * 0.25, t * v * 0.3);
+        }
+      };
+    },
+    // Stripes across and down, like a woven cloth, sliding slowly. A pattern's first row sets the
+    // stripes down, its second (or first) the stripes across.
+    weave: function (R, col) {
+      var c, w, h, v = R.speed / 5, seq = [], i;
+      if (R.pattern) seq = [R.pattern[0], R.pattern[1] || R.pattern[0]];
+      else { var s = ""; for (i = 1; i < col.length; i++) s += i + "."; seq = [s, s]; }
+      return {
+        init: function (ctx, W, H) { c = ctx; w = W; h = H; },
+        frame: function (t) {
+          var b = Math.min(w, h) / (6 + R.density * 1.6), off = t * v * b * 0.6;
+          c.fillStyle = col[0]; c.fillRect(0, 0, w, h);
+          c.globalAlpha = 0.7;
+          [0, 1].forEach(function (ax) {
+            var q = seq[ax], L = q.length, o = ((ax ? -off : off) % (b * L) + b * L) % (b * L);
+            for (var x = -b * L + o, j = 0; x < (ax ? h : w); x += b, j++) {
+              var ch = q[j % L];
+              if (ch === ".") continue;
+              c.fillStyle = col[+ch];
+              if (ax) c.fillRect(0, x, w, b * 0.8); else c.fillRect(x, 0, b * 0.8, h);
+            }
+          });
+          c.globalAlpha = 1;
+        }
+      };
+    },
+    // Soft waves of color running into each other. A pattern stands along the bottom, repeated.
+    plasma: function (R, col) {
+      var c, w, h, v = R.speed / 5, spr = bgsSprite(R, col), sm = doc.createElement("canvas"), g, img, pal = [], gw = 64, gh = 36;
+      var rgb = col.map(function (x) { return [parseInt(x.slice(1, 3), 16), parseInt(x.slice(3, 5), 16), parseInt(x.slice(5, 7), 16)]; });
+      for (var i = 0; i < 256; i++) {
+        var p = i / 256 * rgb.length, a = rgb[p | 0], b = rgb[((p | 0) + 1) % rgb.length], f = p - (p | 0);
+        pal.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]);
+      }
+      return {
+        init: function (ctx, W, H) {
+          c = ctx; w = W; h = H;
+          gh = Math.max(8, Math.round(gw * H / Math.max(1, W)));
+          sm.width = gw; sm.height = gh; g = sm.getContext("2d"); img = g.createImageData(gw, gh);
+        },
+        frame: function (t) {
+          var fq = 0.05 + R.density * 0.02, T = t * (0.2 + v * 0.6), d = img.data;
+          for (var y = 0; y < gh; y++) for (var x = 0; x < gw; x++) {
+            var q = Math.sin(x * fq + T) + Math.sin(y * fq * 1.4 - T * 0.7) + Math.sin((x + y) * fq * 0.6 + T * 0.5) +
+              Math.sin(Math.sqrt((x - gw / 2) * (x - gw / 2) + (y - gh / 2) * (y - gh / 2)) * fq * 1.2 - T);
+            var e = pal[(((q + 4) / 8 * 255 * 2) | 0) % 256], o = (y * gw + x) * 4;
+            d[o] = e[0]; d[o + 1] = e[1]; d[o + 2] = e[2]; d[o + 3] = 255;
+          }
+          g.putImageData(img, 0, 0);
+          c.imageSmoothingEnabled = true;
+          c.drawImage(sm, 0, 0, w, h);
+          if (spr) { var s = h * 0.16; for (var k = s / 2; k < w + s; k += s * 0.9) bgsStamp(c, spr, k, h - s / 2, s, 0); }
+        }
+      };
+    },
+    // Quilt blocks: the pattern in each square (or half-square triangles), turned every other block,
+    // with stitched seams, the whole quilt panning slowly.
+    quilt: function (R, col) {
+      var c, w, h, v = R.speed / 5, spr = bgsSprite(R, col);
+      return {
+        init: function (ctx, W, H) { c = ctx; w = W; h = H; },
+        frame: function (t) {
+          var S = Math.min(w, h) / (2.5 + R.density * 0.5), ox = t * v * S * 0.25, oy = t * v * S * 0.1;
+          c.fillStyle = col[0]; c.fillRect(0, 0, w, h);
+          for (var j = Math.floor(oy / S) - 1; j * S - oy < h + S; j++) {
+            for (var i = Math.floor(ox / S) - 1; i * S - ox < w + S; i++) {
+              var x = i * S - ox, y = j * S - oy, rot = ((i + j) & 1) * 1.5708;
+              if (spr) bgsStamp(c, spr, x + S / 2, y + S / 2, S * 0.96, rot);
+              else {
+                c.fillStyle = bgsInk(col, (i * 3 + j) & 7);
+                c.beginPath();
+                if ((i + j) & 1) { c.moveTo(x, y); c.lineTo(x + S, y); c.lineTo(x, y + S); }
+                else { c.moveTo(x + S, y); c.lineTo(x + S, y + S); c.lineTo(x, y + S); }
+                c.closePath(); c.fill();
+              }
+              c.strokeStyle = "rgba(255,248,231,.7)"; c.lineWidth = Math.max(1, S * 0.012); c.setLineDash([S * 0.04, S * 0.03]);
+              c.strokeRect(x + S * 0.03, y + S * 0.03, S * 0.94, S * 0.94); c.setLineDash([]);
+            }
+          }
+        }
+      };
+    }
+  };
 
   // The ticker: the element moves into a strip fixed to the bottom of the window, followed by a
   // copy hidden from assistive tech so the loop has no gap. A comment marks its place in the
@@ -3486,6 +3973,7 @@
     skitSchedule(true);
     catalogMaybeLoad();
     chrMaybeLoad();
+    bgsMaybeLoad();
   }
   function leaveFeatures() {
     if (rotTimer) { clearInterval(rotTimer); rotTimer = 0; }
@@ -3723,6 +4211,7 @@
 
   function startEngine() {
     if (eng || !ready || OFF.backgrounds) return;
+    catalogMaybeLoad(); bgsMaybeLoad(); // the catalog's backgrounds file, when the part is turned back on
     if (!order) pickOrder();
     var mqReduce = win.matchMedia ? win.matchMedia("(prefers-reduced-motion: reduce)") : null;
     var phone = (win.matchMedia && win.matchMedia("(pointer: coarse)").matches) || win.innerWidth < 768;
@@ -4834,6 +5323,8 @@
   }
   function show(id) {
     if (!BY_ID[id]) return null;
+    // A catalog picture is shown once fetched and checked (then chosen, as from the picker).
+    if (BY_ID[id].wait && BY_ID[id].wait()) { BGS_ASK = id; return null; }
     if (!order) pickOrder();
     var gl = BY_ID[id].kind === "gl";
     var i = order.indexOf(id);
@@ -5202,6 +5693,7 @@
   Object.defineProperty(api, "panelSelector", { get: function () { return PANEL; } });
   Object.defineProperty(api, "catalogState", { get: catalogState });
   Object.defineProperty(api, "charactersState", { get: charactersState });
+  Object.defineProperty(api, "backgroundsState", { get: backgroundsState });
   Object.defineProperty(api, "packs", { get: function () { return JSON.parse(JSON.stringify(PACKS)); } });
   win.weirdmode = api;
   if (CAT_ATTR && CAT_ATTR !== "off") catalog(CAT_ATTR);
