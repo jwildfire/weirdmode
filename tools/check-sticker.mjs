@@ -27,7 +27,7 @@ function loadPlaywright() {
   console.error("Playwright not found. Set WEIRDMODE_PLAYWRIGHT to a node_modules folder that has it.");
   process.exit(2);
 }
-import { pickEngine, launchOptions } from "./engine.mjs";
+import { ENGINE, SHIFT_TAB, TAB, launchOptions, pickEngine } from "./engine.mjs";
 const chromium = pickEngine(loadPlaywright());
 
 const BASE = (process.argv[2] || "http://127.0.0.1:4897/").replace(/\/?$/, "/");
@@ -147,7 +147,7 @@ try {
 
     // A focus ring is drawn on a button.
     await page.focus("#btn");
-    await page.keyboard.press("Shift+Tab"); await page.keyboard.press("Tab");
+    await page.keyboard.press(SHIFT_TAB); await page.keyboard.press(TAB);
     const focus = await page.evaluate(() => { const c = getComputedStyle(document.activeElement); return { id: document.activeElement.id, w: c.outlineWidth, s: c.outlineStyle }; });
     report(focus.id === "btn" && parseFloat(focus.w) >= 3 && focus.s !== "none", "Focus outline visible on a button", focus.w + " " + focus.s);
 

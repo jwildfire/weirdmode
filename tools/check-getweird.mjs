@@ -29,7 +29,7 @@ function loadPlaywright() {
   console.error("Playwright not found. Set WEIRDMODE_PLAYWRIGHT to a node_modules folder that has it.");
   process.exit(2);
 }
-import { pickEngine, launchOptions } from "./engine.mjs";
+import { ENGINE, SHIFT_TAB, TAB, launchOptions, netLine, pickEngine } from "./engine.mjs";
 const chromium = pickEngine(loadPlaywright());
 
 const BASE = (process.argv.slice(2).filter((a) => a.indexOf("--") !== 0)[0] || "http://127.0.0.1:4897/").replace(/\/?$/, "/");
@@ -59,7 +59,7 @@ async function open(browser, opts = {}) {
   if (opts.weird) await ctx.addInitScript(() => { try { if (!sessionStorage.getItem("__set")) { localStorage.setItem("weirdmode.mode", "weird"); sessionStorage.setItem("__set", "1"); } } catch (e) {} });
   const page = await ctx.newPage();
   t.page = page;
-  page.on("console", (m) => { if (m.type() === "error" && !/^Failed to load resource:/.test(m.text())) t.errors.push(m.text()); });
+  page.on("console", (m) => { if (m.type() === "error" && !netLine(m.text())) t.errors.push(m.text()); });
   page.on("pageerror", (e) => t.errors.push(String(e)));
   if (opts.clock) { await page.clock.install({ time: T0 }); await page.clock.pauseAt(T0 + 1000); }
   await page.goto(HOME + (opts.query || ""), { waitUntil: "load" });
@@ -208,7 +208,12 @@ const LINES = ["Click it.", "I know you want to.", "Fine, I'll do it.", "Boop.",
     await p.click("#getweird"); await sleep(200);
     s = await state(p);
     report(s.mode === "normal" && s.label === "Get weird", "g2 a second click goes back to Normal and Get weird", s.mode + " / " + s.label);
-    await p.focus("#getweird"); await p.keyboard.press("Enter"); await sleep(200);
+    // Reach the button the way a keyboard user does (Tab): in Firefox a script focus() after a mouse click does not match :focus-visible.
+    await p.evaluate(() => document.activeElement && document.activeElement.blur());
+    const onBtn = () => p.evaluate(() => document.activeElement && document.activeElement.id === "getweird");
+    for (let k = 0; k < 25 && !(await onBtn()); k++) await p.keyboard.press(TAB);
+    for (let k = 0; k < 25 && !(await onBtn()); k++) await p.keyboard.press(SHIFT_TAB);
+    await p.keyboard.press("Enter"); await sleep(200);
     const ring = await p.evaluate(() => { const b = document.getElementById("getweird"), cs = getComputedStyle(b); return { f: document.activeElement === b, o: cs.outlineStyle, w: cs.outlineWidth }; });
     s = await state(p);
     report(s.mode === "weird" && ring.f && ring.o !== "none" && parseFloat(ring.w) >= 2, "g2 the keyboard works (Enter) and the focused button shows a ring", JSON.stringify(ring));

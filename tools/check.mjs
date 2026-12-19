@@ -28,7 +28,7 @@ function loadPlaywright() {
   console.error("Playwright not found. Set WEIRDMODE_PLAYWRIGHT to a node_modules folder that has it.");
   process.exit(2);
 }
-import { pickEngine, launchOptions } from "./engine.mjs";
+import { ENGINE, SHIFT_TAB, TAB, launchOptions, pickEngine } from "./engine.mjs";
 const chromium = pickEngine(loadPlaywright());
 
 const BASE = (process.argv[2] || "http://127.0.0.1:4897/").replace(/\/?$/, "/");
@@ -945,7 +945,8 @@ try {
     const page = await ctx.newPage();
     const errors = watchErrors(page);
     const said = [];
-    page.on("console", (m) => said.push(m.type() + ": " + m.text()));
+    // Firefox words the library's deliberate releaseGL() (WEBGL_lose_context) as a console warning; Chromium is silent.
+    page.on("console", (m) => { if (ENGINE === "firefox" && m.type() === "warning" && /^(\[JavaScript Warning: ")?WebGL context was lost\./.test(m.text())) return; said.push(m.type() + ": " + m.text()); });
     await page.addInitScript(() => { window.__theme = []; document.addEventListener("weirdmode:theme", (e) => window.__theme.push(e.detail.dark)); });
     await page.goto(BLOG + query, { waitUntil: "load" });
     await sleep(200);
@@ -1375,8 +1376,8 @@ try {
     await page.keyboard.press("Enter");
     await sleep(250);
     const k1 = await ctlState(page);
-    await page.keyboard.press("Tab");
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(TAB);
+    await page.keyboard.press(TAB);
     const kfocus = await page.evaluate(() => { let a = document.getElementById("weirdmode-controls").shadowRoot.activeElement; return a && [a.getAttribute("data-act"), !!a.closest(".wm-pick")]; });
     report(k1.pick && k1.open.join() === "taglines" && kfocus && kfocus[1], "t. keyboard: Enter on the expand button opens the picker and Tab walks into its tiles", JSON.stringify({ open: k1.open, kfocus }));
     await page.keyboard.press("Escape");

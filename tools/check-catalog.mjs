@@ -13,6 +13,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createServer } from "node:http";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..");
@@ -35,7 +36,7 @@ function loadPlaywright() {
   console.error("Playwright not found. Set WEIRDMODE_PLAYWRIGHT to a node_modules folder that has it.");
   process.exit(2);
 }
-import { pickEngine, launchOptions } from "./engine.mjs";
+import { ENGINE, netLine, pickEngine, launchOptions } from "./engine.mjs";
 const chromium = pickEngine(loadPlaywright());
 
 const ARGS = process.argv.slice(2), LIVE = ARGS.includes("--live");
@@ -93,7 +94,7 @@ async function open(browser, opts = {}) {
   page.on("console", (m) => {
     // The browser's own network line for a failed request (the 404 case of v9) is not a
     // console.error call by the page, so it is counted apart.
-    if (m.type() === "error" && /^Failed to load resource:/.test(m.text())) t.netlog = (t.netlog || 0) + 1;
+    if (m.type() === "error" && netLine(m.text())) t.netlog = (t.netlog || 0) + 1;
     else if (m.type() === "error") { t.errors.push(m.text()); seen.errors.push(m.text()); }
     if (m.type() === "info") t.infos.push(m.text());
   });
@@ -316,12 +317,17 @@ try {
 
   // v9 Failures.
   {
+    const hang = createServer(() => { /* never answers */ });
+    await new Promise((ok) => hang.listen(0, "127.0.0.1", ok));
+    const hangUrl = "http://127.0.0.1:" + hang.address().port + "/catalog-v1.json";
     const cases = [
       { name: "404", want: ["failed", "http-404"], answer: (r) => r.fulfill({ status: 404, contentType: "text/plain", body: "no" }) },
       { name: "not JSON", want: ["failed", "not-json"], answer: (r) => r.fulfill({ status: 200, contentType: "application/json", body: "{" }) },
       { name: "300,000 bytes", want: ["failed", "too-large"], answer: (r) => r.fulfill({ status: 200, contentType: "application/json", body: '{"x":"' + "a".repeat(300000) + '"}' }) },
       { name: "version 2", want: ["unsupported", null], answer: (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(Object.assign(clone(FIXTURE), { version: 2 })) }) },
-      { name: "no answer in 8 s", want: ["failed", "timeout"], answer: () => { /* never answered */ } }
+      // Playwright's WebKit never times out a request it holds unanswered (a real server that never answers does time out there),
+      // so on webkit the route hands the request to a local server that never answers.
+      { name: "no answer in 8 s", want: ["failed", "timeout"], answer: (r) => ENGINE === "webkit" ? r.continue({ url: hangUrl }) : undefined }
     ];
     for (const c of cases) {
       const t = await open(browser, { catalog: c.answer });
@@ -336,6 +342,7 @@ try {
         JSON.stringify({ state: st.state, error: st.error, infos: infos.length, errors: t.errors.length, requests: catReqs(t).length }));
       await t.ctx.close();
     }
+    hang.close(); hang.closeAllConnections();
   }
 
   // v10 Bad assets dropped.

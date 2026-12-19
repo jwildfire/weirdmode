@@ -42,7 +42,7 @@ function loadPlaywright() {
   console.error("Playwright not found. Set WEIRDMODE_PLAYWRIGHT to a node_modules folder that has it.");
   process.exit(2);
 }
-import { pickEngine, launchOptions } from "./engine.mjs";
+import { ENGINE, netLine, pickEngine, launchOptions } from "./engine.mjs";
 const chromium = pickEngine(loadPlaywright());
 
 const ARGS = process.argv.slice(2);
@@ -69,7 +69,11 @@ const sha256 = (s) => createHash("sha256").update(s).digest("hex");
 
 // One context and page. opts: chars (body text for characters-v1.json, or a route function),
 // script (rewrites the page's script tag), init (a script run before the page's own), ctx, url.
-async function open(browser, opts = {}) {
+// Playwright's WebKit stalls in page.goto after about 60 contexts in one browser process, so there the
+// browser is relaunched every 30 contexts. (`browser` below is the shared, current one.)
+let opened = 0;
+async function open(_browser, opts = {}) {
+  if (ENGINE === "webkit" && ++opened % 30 === 0) { await browser.close(); browser = await chromium.launch(launchOptions()); }
   const ctx = await browser.newContext(Object.assign({ viewport: { width: 1000, height: 800 } }, opts.ctx || {}));
   const t = { ctx, requests: [], errors: [], infos: [], offHost: [], netlog: 0 };
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1[:\/])/, (r) => {
@@ -101,7 +105,7 @@ async function open(browser, opts = {}) {
   t.page = page;
   page.on("request", (r) => t.requests.push(r.url()));
   page.on("console", (m) => {
-    if (m.type() === "error" && /^Failed to load resource:/.test(m.text())) t.netlog++;
+    if (m.type() === "error" && netLine(m.text())) t.netlog++;
     else if (m.type() === "error") t.errors.push(m.text());
     if (m.type() === "info") t.infos.push(m.text());
   });
@@ -200,7 +204,7 @@ function pyVerdict(text) {
   return r.status === 0;
 }
 
-const browser = await chromium.launch(launchOptions());
+let browser = await chromium.launch(launchOptions());
 try {
   // c1 Fixture copies
   report(sha256(CHARS_TEXT) === SHA.chars && sha256(CAT_TEXT) === SHA.cat, "c1 Fixtures: test/characters/ holds the contract fixtures byte for byte");
@@ -410,11 +414,16 @@ try {
     const srv = createServer((q, s) => { s.writeHead(200, { "content-type": "application/json", "access-control-allow-origin": "*" }); s.end(CHARS_TEXT); });
     await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
     const other = "http://127.0.0.1:" + srv.address().port + "/characters-v1.json";
+    // Playwright's WebKit refuses route.fulfill with a 3xx, so there a second real server does the redirect and the route sends the request to it.
+    const redir = createServer((q, s) => { s.writeHead(302, { location: other, "access-control-allow-origin": "*" }); s.end(); });
+    await new Promise((ok) => redir.listen(0, "127.0.0.1", ok));
+    const redirUrl = "http://127.0.0.1:" + redir.address().port + "/characters-v1.json";
     const t = await open(browser, {
-      chars: (r) => r.request().url() === CHARS_URL ? r.fulfill({ status: 302, headers: { location: other }, body: "" }) : r.continue(),
+      chars: (r) => r.request().url() !== CHARS_URL ? r.continue()
+        : ENGINE === "webkit" ? r.continue({ url: redirUrl }) : r.fulfill({ status: 302, headers: { location: other }, body: "" }),
     });
     const s = await weird(t);
-    srv.close();
+    srv.close(); redir.close();
     report(s.state === "failed" && s.reason === "redirect" && s.count === 0, "c11 Redirect to another origin: failed, redirect, not used", JSON.stringify(s));
     await t.ctx.close();
   }

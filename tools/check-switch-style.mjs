@@ -26,7 +26,7 @@ function loadPlaywright() {
   console.error("Playwright not found. Set WEIRDMODE_PLAYWRIGHT to a node_modules folder that has it.");
   process.exit(2);
 }
-import { pickEngine, launchOptions } from "./engine.mjs";
+import { ENGINE, SHIFT_TAB, TAB, launchOptions, netLine, pickEngine } from "./engine.mjs";
 const chromium = pickEngine(loadPlaywright());
 
 const BASE = (process.argv.slice(2).filter((a) => a.indexOf("--") !== 0)[0] || "http://127.0.0.1:4897/").replace(/\/?$/, "/");
@@ -72,7 +72,7 @@ async function open(browser, opts = {}) {
   const page = await ctx.newPage();
   t.page = page;
   page.on("request", (r) => t.requests.push(r.url()));
-  page.on("console", (m) => { if (m.type() === "error" && !/^Failed to load resource:/.test(m.text())) t.errors.push(m.text()); });
+  page.on("console", (m) => { if (m.type() === "error" && !netLine(m.text())) t.errors.push(m.text()); });
   page.on("pageerror", (e) => t.errors.push(String(e)));
   await page.addInitScript(() => {
     window.__sw = []; window.__skit = [];
@@ -462,7 +462,7 @@ const count = (p, sel) => p.evaluate((s) => document.querySelectorAll(s).length,
       "s11 the stepper: real buttons with names, a hit area of at least 32 px and a circle of about 28 px, one centered row under the switch", JSON.stringify([pb, cr]));
     // Keyboard focus, as a user would: Tab from Previous (a ring shows on :focus-visible, not after a mouse click).
     await p.focus("#pprev");
-    await p.keyboard.press("Tab");
+    await p.keyboard.press(TAB);
     const ring = await p.evaluate(() => { const s = getComputedStyle(document.getElementById("pnext")); return document.activeElement.id + " " + s.outlineStyle + " " + s.outlineWidth; });
     report(/^pnext solid 3px/.test(ring), "s11 the stepper's buttons have a focus ring", ring);
     await p.evaluate(() => document.activeElement.blur());

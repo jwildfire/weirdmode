@@ -29,7 +29,7 @@ function loadPlaywright() {
   console.error("Playwright not found. Set WEIRDMODE_PLAYWRIGHT to a node_modules folder that has it.");
   process.exit(2);
 }
-import { pickEngine, launchOptions } from "./engine.mjs";
+import { netLine, pickEngine, launchOptions } from "./engine.mjs";
 const chromium = pickEngine(loadPlaywright());
 
 const BASE = (process.argv.slice(2).filter((a) => a.indexOf("--") !== 0)[0] || "http://127.0.0.1:4897/").replace(/\/?$/, "/");
@@ -78,7 +78,7 @@ async function open(browser, opts = {}) {
   if (opts.clock) await page.clock.setFixedTime(new Date(opts.clock));
   page.on("request", (r) => t.requests.push(r.url()));
   page.on("console", (m) => {
-    if (m.type() === "error" && /^Failed to load resource:/.test(m.text())) return;
+    if (m.type() === "error" && netLine(m.text())) return;
     if (m.type() === "error") { t.errors.push(m.text()); allErrors.push(m.text()); }
     if (m.type() === "info") t.infos.push(m.text());
   });

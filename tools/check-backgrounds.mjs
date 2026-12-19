@@ -11,6 +11,7 @@ import { createRequire } from "node:module";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createServer } from "node:http";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..");
@@ -30,7 +31,7 @@ function loadPlaywright() {
   console.error("Playwright not found. Set WEIRDMODE_PLAYWRIGHT to a node_modules folder that has it.");
   process.exit(2);
 }
-import { pickEngine, launchOptions } from "./engine.mjs";
+import { ENGINE, netLine, pickEngine, launchOptions } from "./engine.mjs";
 const chromium = pickEngine(loadPlaywright());
 
 const ARGS = process.argv.slice(2);
@@ -83,7 +84,7 @@ async function open(browser, opts = {}) {
   t.page = page;
   page.on("request", (r) => t.requests.push(r.url()));
   page.on("console", (m) => {
-    if (m.type() === "error" && /^Failed to load resource:/.test(m.text())) t.netlog++;
+    if (m.type() === "error" && netLine(m.text())) t.netlog++;
     else if (m.type() === "error") t.errors.push(m.text());
     if (m.type() === "info") t.infos.push(m.text());
   });
@@ -283,9 +284,15 @@ try {
   }
 
   // b10 A redirect to another host is refused
+  // (Playwright's WebKit refuses route.fulfill with a 3xx, so there a real local server does the redirect and the route sends the request to it.)
   {
-    const t = await open(browser, { bg: (r) => r.fulfill({ status: 302, headers: { location: "http://localhost:" + new URL(BASE).port + "/test/backgrounds/backgrounds-v1.json" } }) });
+    const target = "http://localhost:" + new URL(BASE).port + "/test/backgrounds/backgrounds-v1.json";
+    const redir = createServer((q, r) => { r.writeHead(302, { location: target, "access-control-allow-origin": "*" }); r.end(); });
+    await new Promise((ok) => redir.listen(0, "127.0.0.1", ok));
+    const redirUrl = "http://127.0.0.1:" + redir.address().port + "/backgrounds-v1.json";
+    const t = await open(browser, { bg: (r) => ENGINE === "webkit" ? r.continue({ url: redirUrl }) : r.fulfill({ status: 302, headers: { location: target } }) });
     const s = await weird(t);
+    redir.close();
     report(s.state === "failed" && /redirect|network/.test(s.reason), "b10 Redirect to another host: refused", JSON.stringify(s));
     await t.ctx.close();
   }

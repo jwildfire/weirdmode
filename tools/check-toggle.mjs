@@ -26,7 +26,7 @@ function loadPlaywright() {
   console.error("Playwright not found. Set WEIRDMODE_PLAYWRIGHT to a node_modules folder that has it.");
   process.exit(2);
 }
-import { pickEngine, launchOptions } from "./engine.mjs";
+import { ENGINE, SHIFT_TAB, TAB, launchOptions, netLine, pickEngine } from "./engine.mjs";
 const chromium = pickEngine(loadPlaywright());
 
 const BASE = (process.argv.slice(2).filter((a) => a.indexOf("--") !== 0)[0] || "http://127.0.0.1:4897/").replace(/\/?$/, "/");
@@ -67,7 +67,7 @@ async function open(browser, opts = {}) {
   const page = await ctx.newPage();
   t.page = page;
   page.on("request", (r) => t.requests.push(r.url()));
-  page.on("console", (m) => { if (m.type() === "error" && !/^Failed to load resource:/.test(m.text())) t.errors.push(m.text()); });
+  page.on("console", (m) => { if (m.type() === "error" && !netLine(m.text())) t.errors.push(m.text()); });
   page.on("pageerror", (e) => t.errors.push(String(e)));
   await page.goto(HOME, { waitUntil: "load" });
   await page.waitForFunction(() => window.weirdmode && window.weirdmode.set);
@@ -148,7 +148,8 @@ const sleep2 = sleep;
       "t2 All: label \"Theme: All. Change theme\", title the same, picture is the data-icon-all one", s.big.thLabel + " / " + file(s.big.thSrc));
     const kind = await p.evaluate(() => { const b = document.querySelector(".swhost weirdmode-switch").shadowRoot.querySelector(".wm-th"); return b.tagName + " " + (b.querySelector("img") || {}).alt; });
     report(kind === "BUTTON ", "t2 the theme button is a real button with an empty-alt picture", kind);
-    await inl(p, ".wm-th").click();
+    // Safari does not focus a button on a mouse click, so there WebKit reaches it by keyboard (focus, then Enter).
+    if (ENGINE === "webkit") { await inl(p, ".wm-th").focus(); await p.keyboard.press("Enter"); } else await inl(p, ".wm-th").click();
     await sleep(300);
     s = await read(p);
     const focus = await p.evaluate(() => document.querySelector(".swhost weirdmode-switch").shadowRoot.activeElement && document.querySelector(".swhost weirdmode-switch").shadowRoot.activeElement.className);
@@ -241,7 +242,7 @@ const sleep2 = sleep;
     await sleep(300);
     let s = await read(p);
     report(s.mode === "weird" && s.big.weird === "true", "t4 Enter on Weird turns it on", JSON.stringify(s.big));
-    await p.keyboard.press("Tab");
+    await p.keyboard.press(TAB);
     const a = await p.evaluate(() => document.querySelector(".swhost weirdmode-switch").shadowRoot.activeElement.className);
     report(a === "wm-th", "t4 Tab from Weird reaches the theme button", a);
     await p.keyboard.press("Enter");
@@ -253,7 +254,7 @@ const sleep2 = sleep;
     s = await read(p);
     const still = await p.evaluate(() => document.querySelector(".swhost weirdmode-switch").shadowRoot.activeElement.className);
     report(s.pack === null && still === "wm-th", "t4 Space steps back to All and focus stays on the button", JSON.stringify([s.pack, still]));
-    await p.keyboard.press("Tab");
+    await p.keyboard.press(TAB);
     const b = await p.evaluate(() => document.querySelector(".swhost weirdmode-switch").shadowRoot.activeElement.className);
     report(b === "wm-next", "t4 Tab order: Weird, theme, next", b);
     await t.ctx.close();
