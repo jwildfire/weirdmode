@@ -26,7 +26,8 @@ function loadPlaywright() {
   console.error("Playwright not found. Set WEIRDMODE_PLAYWRIGHT to a node_modules folder that has it.");
   process.exit(2);
 }
-const { chromium } = loadPlaywright();
+import { pickEngine, launchOptions } from "./engine.mjs";
+const chromium = pickEngine(loadPlaywright());
 
 const BASE = (process.argv.slice(2).filter((a) => a.indexOf("--") !== 0)[0] || "http://127.0.0.1:4897/").replace(/\/?$/, "/");
 const HOME = BASE + "index.html";
@@ -100,7 +101,7 @@ const nameOf = (b) => b.label || b.text;
 const count = (p, sel) => p.evaluate((s) => document.querySelectorAll(s).length, sel);
 
 (async () => {
-  const browser = await chromium.launch(process.env.WEIRDMODE_CHANNEL ? { channel: process.env.WEIRDMODE_CHANNEL } : {});
+  const browser = await chromium.launch(launchOptions());
 
   // 1: the toggle (by name; the default from 0.12.0 to 0.14.0): one button in Normal, three more in Weird, press again to go back.
   {

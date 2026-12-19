@@ -27,7 +27,8 @@ function loadPlaywright() {
   console.error("Playwright not found. Set WEIRDMODE_PLAYWRIGHT to a node_modules folder that has it.");
   process.exit(2);
 }
-const { chromium } = loadPlaywright();
+import { pickEngine, launchOptions } from "./engine.mjs";
+const chromium = pickEngine(loadPlaywright());
 
 const BASE = (process.argv.slice(2).filter((a) => a.indexOf("--") !== 0)[0] || "http://127.0.0.1:4897/").replace(/\/?$/, "/");
 const HOME = BASE + "index.html";
@@ -108,7 +109,7 @@ const CORNER = "#weirdmode-switch";
 const theme = (p, n) => p.evaluate((n) => document.documentElement.getAttribute(n), n || "data-theme");
 
 (async () => {
-  const browser = await chromium.launch(process.env.WEIRDMODE_CHANNEL ? { channel: process.env.WEIRDMODE_CHANNEL } : {});
+  const browser = await chromium.launch(launchOptions());
 
   // m1: three buttons and their names; exactly one pressed; Dark, Light and Weird; truth, not wish.
   {

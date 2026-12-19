@@ -29,7 +29,8 @@ function loadPlaywright() {
   console.error("Playwright not found. Set WEIRDMODE_PLAYWRIGHT to a node_modules folder that has it.");
   process.exit(2);
 }
-const { chromium } = loadPlaywright();
+import { pickEngine, launchOptions } from "./engine.mjs";
+const chromium = pickEngine(loadPlaywright());
 
 const BASE = (process.argv.slice(2).filter((a) => a.indexOf("--") !== 0)[0] || "http://127.0.0.1:4897/").replace(/\/?$/, "/");
 const DIR = BASE + "test/skitcheck/";
@@ -236,7 +237,7 @@ async function boxesAt(t, t0, ms) {
   })), t0);
 }
 
-const browser = await chromium.launch(process.env.WEIRDMODE_CHANNEL ? { channel: process.env.WEIRDMODE_CHANNEL } : {});
+const browser = await chromium.launch(launchOptions());
 try {
   // s0 The sheet cap: 64 valid sheets are all kept; 70 keep 64 and drop 6; no page errors.
   for (const n of [64, 70]) {

@@ -28,7 +28,8 @@ function loadPlaywright() {
   console.error("Playwright not found. Set WEIRDMODE_PLAYWRIGHT to a node_modules folder that has it.");
   process.exit(2);
 }
-const { chromium } = loadPlaywright();
+import { pickEngine, launchOptions } from "./engine.mjs";
+const chromium = pickEngine(loadPlaywright());
 
 const BASE = (process.argv[2] || "http://127.0.0.1:4897/").replace(/\/?$/, "/");
 const DEMO = BASE + "index.html";
@@ -214,7 +215,7 @@ async function textContrast(before, after) {
   }, [before.toString("base64"), after.toString("base64")]);
 }
 
-const browser = await chromium.launch(process.env.WEIRDMODE_CHANNEL ? { channel: process.env.WEIRDMODE_CHANNEL } : {});
+const browser = await chromium.launch(launchOptions());
 // Since 0.15.0 the library draws the Light, Dark, Weird hexes unless a page asks for another style (0.12.0 to 0.14.0:
 // the one-button toggle). The checks in this file were written for the two-part switch, so every page they load is
 // served with data-switch-style="segments" on its weirdmode script tag, and scripts added by the checks get it too.

@@ -42,7 +42,8 @@ function loadPlaywright() {
   console.error("Playwright not found. Set WEIRDMODE_PLAYWRIGHT to a node_modules folder that has it.");
   process.exit(2);
 }
-const { chromium } = loadPlaywright();
+import { pickEngine, launchOptions } from "./engine.mjs";
+const chromium = pickEngine(loadPlaywright());
 
 const ARGS = process.argv.slice(2);
 const BASE = (ARGS.filter((a) => a.indexOf("--") !== 0)[0] || "http://127.0.0.1:4897/").replace(/\/?$/, "/");
@@ -199,7 +200,7 @@ function pyVerdict(text) {
   return r.status === 0;
 }
 
-const browser = await chromium.launch(process.env.WEIRDMODE_CHANNEL ? { channel: process.env.WEIRDMODE_CHANNEL } : {});
+const browser = await chromium.launch(launchOptions());
 try {
   // c1 Fixture copies
   report(sha256(CHARS_TEXT) === SHA.chars && sha256(CAT_TEXT) === SHA.cat, "c1 Fixtures: test/characters/ holds the contract fixtures byte for byte");

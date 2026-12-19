@@ -35,7 +35,8 @@ function loadPlaywright() {
   console.error("Playwright not found. Set WEIRDMODE_PLAYWRIGHT to a node_modules folder that has it.");
   process.exit(2);
 }
-const { chromium } = loadPlaywright();
+import { pickEngine, launchOptions } from "./engine.mjs";
+const chromium = pickEngine(loadPlaywright());
 
 const ARGS = process.argv.slice(2), LIVE = ARGS.includes("--live");
 const BASE = (ARGS.filter((a) => a.indexOf("--") !== 0)[0] || "http://127.0.0.1:4897/").replace(/\/?$/, "/");
@@ -151,7 +152,7 @@ const sameSet = (a, b) => a.length === b.length && b.every((x) => a.includes(x))
 
 // --live: the home page against the real public catalog. Reported, not part of the offline run.
 if (LIVE) {
-  const browser = await chromium.launch(process.env.WEIRDMODE_CHANNEL ? { channel: process.env.WEIRDMODE_CHANNEL } : {});
+  const browser = await chromium.launch(launchOptions());
   try {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const page = await ctx.newPage();
@@ -187,7 +188,7 @@ if (LIVE) {
   process.exit(failures ? 1 : 0);
 }
 
-const browser = await chromium.launch(process.env.WEIRDMODE_CHANNEL ? { channel: process.env.WEIRDMODE_CHANNEL } : {});
+const browser = await chromium.launch(launchOptions());
 try {
   // v1 and v2: Normal first, then Weird.
   {

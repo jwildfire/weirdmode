@@ -30,7 +30,8 @@ function loadPlaywright() {
   console.error("Playwright not found. Set WEIRDMODE_PLAYWRIGHT to a node_modules folder that has it.");
   process.exit(2);
 }
-const { chromium } = loadPlaywright();
+import { pickEngine, launchOptions } from "./engine.mjs";
+const chromium = pickEngine(loadPlaywright());
 
 const ARGS = process.argv.slice(2);
 const BASE = (ARGS.filter((a) => a.indexOf("--") !== 0)[0] || "http://127.0.0.1:4897/").replace(/\/?$/, "/");
@@ -113,7 +114,7 @@ async function showAndWait(page, id) {
 const shot = (page) => page.screenshot({ clip: { x: 0, y: 320, width: 1000, height: 300 } });
 const same = (a, b) => a.length === b.length && a.equals(b);
 
-const browser = await chromium.launch(process.env.WEIRDMODE_CHANNEL ? { channel: process.env.WEIRDMODE_CHANNEL } : {});
+const browser = await chromium.launch(launchOptions());
 let builtins = null, stillNormal = null, stillReduced = null;
 // A digest of the cover picture's still frame, as preview() draws it.
 const stillOf = (page) => page.evaluate(async () => {

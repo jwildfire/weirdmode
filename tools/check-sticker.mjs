@@ -27,7 +27,8 @@ function loadPlaywright() {
   console.error("Playwright not found. Set WEIRDMODE_PLAYWRIGHT to a node_modules folder that has it.");
   process.exit(2);
 }
-const { chromium } = loadPlaywright();
+import { pickEngine, launchOptions } from "./engine.mjs";
+const chromium = pickEngine(loadPlaywright());
 
 const BASE = (process.argv[2] || "http://127.0.0.1:4897/").replace(/\/?$/, "/");
 const PAGE = BASE + "test/sticker.html";
@@ -72,7 +73,7 @@ async function open(browser, opts, withCss = true) {
   return { ctx, page, errors };
 }
 
-const browser = await chromium.launch(process.env.WEIRDMODE_CHANNEL ? { channel: process.env.WEIRDMODE_CHANNEL } : {});
+const browser = await chromium.launch(launchOptions());
 const allErrors = [];
 try {
   // 1. The stylesheet text itself.
