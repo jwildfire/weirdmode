@@ -180,7 +180,7 @@ tiles.stop();                // stops the loop and frees everything
 tiles.fps; tiles.state;      // 12 (6 or 0 after slowing down); "running", "still", "idle", "hidden" or "stopped"
 ```
 
-Each canvas shows its background running, in Normal and in Weird. The library sizes each canvas to its box on screen (device pixel ratio capped at 2, longest side at most `maxSize`, default 320; pass `fit: false` to keep your own `width` and `height`).
+Each canvas shows its background running, in Normal and in Weird. Picture backgrounds from a catalog's backgrounds file are fetched when a tile shows them, and those fetches count against the 8 MiB picture budget (see [Backgrounds from a catalog](#backgrounds-from-a-catalog)). The library sizes each canvas to its box on screen (device pixel ratio capped at 2, longest side at most `maxSize`, default 320; pass `fit: false` to keep your own `width` and `height`).
 
 What it costs, and the limits it keeps:
 
@@ -378,6 +378,7 @@ This project's home page (`index.html`) uses it: in Weird, a Hex Machine corner 
 
 - A slot names the source `catalog`, then the types it takes, joined by `+`. No types means every type.
 - `data-catalog` takes `orange` or any address (resolved against the page). `""` or `off` means none.
+- The first catalog set on a page is the one used, backgrounds file included. A later `weirdmode.catalog(...)` with another source is ignored (one `console.info` line says so); the catalog is not swapped or reloaded.
 - Fetched once per page view, only in Weird, only when a catalog slot is on the page, after the page has loaded and gone idle; one request, 8-second timeout, at most 256 KB. Nothing is fetched in Normal and nothing is stored. Picture addresses can only be in the catalog's own folder or below.
 - Each asset is checked on its own; a bad one is dropped and the rest still work. Paths under a `custom` or `figures` folder, anything but PNG or GIF, and assets not marked `public` are refused.
 - A slot shows the assets of its types that are switched on and suit the page now: light or dark (an asset's dark variant is used on a dark page), and its months, if it lists any. When nothing fits, the slot goes back to its own picture. Under reduced motion an animated asset shows its still, or its first frame.
@@ -477,6 +478,7 @@ A catalog may have a backgrounds file beside it, `backgrounds-v1.json` (the Hex 
 - What is read: the file, once, in Weird, from the catalog's own folder, after the catalog is ready. Never in Normal, never without `data-catalog` (a catalog given as an object has no backgrounds file), never when the backgrounds part is off.
 - How: no credentials, 8 seconds, at most 65,536 bytes, the same host as the catalog (a redirect elsewhere is refused). Any fault in the file's head and none of it is used; a picture or recipe with a fault (an unknown field, an engine weirdmode does not draw, a bad value) is left out and counted. An id weirdmode already has keeps the built-in background.
 - Pictures: each file only when that background is about to show, the page's look (light or dark) first. At most two at a time, at most 1,572,864 bytes each and 8 MiB in all per page view, no credentials, 8 seconds, same host, exactly the bytes the file gives, a PNG with only plain chunks, its SHA-256 and its width and height. A picture that fails any of these is never drawn (`refused`) and the background stays as it was.
+- The picture budget is shared: the picker's live thumbnails (see [Live thumbnails](#live-thumbnails)) fetch each picture background they show, so a long picker session can use up the 8 MiB. Once it is used up, no more pictures load on that page view; recipes and the built-in backgrounds are not affected.
 - Under reduced motion nothing drifts. Without the file, or with one that fails, weirdmode is as it was.
 
 ```js
