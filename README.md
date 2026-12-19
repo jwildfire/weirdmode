@@ -2,7 +2,7 @@
 
 A Light | Dark | Weird switch for your web pages (a one-button toggle and a Normal | Weird two-part switch are options). In Weird, animated backgrounds run behind (or over) the page: 57 in all (22 WebGL, 18 canvas and 17 seasonal), thirty of them in a slow crossfading cycle. Your titles, taglines, pictures and a news ticker can join in. One file, no dependencies, no build step, plain ES5-style JavaScript that runs on old tablets.
 
-Demo: `index.html` in this folder (served at https://jwildfire.github.io/weirdmode/ once published).
+Demo: https://jwildfire.github.io/weirdmode/ (`index.html` in this folder).
 
 ## Use
 
@@ -136,7 +136,7 @@ weirdmode.refresh()         // bind elements added after load (titles, taglines,
 weirdmode.schemes           // "both" or "one": the modes switch shows Light and Dark, or one hex for the page's look (read-only)
 weirdmode.switch.get()      // { style: "modes"|"toggle"|"segments", face: "words"|"emoji"|"both"|"hex" } (style "modes" by default)
 weirdmode.switch.set({ style: "toggle", face: "emoji" }) // redraw every switch now; not saved; unknown values are ignored
-weirdmode.version           // "0.16.2"
+weirdmode.version           // "1.0.0"
 weirdmode.state             // "normal", "running", "still", "hidden" or "paused"
 
 document.addEventListener("weirdmode:change", e => e.detail.mode);

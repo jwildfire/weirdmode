@@ -664,7 +664,7 @@ const count = (p, sel) => p.evaluate((s) => document.querySelectorAll(s).length,
     await pg.goto(FEATURES, { waitUntil: "load" }); await sleep(500);
     await pg.evaluate(() => { weirdmode.set("weird"); weirdmode.set("normal"); weirdmode.refresh(); }); await sleep(300);
     const rd = await pg.evaluate(() => window.__ready);
-    report(rd.length === 1 && rd[0][0] === "normal" && rd[0][1] === "0.16.2" && rd[0][2] === "normal", "s13 weirdmode:ready fires once, with mode and version, and the attribute is already there", JSON.stringify(rd));
+    report(rd.length === 1 && rd[0][0] === "normal" && rd[0][1] === "1.0.0" && rd[0][2] === "normal", "s13 weirdmode:ready fires once, with mode and version, and the attribute is already there", JSON.stringify(rd));
     await ctx.close();
     // sidebar top
     for (const [attrs, via, want] of [[{}, "default", 12], [{ "data-sidebar-top": "64" }, "data-sidebar-top=64", 64]]) {

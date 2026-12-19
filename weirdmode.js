@@ -1,4 +1,4 @@
-/*! weirdmode 0.16.2 | https://github.com/jwildfire/weirdmode */
+/*! weirdmode 1.0.0 | https://github.com/jwildfire/weirdmode */
 /* Weird mode for any web page: a Light | Dark | Weird switch, and in Weird a set of animated
  * backgrounds (57 in all: 22 WebGL, 18 canvas and 17 seasonal; thirty in the cycle), and page
  * features you opt into by attribute. One file, no dependencies, no build step.
@@ -1842,7 +1842,7 @@
   // ---------------------------------------------------------------------------------------
   // Options, from the script tag that loaded this file
   // ---------------------------------------------------------------------------------------
-  var VERSION = "0.16.2";
+  var VERSION = "1.0.0";
   var root = doc.documentElement;
   var me = doc.currentScript;
   if (!me) {

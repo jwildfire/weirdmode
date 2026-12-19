@@ -108,7 +108,7 @@ const shadow = (page, js) => page.evaluate(new Function("return (function (r) {"
   {
     const t = await open(browser, { attrs: { "data-rotate": "1" } });
     const p = t.page;
-    report(await p.evaluate(() => weirdmode.pack() === null && weirdmode.version === "0.16.2"), "k1 All: pack() is null at load, version 0.16.2");
+    report(await p.evaluate(() => weirdmode.pack() === null && weirdmode.version === "1.0.0"), "k1 All: pack() is null at load, version 1.0.0");
     await p.evaluate(() => weirdmode.set("weird"));
     await sleep(400);
     const s = await feat(p);
