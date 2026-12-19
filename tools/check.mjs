@@ -142,8 +142,9 @@ const ctlState = (page) => page.evaluate(() => {
 
 function watchErrors(page) {
   const errors = [];
-  // The features page names one picture that does not exist, on purpose; its 404 is expected.
-  page.on("console", (m) => { if (m.type() === "error" && !/missing-picture/.test((m.location() || {}).url || "")) errors.push(m.text()); });
+  // The features page names one picture that does not exist, on purpose; its 404 is expected. So is the
+  // catalog fixture's: it has no backgrounds file beside it.
+  page.on("console", (m) => { if (m.type() === "error" && !/missing-picture|\/backgrounds-v1\.json/.test((m.location() || {}).url || "")) errors.push(m.text()); });
   page.on("pageerror", (e) => errors.push(String(e)));
   return errors;
 }

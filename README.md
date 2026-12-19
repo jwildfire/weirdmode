@@ -304,7 +304,8 @@ Holiday ("Holiday" in the controls) is winter, the end-of-year holidays and New 
 - the eleven winter seasonal backgrounds (Blizzard Warp, Twinkle Wires, Candy Cane Swirl, Kaleidoflake, Aurora Pines, Ornament Drift and the five quilts);
 - title styles 4, 8, 9, 14 and 19 (red on white, icy, cream, green, snow and gold);
 - five taglines and five ticker lines of its own;
-- catalog pictures tagged `holiday`.
+- catalog pictures tagged `holiday`;
+- from a catalog's backgrounds file: pictures tagged `holiday` and the recipes `snowfall`, `gift-rain`, `holly-jolly`, `north-star`, `tinsel`, `fair-isle`, `cocoa-swirl`, `sugar-plum`, `poinsettia-spin`, `quilt-snowflakes`, `quilt-holly`, `quilt-gifts` and `quilt-peppermint`.
 
 ## Page features
 
@@ -468,6 +469,22 @@ weirdmode.catalog(catalogObject, base, charactersObject)  // the object form: ch
 A character's `name` and `alt` are plain text and may hold quotes and ampersands: put them on your page with `textContent` or `setAttribute`, never into markup built from strings. The sha256 check shows the characters file and the catalog are from one release, not who served them; on plain http the file is used with `checked: "unchecked"`, so a page that cares reads `charactersState.checked`.
 
 `weirdmode:characters` fires on `document` at each change of state, with `charactersState` as its detail.
+
+### Backgrounds from a catalog
+
+A catalog may have a backgrounds file beside it, `backgrounds-v1.json` (the Hex Machine's `hexmachine-backgrounds` format, version 1). It holds pictures (a PNG drawn as a cover or as a tiled pattern, light and dark, with an optional layer, either drifting a few pixels a second) and recipes (an engine word, colors and a few numbers, drawn by weirdmode). They join the background list and the picker; the holiday ones join the Holiday pack.
+
+- What is read: the file, once, in Weird, from the catalog's own folder, after the catalog is ready. Never in Normal, never without `data-catalog` (a catalog given as an object has no backgrounds file), never when the backgrounds part is off.
+- How: no credentials, 8 seconds, at most 65,536 bytes, the same host as the catalog (a redirect elsewhere is refused). Any fault in the file's head and none of it is used; a picture or recipe with a fault (an unknown field, an engine weirdmode does not draw, a bad value) is left out and counted. An id weirdmode already has keeps the built-in background.
+- Pictures: each file only when that background is about to show, the page's look (light or dark) first. At most two at a time, at most 1,572,864 bytes each and 8 MiB in all per page view, no credentials, 8 seconds, same host, exactly the bytes the file gives, a PNG with only plain chunks, its SHA-256 and its width and height. A picture that fails any of these is never drawn (`refused`) and the background stays as it was.
+- Under reduced motion nothing drifts. Without the file, or with one that fails, weirdmode is as it was.
+
+```js
+weirdmode.backgroundsState  // { state, reason, url, recipes, pictures, builtin, skipped, refused }
+// state: off | loading | ready | empty | none (no file) | failed; refused: ids of pictures not used
+```
+
+`weirdmode:backgrounds` fires on `document` at each change of state and when a picture is fetched or refused.
 
 ### One shared timer
 
@@ -666,7 +683,7 @@ python3 -m http.server 4897 --bind 127.0.0.1
 node tools/check.mjs http://127.0.0.1:4897/
 ```
 
-`tools/check-catalog.mjs` checks pictures from a catalog against `test/catalog.html`, using the copy of the fixture catalog in `test/catalog/` (made with `tools/pull-catalog.mjs`); `tools/check-sticker.mjs` checks the sticker sheet; `tools/check-toggle.mjs` checks the home page's big switch and theme button (against the two-part `segments` arrangement, which `check.mjs` and these older checks request with `data-switch-style="segments"`); `tools/check-modes.mjs` checks the Light, Dark, Weird switch (the default), the `weirdmode:scheme` request, `data-schemes` and the one page hex, the refused attribute names, the `bare` token and the home page's stepper and remembered look; `tools/check-switch-style.mjs` checks the toggle (asked for by name), its faces and labels, the hex placement, `refresh()`, `data-switch="controls"`, click-off, title-skip, skip, the ticker click, the home page's pager, the corner offset, the ready hook and the sidebar offset; `tools/check-skits.mjs` checks skits from a catalog with tiny sheets and a catalog it makes itself, served by request interception (no files needed); `tools/check-packs.mjs` checks packs and the Themes control, with the holiday fixture `test/catalog/catalog-holiday.json` (code-drawn placeholders, made with `tools/make-holiday-fixture.mjs`); `tools/check-characters.mjs` checks the characters file and character slots against `test/characters.html`, with copies of the Hex Machine's contract fixtures in `test/characters/` and a set of hostile files (set `WEIRDMODE_CONTRACT` to the contract folder to have its `validate-characters.py` judge each one too). All take the same address.
+`tools/check-catalog.mjs` checks pictures from a catalog against `test/catalog.html`, using the copy of the fixture catalog in `test/catalog/` (made with `tools/pull-catalog.mjs`); `tools/check-sticker.mjs` checks the sticker sheet; `tools/check-toggle.mjs` checks the home page's big switch and theme button (against the two-part `segments` arrangement, which `check.mjs` and these older checks request with `data-switch-style="segments"`); `tools/check-modes.mjs` checks the Light, Dark, Weird switch (the default), the `weirdmode:scheme` request, `data-schemes` and the one page hex, the refused attribute names, the `bare` token and the home page's stepper and remembered look; `tools/check-switch-style.mjs` checks the toggle (asked for by name), its faces and labels, the hex placement, `refresh()`, `data-switch="controls"`, click-off, title-skip, skip, the ticker click, the home page's pager, the corner offset, the ready hook and the sidebar offset; `tools/check-skits.mjs` checks skits from a catalog with tiny sheets and a catalog it makes itself, served by request interception (no files needed); `tools/check-packs.mjs` checks packs and the Themes control, with the holiday fixture `test/catalog/catalog-holiday.json` (code-drawn placeholders, made with `tools/make-holiday-fixture.mjs`); `tools/check-characters.mjs` checks the characters file and character slots against `test/characters.html`, with copies of the Hex Machine's contract fixtures in `test/characters/` and a set of hostile files (set `WEIRDMODE_CONTRACT` to the contract folder to have its `validate-characters.py` judge each one too); `tools/check-backgrounds.mjs` checks the backgrounds file against `test/backgrounds.html`, with the fixture in `test/backgrounds/` (made with `tools/make-backgrounds-fixture.mjs`) and a set of refused files (set `WEIRDMODE_REAL_BACKGROUNDS` to a Hex Machine folder to load its real files too). All take the same address.
 
 The home page (`index.html`) uses `data-catalog="orange"`. In the checks, requests to the Hex Machine's address are answered from the same fixture in `test/catalog/`, so no check reaches the network. `tools/check-catalog.mjs` checks the home page's slots, switches, pickers and offline behavior (checks w1 to w7). One separate run reads the real public catalog. It needs the network, and it is not part of the offline checks:
 

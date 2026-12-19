@@ -207,7 +207,8 @@ async function open(browser, opts = {}) {
   return t;
 }
 const catReqs = (t) => t.requests.filter((u) => u.indexOf(CAT) === 0);
-const sheetReqs = (t) => t.requests.filter((u) => u.indexOf(DIR + "cat/") === 0 && u.indexOf(CAT) !== 0);
+// (The backgrounds file beside the catalog is not a sheet.)
+const sheetReqs = (t) => t.requests.filter((u) => u.indexOf(DIR + "cat/") === 0 && u.indexOf(CAT) !== 0 && !/\/backgrounds-v1\.json$/.test(u));
 async function weird(t, want = "ready") {
   await t.page.evaluate(() => window.weirdmode.set("weird"));
   if (want) await t.page.waitForFunction((w) => window.weirdmode.catalogState.state === w, want, { timeout: 15000 }).catch(() => {});

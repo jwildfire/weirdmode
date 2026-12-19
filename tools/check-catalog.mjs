@@ -543,7 +543,7 @@ try {
   {
     const b = readFileSync(join(root, "weirdmode.js"));
     const gz = gzipSync(b, { level: 9 }).length;
-    report(b.length <= 291000 && gz <= 85000, "v15 Size: weirdmode.js at most 291,000 bytes, at most 85,000 gzipped", b.length + " bytes, " + gz + " gzipped");
+    report(b.length <= 319000 && gz <= 93000, "v15 Size: weirdmode.js at most 319,000 bytes, at most 93,000 gzipped", b.length + " bytes, " + gz + " gzipped");
   }
 
   // v16 Blog-like page.

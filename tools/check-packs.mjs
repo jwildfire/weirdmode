@@ -212,7 +212,7 @@ const shadow = (page, js) => page.evaluate(new Function("return (function (r) {"
     const bg = [...seen["slot-bg"]], leg = [...seen["slot-legacy"]];
     report(bg.length > 0 && bg.every((s) => s && TAGGED.indexOf(s) < 0 && !/^data:/.test(s)), "k4 fewer than three tagged (background, two): the type's usual pictures, never empty", bg.join(","));
     report(leg.length > 0 && leg.every((s) => s && !/^data:/.test(s)), "k4 none tagged (legacy): the type's usual picture", leg.join(","));
-    const reqs = t.requests.filter((u) => /\.json(\?|$)/.test(u));
+    const reqs = t.requests.filter((u) => /\.json(\?|$)/.test(u) && !/\/backgrounds-v1\.json$/.test(u));
     report(reqs.length === 1, "k4 one catalog request, nothing else fetched for packs", reqs.length + " JSON request(s)");
     // In All the tagged pictures (made for June) are not shown in December.
     // The slot's picture is loaded before it is shown (and before data-weirdmode-asset changes), so the time this
